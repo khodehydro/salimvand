@@ -164,11 +164,7 @@ export class TreasuryService {
     before?: unknown,
     after?: unknown,
   ): Promise<void> {
-    await this.prisma.$transaction(async (tx: {
-      setting: {
-        upsert: (args: unknown) => Promise<unknown>;
-      };
-    }) => {
+    await this.prisma.$transaction(async (tx) => {
       await tx.setting.upsert({
         where: { key: TREASURY_SETTING_KEY },
         update: {
@@ -181,7 +177,7 @@ export class TreasuryService {
           updatedById: actor.userId ?? null,
         },
       });
-      await writeAudit(tx as never, {
+      await writeAudit(tx, {
         userId: actor.userId,
         action,
         entityType: 'treasury',

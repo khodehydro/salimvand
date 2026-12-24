@@ -35,6 +35,7 @@ export class TreasuryController {
   constructor(private readonly treasury: TreasuryService) {}
 
   @Get('cashbox')
+  @Get('cashbox/summary')
   cashbox(@Query('from') from?: string, @Query('to') to?: string) {
     return this.treasury.cashboxSummary(from, to);
   }
@@ -95,6 +96,7 @@ export class TreasuryController {
   }
 
   @Get('export')
+  @Get('cashbox/export')
   async exportCsv(
     @Query('from') from: string | undefined,
     @Query('to') to: string | undefined,
