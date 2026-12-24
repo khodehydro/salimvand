@@ -269,7 +269,8 @@ export class InvoiceService {
     // Invoice delivery is private: only queue the customer's SMS. Telegram
     // and Bale are channel/broadcast providers and must never receive invoice
     // links as a side effect of issuing an invoice.
-    if (this.notifications && input.customerMobile)
+    const smsQueued = Boolean(this.notifications && input.customerMobile);
+    if (smsQueued && this.notifications && input.customerMobile)
       await this.notifications.enqueue({
         type: 'invoice.issued',
         invoiceId: invoice.id,
@@ -291,7 +292,12 @@ export class InvoiceService {
       });
     return {
       ok: true,
-      data: { ...invoice, publicToken: publicToken.token, publicShortCode: publicShortCode.code },
+      data: {
+        ...invoice,
+        publicToken: publicToken.token,
+        publicShortCode: publicShortCode.code,
+        smsQueued,
+      },
     };
   }
 
@@ -1280,7 +1286,13 @@ export class InvoiceService {
    * Re-sends the invoice link. The short code is stored as a hash only, so resending
    * rotates the public link and its 30-day window instead of replaying the old one.
    */
-  async resendSms(id: string, userId: string, mobileOverride?: string, ip?: string) {
+  async resendSms(
+    id: string,
+    userId: string,
+    mobileOverride?: string,
+    ip?: string,
+    saveMobile = true,
+  ) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
       select: {
@@ -1288,21 +1300,26 @@ export class InvoiceService {
         number: true,
         status: true,
         total: true,
+        customerId: true,
         customerMobile: true,
         customerName: true,
+        customer: { select: { mobile: true, name: true } },
         items: { select: { productName: true, quantity: true } },
       },
     });
     if (!invoice) throw new NotFoundException('فاکتور پیدا نشد');
     if (invoice.status === 'voided')
       throw new BadRequestException('برای فاکتور باطل‌شده پیامک ارسال نمی‌شود');
-    const mobile = mobileOverride?.trim() || invoice.customerMobile?.trim() || '';
+    const registeredMobile =
+      invoice.customerMobile?.trim() || invoice.customer?.mobile?.trim() || '';
+    const mobile = mobileOverride?.trim() || registeredMobile;
     if (!/^09\d{9}$/.test(mobile))
       throw new BadRequestException('شماره موبایل معتبری برای ارسال پیامک ثبت نشده است');
     if (!this.notifications) throw new BadRequestException('صف اعلان‌ها فعال نیست');
     const shortCode = createPublicShortCode();
     const token = createPublicToken();
     const linkExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const shouldPersistMobile = saveMobile !== false && mobile !== invoice.customerMobile;
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await tx.invoice.update({
         where: { id },
@@ -1310,7 +1327,7 @@ export class InvoiceService {
           publicShortCodeHash: shortCode.hash,
           publicTokenHash: token.hash,
           publicTokenExpiresAt: linkExpiresAt,
-          ...(mobile === invoice.customerMobile ? {} : { customerMobile: mobile }),
+          ...(shouldPersistMobile ? { customerMobile: mobile } : {}),
         },
       });
       const rotated = await tx.invoice.findUnique({
@@ -1357,7 +1374,7 @@ export class InvoiceService {
         invoice.total.toString(),
         false,
         await this.smsTemplate('invoice'),
-        invoice.customerName,
+        invoice.customerName ?? invoice.customer?.name ?? undefined,
       ),
       invoicePreview: {
         number: invoice.number,
@@ -1458,6 +1475,7 @@ export class InvoiceService {
         status: true,
         customerName: true,
         customerMobile: true,
+        customer: { select: { name: true, mobile: true } },
         storeAddress: true,
         customerAddress: true,
         subtotal: true,

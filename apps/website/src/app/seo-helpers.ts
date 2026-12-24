@@ -19,7 +19,13 @@ export type PublicCategory = {
 export type PublicVehicleMake = {
   id: string;
   name: string;
-  models: Array<{ id: string; name: string; trims?: Array<{ id: string; name: string }> }>;
+  models: Array<{
+    id: string;
+    name: string;
+    productionFrom?: number | null;
+    productionTo?: number | null;
+    trims?: Array<{ id: string; name: string }>;
+  }>;
 };
 
 export type PublicVehicleModel = {
@@ -28,6 +34,9 @@ export type PublicVehicleModel = {
   makeName: string;
   slug: string;
   href: string;
+  productionFrom?: number | null;
+  productionTo?: number | null;
+  trims?: Array<{ id: string; name: string }>;
 };
 
 export type VehicleMakeGroup = {

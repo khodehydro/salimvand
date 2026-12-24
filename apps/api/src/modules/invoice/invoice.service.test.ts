@@ -775,6 +775,24 @@ describe('InvoiceService.resendSms', () => {
     expect((enqueue.mock.calls[0][0] as any).mobile).toBe('09351112233');
   });
 
+  it('sends to a manual mobile without overwriting the registered mobile when saveMobile is false', async () => {
+    const { service, update, enqueue } = harness();
+    await service.resendSms('inv-9', 'user-1', '09351112233', undefined, false);
+    const call = update.mock.calls[0][0] as { data: { customerMobile?: string } };
+    expect(call.data.customerMobile).toBeUndefined();
+    expect((enqueue.mock.calls[0][0] as any).mobile).toBe('09351112233');
+  });
+
+  it('falls back to the linked customer profile mobile when invoice mobile is blank', async () => {
+    const { service, enqueue } = harness({
+      ...invoice,
+      customerMobile: null as unknown as string,
+      customer: { mobile: '09199887766', name: 'رضا احمدی' },
+    } as never);
+    await service.resendSms('inv-9', 'user-1');
+    expect((enqueue.mock.calls[0][0] as any).mobile).toBe('09199887766');
+  });
+
   it('refuses to send without a valid mobile number', async () => {
     const { service, enqueue } = harness({ ...invoice, customerMobile: '123' });
     await expect(service.resendSms('inv-9', 'user-1')).rejects.toThrow('شماره موبایل معتبری');
@@ -1235,7 +1253,9 @@ describe('InvoiceService.returnContext (mobile return sheet)', () => {
     const result = await new InvoiceService(prisma as never).returnContext('invoice-9');
     expect(result.data.returnedTotal).toBe('0');
     expect(result.data.netTotal).toBe('250000000');
-    expect(result.data.items.every((item) => item.returnedQuantity === 0)).toBe(true);
+    expect(
+      result.data.items.every((item: { returnedQuantity: number }) => item.returnedQuantity === 0),
+    ).toBe(true);
     expect(result.data.returns).toEqual([]);
   });
 

@@ -5,6 +5,7 @@ import {
   STORE_GOOGLE_MAPS_URL,
   toAsciiDigits,
   toPersianDigits,
+  vehicleTrimHref,
 } from '@salimvand/shared';
 import { getStoreInfo } from '../store-info';
 import { buildVehicleGroups, getStoreFilters } from '../seo-helpers';
@@ -33,11 +34,17 @@ export async function GET() {
     : '۰۹۳۵۵۲۱۷۷۵۷ (09355217757)';
 
   const vehicleModels = buildVehicleGroups(filters.vehicles).flatMap((g) => g.models);
+  const featuredTrimLines = [
+    `- همهٔ قطعات پژو ۲۰۶ تیپ ۵: ${base}${vehicleTrimHref('ایران خودرو', 'پژو ۲۰۶', 'تیپ ۵')}`,
+    `- همهٔ قطعات پراید: ${base}/vehicle/${encodeURIComponent('پراید')}`,
+  ];
   const vehiclesList = vehicleModels.length
-    ? vehicleModels
-        .slice(0, 30)
-        .map((v) => `- ${v.makeName} ${v.name}: ${base}${v.href}`)
-        .join('\n')
+    ? [
+        ...vehicleModels
+          .slice(0, 30)
+          .map((v) => `- ${v.makeName} ${v.name}: ${base}${v.href}`),
+        ...featuredTrimLines,
+      ].join('\n')
     : '- ایران خودرو (پژو ۲۰۶، پژو ۴۰۵، پژو پارس، پژو ۲۰۷، سمند، دنا، تارا، رانا) و سایپا (پراید، تیبا، ساینا، نیسان)';
 
   const categoriesList = filters.categories.length

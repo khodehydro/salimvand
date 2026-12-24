@@ -115,10 +115,16 @@ export class InvoiceController {
   @Post(':id/resend-sms')
   resendSms(
     @Param('id') id: string,
-    @Body() body: { mobile?: string },
+    @Body() body: { mobile?: string; saveMobile?: boolean },
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.invoices.resendSms(id, request.user?.id ?? '', body?.mobile, request.ip);
+    return this.invoices.resendSms(
+      id,
+      request.user?.id ?? '',
+      body?.mobile,
+      request.ip,
+      body?.saveMobile,
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

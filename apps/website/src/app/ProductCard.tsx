@@ -27,7 +27,12 @@ export type CardProduct = {
     trim?: { name: string } | null;
   }>;
   images?: Array<{ path: string; thumbnailPath?: string; alt?: string }>;
-  category?: { name: string };
+  category?: { name: string; slug?: string };
+  /** Optional contextual badge (e.g. «پرفروش فروشگاه», «قطعه پرمصرف»). */
+  badge?: string | null;
+  badgeTone?: 'best' | 'hot' | 'default';
+  /** Whether this part matches the exact selected trim or all trims of the model. */
+  trimMatch?: 'exact_trim' | 'all_trims' | null;
 };
 
 // The public site only ever shows two states — «موجود» / «ناموجود». Low stock
@@ -92,8 +97,23 @@ export function ProductCard({
           <span className={`status-badge ${displayAvailability}`}>
             {availabilityLabels[product.availability] ?? 'استعلام'}
           </span>
+          {product.badge && (
+            <span className={`card-context-badge is-${product.badgeTone ?? 'default'}`}>
+              {product.badge}
+            </span>
+          )}
         </div>
-        {product.category?.name && <span className="category-label">{product.category.name}</span>}
+        {(product.category?.name || product.trimMatch) && (
+          <div className="card-meta-tags">
+            {product.category?.name && <span className="category-label">{product.category.name}</span>}
+            {product.trimMatch === 'exact_trim' && (
+              <span className="trim-match-badge is-exact">اختصاصی تیپ</span>
+            )}
+            {product.trimMatch === 'all_trims' && (
+              <span className="trim-match-badge is-all">سازگار با تمام تیپ‌ها</span>
+            )}
+          </div>
+        )}
         {heading === 'h2' ? <h2>{title}</h2> : <h3>{title}</h3>}
         {compatibilities.length === 0 && <p className="compatibility">مناسب خودروهای داخلی</p>}
         {product.brands && product.brands.length > 0 && (

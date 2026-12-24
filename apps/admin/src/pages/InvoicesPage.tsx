@@ -29,12 +29,15 @@ import {
   InvoiceLinkModal,
   InvoicePayModal,
   InvoiceReturnModal,
+  InvoiceSmsSendModal,
   printReturnReceiptHtml,
 } from './invoices/InvoiceModals';
 import {
   emptyCheckDraft,
+  formatCustomerMobileFa,
   invoiceNetAmount,
   invoiceRemainingDebt,
+  resolveRegisteredInvoiceMobile,
   shortInvoiceLink,
   type CheckDraft,
   type CreatedInvoice,
@@ -92,6 +95,11 @@ export function InvoicesPage({
     qrDataUrl?: string;
   } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
+  const [smsTarget, setSmsTarget] = useState<{
+    invoice: Invoice;
+    defaultMode: 'registered' | 'manual';
+  } | null>(null);
+  const [smsSendingId, setSmsSendingId] = useState<string | null>(null);
   const [exportStudioOpen, setExportStudioOpen] = useState(false);
   const [thermalInvoice, setThermalInvoice] = useState<ThermalInvoiceData | null>(null);
 
@@ -440,13 +448,21 @@ export function InvoicesPage({
       return notify('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.', 'warn');
     setIssuingBusy(true);
     try {
+      const issuedMobile = mobile.trim() || undefined;
+      const issuedName = customerName.trim() || undefined;
       const response = await api<{
-        data: { id: string; number: string; publicToken: string; publicShortCode: string };
+        data: {
+          id: string;
+          number: string;
+          publicToken: string;
+          publicShortCode: string;
+          smsQueued?: boolean;
+        };
       }>('/invoices', {
         method: 'POST',
         body: JSON.stringify({
-          customerName: customerName || undefined,
-          customerMobile: mobile || undefined,
+          customerName: issuedName,
+          customerMobile: issuedMobile,
           customerAddress: customerAddress.trim() || undefined,
           discount: discountValue,
           discountPercent,
@@ -488,6 +504,9 @@ export function InvoicesPage({
         paid: paymentTotal,
         itemCount: lines.length,
         qrDataUrl: qr.data.dataUrl,
+        customerName: issuedName,
+        customerMobile: issuedMobile,
+        smsQueued: response.data.smsQueued ?? Boolean(issuedMobile),
       });
       notify('فاکتور صادر شد و موجودی به‌صورت اتمیک در Ledger ثبت شد.', 'ok');
       setLines([]);
@@ -630,23 +649,71 @@ export function InvoicesPage({
     }
   };
 
-  const resendSms = async (invoice: Invoice) => {
-    const targetMobile =
-      window.prompt('شمارهٔ موبایل گیرنده (خالی = شمارهٔ ثبت‌شدهٔ فاکتور)') ?? '';
+  const openSmsModal = (invoice: Invoice, defaultMode?: 'registered' | 'manual') => {
+    const registered = resolveRegisteredInvoiceMobile(invoice);
+    setSmsTarget({
+      invoice,
+      defaultMode: defaultMode ?? (registered ? 'registered' : 'manual'),
+    });
+  };
+
+  const sendSmsRequest = async (
+    invoice: Invoice,
+    options: { mobile?: string; saveMobile?: boolean } = {},
+  ) => {
+    const registered = resolveRegisteredInvoiceMobile(invoice);
+    const targetMobile = options.mobile?.trim();
+    if (!targetMobile && !registered) {
+      openSmsModal(invoice, 'manual');
+      return;
+    }
+    if (targetMobile && !isValidIranMobile(targetMobile)) {
+      notify('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.', 'warn');
+      return;
+    }
+    setSmsSendingId(invoice.id);
     try {
-      const result = await api<{ data: { publicShortCode: string } }>(
+      const body: { mobile?: string; saveMobile?: boolean } = {};
+      if (targetMobile) body.mobile = targetMobile;
+      if (options.saveMobile === false) body.saveMobile = false;
+      const result = await api<{ data: { publicShortCode: string; mobile?: string } }>(
         `/invoices/${invoice.id}/resend-sms`,
-        { method: 'POST', body: JSON.stringify(targetMobile ? { mobile: targetMobile } : {}) },
+        { method: 'POST', body: JSON.stringify(body) },
       );
       const link = shortInvoiceLink(result.data.publicShortCode);
+      const sentTo = result.data.mobile || targetMobile || registered;
+      if (sentTo && options.saveMobile !== false) {
+        setRows((current) =>
+          current.map((row) => (row.id === invoice.id ? { ...row, customerMobile: sentTo } : row)),
+        );
+        setViewing((current) =>
+          current && current.id === invoice.id ? { ...current, customerMobile: sentTo } : current,
+        );
+        setLinkFor((current) =>
+          current && current.id === invoice.id ? { ...current, customerMobile: sentTo } : current,
+        );
+      }
       notify(
-        `پیامک فاکتور ${formatPersianNumber(invoice.number)} در صف ارسال قرار گرفت. لینک جدید: ${link}`,
+        sentTo
+          ? `پیامک فاکتور ${formatPersianNumber(invoice.number)} به شمارهٔ ${formatCustomerMobileFa(sentTo)} در صف ارسال قرار گرفت.`
+          : `پیامک فاکتور ${formatPersianNumber(invoice.number)} در صف ارسال قرار گرفت.`,
         'ok',
       );
       void navigator.clipboard?.writeText(link);
     } catch (error) {
       notify((error as Error).message, 'danger');
+    } finally {
+      setSmsSendingId(null);
     }
+  };
+
+  const resendSms = async (invoice: Invoice) => {
+    const registered = resolveRegisteredInvoiceMobile(invoice);
+    if (!registered) {
+      openSmsModal(invoice, 'manual');
+      return;
+    }
+    await sendSmsRequest(invoice);
   };
 
   const voidInvoice = async (invoice: Invoice) => {
@@ -962,6 +1029,7 @@ export function InvoicesPage({
           canPay={canPay}
           canResend={canResend}
           canVoid={canVoid}
+          smsSendingId={smsSendingId}
           onClearFilters={clearArchiveFilters}
           onStartNewInvoice={startNewInvoice}
           onOpenExportStudio={() => setExportStudioOpen(true)}
@@ -974,27 +1042,48 @@ export function InvoicesPage({
           }}
           onQuickPay={openQuickPay}
           onResendSms={(invoice) => void resendSms(invoice)}
+          onOpenSmsModal={(invoice) => openSmsModal(invoice)}
           onVoidInvoice={(invoice) => void voidInvoice(invoice)}
         />
       )}
 
       {/* 5) Unified Modals */}
-      {created && (
-        <InvoiceCreatedModal
-          created={created}
-          onClose={() => {
-            setCreated(null);
-            searchRef.current?.focus();
-          }}
-          onCopyLink={() => copyInvoiceLinkText(created.publicShortCode)}
-          onDownloadPdf={() =>
-            downloadFile(`/invoices/${created.id}/pdf`, `invoice-${created.number}.pdf`).catch(
-              (error: Error) => notify(error.message, 'danger'),
-            )
-          }
-          onPrintThermal={() => openThermalForCreated(created)}
-        />
-      )}
+      {created && (() => {
+        const createdAsInvoice: Invoice = {
+          id: created.id,
+          number: created.number,
+          customerName: created.customerName ?? null,
+          customerMobile: created.customerMobile ?? null,
+          subtotal: String(created.total),
+          discount: '0',
+          total: String(created.total),
+          paidAmount: String(created.paid),
+          paymentStatus: created.paid >= created.total ? 'paid' : created.paid > 0 ? 'partial' : 'unpaid',
+          status: 'issued',
+          issuedAt: new Date().toISOString(),
+          itemCount: created.itemCount,
+        };
+        return (
+          <InvoiceCreatedModal
+            created={created}
+            canResend={canResend}
+            smsBusy={smsSendingId === created.id}
+            onClose={() => {
+              setCreated(null);
+              searchRef.current?.focus();
+            }}
+            onCopyLink={() => copyInvoiceLinkText(created.publicShortCode)}
+            onDownloadPdf={() =>
+              downloadFile(`/invoices/${created.id}/pdf`, `invoice-${created.number}.pdf`).catch(
+                (error: Error) => notify(error.message, 'danger'),
+              )
+            }
+            onPrintThermal={() => openThermalForCreated(created)}
+            onQuickSendSms={() => void sendSmsRequest(createdAsInvoice)}
+            onOpenSmsModal={() => openSmsModal(createdAsInvoice, created.customerMobile ? 'registered' : 'manual')}
+          />
+        );
+      })()}
 
       {viewing && (
         <InvoiceDetailModal
@@ -1002,6 +1091,7 @@ export function InvoicesPage({
           viewingLoading={viewingLoading}
           canPay={canPay}
           canResend={canResend}
+          smsBusy={smsSendingId === viewing.id}
           addressDraft={addressDraft}
           onAddressDraftChange={setAddressDraft}
           addressBusy={addressBusy}
@@ -1018,6 +1108,7 @@ export function InvoicesPage({
             openQuickPay(invoice);
           }}
           onResendSms={(invoice) => void resendSms(invoice)}
+          onOpenSmsModal={(invoice) => openSmsModal(invoice)}
           onOpenReturn={openReturn}
         />
       )}
@@ -1040,11 +1131,29 @@ export function InvoicesPage({
           invoice={linkFor}
           linkBusy={linkBusy}
           linkInfo={linkInfo}
+          canResend={canResend}
+          smsBusy={smsSendingId === linkFor.id}
           onClose={() => setLinkFor(null)}
           onCopyLink={() => {
             if (linkInfo) copyInvoiceLinkText(linkInfo.shortCode);
           }}
           onRotateLink={() => void issueLink(linkFor)}
+          onResendSms={(invoice) => void resendSms(invoice)}
+          onOpenSmsModal={(invoice) => openSmsModal(invoice)}
+        />
+      )}
+
+      {smsTarget && (
+        <InvoiceSmsSendModal
+          key={`${smsTarget.invoice.id}:${smsTarget.defaultMode}`}
+          invoice={smsTarget.invoice}
+          defaultMode={smsTarget.defaultMode}
+          busy={smsSendingId === smsTarget.invoice.id}
+          onClose={() => setSmsTarget(null)}
+          onSend={async (payload) => {
+            await sendSmsRequest(smsTarget.invoice, payload);
+            setSmsTarget(null);
+          }}
         />
       )}
 

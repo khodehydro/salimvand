@@ -1,4 +1,11 @@
-import { categoryHref } from '@salimvand/shared';
+import {
+  categoryHref,
+  getDefaultIranianVehicleSpec,
+  normalizeVehicleKey,
+  vehicleMakeHref,
+  vehicleModelBareSlug,
+  vehicleTrimHref,
+} from '@salimvand/shared';
 import type { PublicVehicleMake } from './seo-helpers';
 import { buildVehicleGroups } from './seo-helpers';
 
@@ -41,7 +48,7 @@ export function VehicleDirectory({
         </div>
         {showHubLink && (
           <a className="button button-outline" href="/vehicles">
-            همهٔ خودروهای ایرانی ←
+            صفحهٔ اختصاصی لوازم یدکی هر خودرو ←
           </a>
         )}
       </div>
@@ -50,10 +57,16 @@ export function VehicleDirectory({
         <div className="vehicle-makes-grid">
           {groups.map((group) => (
             <div key={group.id} className="make-group-card">
-              <h3 className="make-group-title">لوازم یدکی {group.name}</h3>
+              <h3 className="make-group-title">
+                <a href={vehicleMakeHref(group.name)} className="make-group-link">
+                  لوازم یدکی {group.name}
+                </a>
+              </h3>
               <div className="vehicle-pill-list">
                 {group.models.map((model) => {
-                  const active = currentVehicleSlug === model.slug;
+                  const active =
+                    currentVehicleSlug === model.slug ||
+                    currentVehicleSlug === vehicleModelBareSlug(model.name);
                   return (
                     <a
                       key={model.id}
@@ -64,6 +77,31 @@ export function VehicleDirectory({
                       قطعات {model.name}
                     </a>
                   );
+                })}
+              </div>
+              <div className="vehicle-pill-list" style={{ marginTop: 10 }}>
+                {group.models.slice(0, 4).flatMap((model) => {
+                  const defaultSpec = getDefaultIranianVehicleSpec(group.name, model.name);
+                  const dbTrims = model.trims ?? [];
+                  const trimNames =
+                    dbTrims.length > 0
+                      ? dbTrims.slice(0, 3).map((t) => t.name)
+                      : (defaultSpec?.trims ?? [])
+                          .filter((t) => /تیپ\s*۵|تیپ\s*۲|111|۱۱۱|SLX|EF7|دنا پلاس|تیبا ۲|ساینا/i.test(normalizeVehicleKey(t)) || /تیپ ۵|تیپ ۲|۱۱۱|SLX|EF7|دنا پلاس|تیبا ۲|ساینا S/.test(t))
+                          .slice(0, 3);
+                  return trimNames.map((trimName) => {
+                    const trimHref = vehicleTrimHref(group.name, model.name, trimName);
+                    const active = currentVehicleSlug === trimHref.replace('/vehicle/', '');
+                    return (
+                      <a
+                        key={`${model.id}-${trimName}`}
+                        href={trimHref}
+                        className={`vehicle-pill is-trim-pill ${active ? 'is-active' : ''}`}
+                      >
+                        {model.name} {trimName}
+                      </a>
+                    );
+                  });
                 })}
               </div>
             </div>

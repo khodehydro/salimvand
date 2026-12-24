@@ -184,7 +184,7 @@ export default async function HomePage({
         </a>
         <nav className="desktop-nav">
           <a href="#catalog">{info.header.navCatalog}</a>
-          <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/vehicles">لوازم یدکی هر خودرو</a>
           <a href="#video">{info.header.navVideo}</a>
           <a href="/location/miandoab">فروشگاه</a>
           <a href="#contact">{info.header.navContact}</a>
@@ -220,8 +220,9 @@ export default async function HomePage({
       </section>
       <section className="trust-strip">
         <span>لوازم یدکی خودرو در میاندوآب (قوشاچای)</span>
-        <a href="/vehicles">پژو و ایران‌خودرو</a>
-        <a href="/vehicles">سایپا (پراید، تیبا، ساینا)</a>
+        <a href="/vehicles">لوازم یدکی هر خودرو (انتخاب هوشمند)</a>
+        <a href={`/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶-تیپ-۵')}`}>قطعات پژو ۲۰۶ تیپ ۵</a>
+        <a href={`/vehicle/${encodeURIComponent('پراید')}`}>همهٔ قطعات پراید</a>
         <a href="/location/miandoab">آدرس و گوگل‌مپ فروشگاه ←</a>
       </section>
       <section className="catalog-section" id="catalog">

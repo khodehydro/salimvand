@@ -51,4 +51,39 @@ export class CatalogController {
   filters() {
     return this.catalog.listFilters();
   }
+
+  @Get('public/vehicles/explorer')
+  vehicleExplorer(
+    @Query('makeId') makeId?: string,
+    @Query('make') make?: string,
+    @Query('modelId') modelId?: string,
+    @Query('model') model?: string,
+    @Query('trimId') trimId?: string,
+    @Query('trim') trim?: string,
+    @Query('year') year?: string,
+    @Query('q') q?: string,
+    @Query('categorySlug') categorySlug?: string,
+    @Query('brandId') brandId?: string,
+    @Query('inStock') inStock?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('popularLimit') popularLimit?: string,
+  ) {
+    return this.catalog.vehicleExplorer({
+      makeId,
+      make,
+      modelId,
+      model,
+      trimId,
+      trim,
+      year,
+      q,
+      categorySlug,
+      brandId,
+      inStock: inStock === 'true',
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 24,
+      popularLimit: popularLimit ? Number(popularLimit) : 8,
+    });
+  }
 }

@@ -5,7 +5,9 @@ type ProductSitemapRow = { slug: string; updatedAt: string; images?: string[] };
 type SitemapData = {
   products: ProductSitemapRow[];
   categories: Array<{ slug: string; updatedAt: string }>;
-  vehicles: Array<{ slug?: string; name?: string; updatedAt?: string }>;
+  vehicles: Array<{ slug?: string; bareSlug?: string; name?: string; updatedAt?: string }>;
+  vehicleTrims?: Array<{ id?: string; slug?: string; name?: string }>;
+  vehicleMakes?: Array<{ id?: string; slug?: string; name?: string }>;
 };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -69,6 +71,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           slug: v.slug?.trim() || (v.name ? v.name.toLowerCase().replace(/\s+/g, '-') : ''),
         }))
         .filter((v) => v.slug && v.slug !== vehicleSlug('', ''));
+      const validVehicleTrims = (body.data?.vehicleTrims ?? [])
+        .map((t) => ({ slug: t.slug?.trim() || '' }))
+        .filter((t) => t.slug && t.slug !== vehicleSlug('', ''));
+      const validVehicleMakes = (body.data?.vehicleMakes ?? [])
+        .map((m) => ({ slug: m.slug?.trim() || '' }))
+        .filter((m) => m.slug && m.slug !== vehicleSlug('', ''));
 
       entries.push(
         ...validProducts.map((product) => {
@@ -101,6 +109,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           url: `${base}/vehicle/${encodeURIComponent(vehicle.slug)}`,
           changeFrequency: 'weekly' as const,
           priority: 0.8,
+        })),
+      );
+      entries.push(
+        ...validVehicleTrims.map((trim) => ({
+          url: `${base}/vehicle/${encodeURIComponent(trim.slug)}`,
+          changeFrequency: 'weekly' as const,
+          priority: 0.8,
+        })),
+      );
+      entries.push(
+        ...validVehicleMakes.map((make) => ({
+          url: `${base}/vehicle/${encodeURIComponent(make.slug)}`,
+          changeFrequency: 'weekly' as const,
+          priority: 0.75,
         })),
       );
     }

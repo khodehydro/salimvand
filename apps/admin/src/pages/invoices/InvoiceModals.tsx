@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { formatPersianNumber } from '@salimvand/shared';
 import {
   lineRemaining,
@@ -21,9 +22,12 @@ import {
   invoiceNetAmount,
   invoiceRemainingDebt,
   invoiceReturnedTotal,
+  isValidIranMobile,
   jalaliDateTime,
+  normalizeIranMobileInput,
   PAYMENT_METHODS,
   paymentStatusTone,
+  resolveRegisteredInvoiceMobile,
   shortInvoiceLink,
   STATUS_LABELS,
   type CheckDraft,
@@ -38,19 +42,30 @@ import { InvoicePaymentBox } from './InvoiceShared';
    ============================================================================ */
 export function InvoiceCreatedModal({
   created,
+  canResend = false,
+  smsBusy = false,
   onClose,
   onCopyLink,
   onDownloadPdf,
   onPrintThermal,
+  onQuickSendSms,
+  onOpenSmsModal,
 }: {
   created: CreatedInvoice;
+  canResend?: boolean;
+  smsBusy?: boolean;
   onClose: () => void;
   onCopyLink: () => void;
   onDownloadPdf: () => void;
   onPrintThermal?: () => void;
+  onQuickSendSms?: () => void;
+  onOpenSmsModal?: () => void;
 }) {
   const debt = Math.max(0, created.total - created.paid);
   const link = shortInvoiceLink(created.publicShortCode);
+  const registeredMobile = isValidIranMobile(created.customerMobile)
+    ? normalizeIranMobileInput(created.customerMobile ?? '')
+    : '';
 
   return (
     <PwModalBackdrop onClose={onClose}>
@@ -106,12 +121,35 @@ export function InvoiceCreatedModal({
                   <b className="is-warn">{money(debt)}</b>
                 </div>
               )}
+              {created.customerName && (
+                <div className="inv-success-kv">
+                  <span>مشتری</span>
+                  <b>{created.customerName}</b>
+                </div>
+              )}
+              {registeredMobile && (
+                <div className="inv-success-kv">
+                  <span>شمارهٔ ثبت‌شده</span>
+                  <b dir="ltr">{formatCustomerMobileFa(registeredMobile)}</b>
+                </div>
+              )}
               <div className="inv-success-kv">
                 <span>کسر از انبار</span>
                 <b>{persianNumber(created.itemCount)} ردیف · ثبت در دفتر تراکنش‌ها ✓</b>
               </div>
             </div>
           </div>
+
+          {registeredMobile && (
+            <div className={`inv-sms-created-note ${created.smsQueued ? 'is-ok' : ''}`.trim()}>
+              <PwIcon name="sms" size={16} />
+              <span>
+                {created.smsQueued
+                  ? `پیامک لینک فاکتور به شمارهٔ ثبت‌شده (${formatCustomerMobileFa(registeredMobile)}) در صف ارسال قرار گرفت.`
+                  : `شمارهٔ ثبت‌شدهٔ مشتری: ${formatCustomerMobileFa(registeredMobile)} — آمادهٔ ارسال پیامک.`}
+              </span>
+            </div>
+          )}
 
           {created.qrDataUrl && (
             <div className="inv-qr-card">
@@ -139,6 +177,22 @@ export function InvoiceCreatedModal({
             {onPrintThermal && (
               <PwButton variant="primary" size="md" icon="receipt" onClick={onPrintThermal}>
                 چاپ حرارتی ۸۰mm
+              </PwButton>
+            )}
+            {canResend && registeredMobile && onQuickSendSms && (
+              <PwButton
+                variant="primary"
+                size="md"
+                icon="sms"
+                disabled={smsBusy}
+                onClick={onQuickSendSms}
+              >
+                {smsBusy ? 'در حال ارسال…' : `ارسال به ${formatCustomerMobileFa(registeredMobile)}`}
+              </PwButton>
+            )}
+            {canResend && onOpenSmsModal && (
+              <PwButton variant="secondary" size="md" icon="phone" onClick={onOpenSmsModal}>
+                {registeredMobile ? 'ارسال به شماره دیگر' : 'ارسال پیامک'}
               </PwButton>
             )}
             <PwButton variant="secondary" size="md" icon="printer" onClick={onDownloadPdf}>
@@ -181,6 +235,8 @@ export function InvoiceDetailModal({
   onOpenLink,
   onQuickPay,
   onResendSms,
+  onOpenSmsModal,
+  smsBusy = false,
   onOpenReturn,
 }: {
   viewing: Invoice;
@@ -197,12 +253,15 @@ export function InvoiceDetailModal({
   onOpenLink: (invoice: Invoice) => void;
   onQuickPay: (invoice: Invoice) => void;
   onResendSms: (invoice: Invoice) => void;
+  onOpenSmsModal?: (invoice: Invoice) => void;
+  smsBusy?: boolean;
   onOpenReturn: (invoice: Invoice, item: InvoiceItemRow) => void;
 }) {
   const when = jalaliDateTime(viewing.issuedAt);
   const net = invoiceNetAmount(viewing);
   const returned = invoiceReturnedTotal(viewing);
   const debt = invoiceRemainingDebt(viewing);
+  const registeredMobile = resolveRegisteredInvoiceMobile(viewing);
   const isVoided = viewing.status === 'voided';
 
   return (
@@ -667,14 +726,27 @@ export function InvoiceDetailModal({
             >
               دانلود PDF
             </PwButton>
+            {!isVoided && canResend && registeredMobile && (
+              <PwButton
+                variant="primary"
+                size="md"
+                icon="sms"
+                disabled={smsBusy}
+                onClick={() => onResendSms(viewing)}
+              >
+                {smsBusy
+                  ? 'در حال ارسال…'
+                  : `ارسال پیامک به ${formatCustomerMobileFa(registeredMobile)}`}
+              </PwButton>
+            )}
             {!isVoided && canResend && (
               <PwButton
                 variant="secondary"
                 size="md"
-                icon="sms"
-                onClick={() => onResendSms(viewing)}
+                icon={registeredMobile ? 'phone' : 'sms'}
+                onClick={() => (onOpenSmsModal ? onOpenSmsModal(viewing) : onResendSms(viewing))}
               >
-                ارسال پیامک
+                {registeredMobile ? 'ارسال به شماره دیگر' : 'ارسال پیامک'}
               </PwButton>
             )}
             {!isVoided && (
@@ -821,9 +893,13 @@ export function InvoiceLinkModal({
   invoice,
   linkBusy,
   linkInfo,
+  canResend = false,
+  smsBusy = false,
   onClose,
   onCopyLink,
   onRotateLink,
+  onResendSms,
+  onOpenSmsModal,
 }: {
   invoice: Invoice;
   linkBusy: boolean;
@@ -833,10 +909,16 @@ export function InvoiceLinkModal({
     expiresAt: string | null;
     qrDataUrl?: string;
   } | null;
+  canResend?: boolean;
+  smsBusy?: boolean;
   onClose: () => void;
   onCopyLink: () => void;
   onRotateLink: () => void;
+  onResendSms?: (invoice: Invoice) => void;
+  onOpenSmsModal?: (invoice: Invoice) => void;
 }) {
+  const registeredMobile = resolveRegisteredInvoiceMobile(invoice);
+  const isVoided = invoice.status === 'voided';
   return (
     <PwModalBackdrop onClose={onClose}>
       <div
@@ -920,6 +1002,34 @@ export function InvoiceLinkModal({
                 </div>
               )}
 
+              {!isVoided && canResend && (onResendSms || onOpenSmsModal) && (
+                <div className="inv-sms-quick-row">
+                  {registeredMobile && onResendSms && (
+                    <PwButton
+                      variant="primary"
+                      size="sm"
+                      icon="sms"
+                      disabled={smsBusy}
+                      onClick={() => onResendSms(invoice)}
+                    >
+                      {smsBusy
+                        ? 'در حال ارسال…'
+                        : `ارسال پیامک به ${formatCustomerMobileFa(registeredMobile)}`}
+                    </PwButton>
+                  )}
+                  {onOpenSmsModal && (
+                    <PwButton
+                      variant="secondary"
+                      size="sm"
+                      icon="phone"
+                      onClick={() => onOpenSmsModal(invoice)}
+                    >
+                      {registeredMobile ? 'ارسال به شماره دیگر / دستی' : 'ارسال پیامک به مشتری'}
+                    </PwButton>
+                  )}
+                </div>
+              )}
+
               <p style={{ margin: 0, fontSize: 12.5, color: 'var(--sv-text-2)' }}>
                 اعتبار لینک تا:{' '}
                 <b>
@@ -930,6 +1040,219 @@ export function InvoiceLinkModal({
                 (۳۰ روز)
               </p>
             </>
+          )}
+        </div>
+      </div>
+    </PwModalBackdrop>
+  );
+}
+
+/* ============================================================================
+   4.5) Smart Invoice SMS Send Modal («ارسال پیامک فاکتور»)
+   Two clear options when mobile is registered:
+     - ارسال به شماره ثبت‌شده در فاکتور
+     - ارسال به شماره دستی
+   ============================================================================ */
+export function InvoiceSmsSendModal({
+  invoice,
+  defaultMode,
+  busy,
+  onClose,
+  onSend,
+}: {
+  invoice: Invoice;
+  defaultMode?: 'registered' | 'manual';
+  busy: boolean;
+  onClose: () => void;
+  onSend: (payload: { mobile?: string; saveMobile: boolean }) => Promise<void> | void;
+}) {
+  const registeredMobile = resolveRegisteredInvoiceMobile(invoice);
+  const customerName = invoice.customerName?.trim() || invoice.customer?.name?.trim() || '';
+  const [mode, setMode] = useState<'registered' | 'manual'>(() => {
+    if (defaultMode === 'manual') return 'manual';
+    if (defaultMode === 'registered' && registeredMobile) return 'registered';
+    return registeredMobile ? 'registered' : 'manual';
+  });
+  const [manualMobile, setManualMobile] = useState('');
+  const [saveManualOnInvoice, setSaveManualOnInvoice] = useState(!registeredMobile);
+  const [localError, setLocalError] = useState('');
+  const isVoided = invoice.status === 'voided';
+
+  useEffect(() => {
+    setLocalError('');
+  }, [mode, manualMobile]);
+
+  const handleSubmit = () => {
+    if (isVoided) {
+      setLocalError('برای فاکتور باطل‌شده پیامک ارسال نمی‌شود.');
+      return;
+    }
+    if (mode === 'registered') {
+      if (!registeredMobile) {
+        setLocalError('شمارهٔ معتبری روی فاکتور ثبت نشده است.');
+        return;
+      }
+      void onSend({ saveMobile: true });
+      return;
+    }
+    const normalized = normalizeIranMobileInput(manualMobile);
+    if (!/^09\d{9}$/.test(normalized)) {
+      setLocalError('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.');
+      return;
+    }
+    void onSend({ mobile: normalized, saveMobile: saveManualOnInvoice });
+  };
+
+  return (
+    <PwModalBackdrop onClose={busy ? () => undefined : onClose} closeDisabled={busy}>
+      <div
+        className="pw-modal inv-modal--sm"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`ارسال پیامک فاکتور ${formatPersianNumber(invoice.number)}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="pw-modal-head">
+          <div className="pw-modal-head-main">
+            <span className="pw-modal-head-icon">
+              <PwIcon name="sms" size={18} />
+            </span>
+            <div>
+              <h2>ارسال پیامک فاکتور {formatPersianNumber(invoice.number)}</h2>
+              <p>
+                {customerName ? `مشتری: ${customerName}` : 'انتخاب شمارهٔ گیرنده برای ارسال لینک فاکتور'}
+              </p>
+            </div>
+          </div>
+          <PwIconButton icon="x" label="بستن" disabled={busy} onClick={onClose} />
+        </div>
+
+        <div className="pw-modal-body">
+          {isVoided ? (
+            <div className="pw-notice pw-notice--warn">
+              <span className="pw-notice-body">
+                <PwIcon name="alert" size={15} />
+                <span>این فاکتور باطل شده است و امکان ارسال پیامک ندارد.</span>
+              </span>
+            </div>
+          ) : (
+            <>
+              {registeredMobile && (
+                <div className="inv-sms-options" role="radiogroup" aria-label="نحوهٔ ارسال پیامک">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'registered'}
+                    className={`inv-sms-option ${mode === 'registered' ? 'is-selected' : ''}`.trim()}
+                    onClick={() => setMode('registered')}
+                  >
+                    <span className="inv-sms-radio-dot" aria-hidden="true" />
+                    <span className="inv-sms-option-body">
+                      <span className="inv-sms-option-title">
+                        ارسال به شماره ثبت‌شده در فاکتور
+                        <PwBadge tone="ok" icon="check">
+                          ثبت‌شده
+                        </PwBadge>
+                      </span>
+                      <span className="inv-sms-option-desc">
+                        {customerName ? `${customerName} · ` : ''}
+                        <b dir="ltr">{formatCustomerMobileFa(registeredMobile)}</b>
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'manual'}
+                    className={`inv-sms-option ${mode === 'manual' ? 'is-selected' : ''}`.trim()}
+                    onClick={() => setMode('manual')}
+                  >
+                    <span className="inv-sms-radio-dot" aria-hidden="true" />
+                    <span className="inv-sms-option-body">
+                      <span className="inv-sms-option-title">ارسال به شماره دستی</span>
+                      <span className="inv-sms-option-desc">
+                        وارد کردن شمارهٔ دیگر بدون نیاز به تغییر شمارهٔ اصلی (یا با ذخیره روی فاکتور)
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {!registeredMobile && (
+                <div className="pw-notice pw-notice--info">
+                  <span className="pw-notice-body">
+                    <PwIcon name="info" size={15} />
+                    <span>برای این فاکتور شماره موبایلی ثبت نشده است؛ شمارهٔ گیرنده را وارد کنید.</span>
+                  </span>
+                </div>
+              )}
+
+              {mode === 'manual' && (
+                <div className="inv-sms-manual-box">
+                  <label className="inv-field">
+                    <span>شمارهٔ موبایل گیرنده</span>
+                    <input
+                      className="inv-input-sm"
+                      dir="ltr"
+                      inputMode="tel"
+                      autoFocus
+                      aria-label="شماره موبایل دستی گیرنده"
+                      placeholder="09123456789"
+                      value={formatPersianNumber(manualMobile)}
+                      onChange={(event) =>
+                        setManualMobile(normalizeIranMobileInput(event.target.value))
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !busy) {
+                          event.preventDefault();
+                          handleSubmit();
+                        }
+                      }}
+                    />
+                  </label>
+                  {registeredMobile && (
+                    <PwSwitch
+                      checked={saveManualOnInvoice}
+                      onChange={() => setSaveManualOnInvoice((cur) => !cur)}
+                      labelOn="ذخیره به‌عنوان شمارهٔ فاکتور"
+                      labelOff="فقط ارسال به این شماره (بدون تغییر شمارهٔ فاکتور)"
+                      ariaLabel="ذخیره شمارهٔ دستی روی فاکتور"
+                    />
+                  )}
+                </div>
+              )}
+
+              {localError && (
+                <div className="pw-notice pw-notice--danger" role="alert">
+                  <span className="pw-notice-body">
+                    <PwIcon name="alert" size={15} />
+                    <span>{localError}</span>
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="pw-modal-foot">
+          <PwButton variant="secondary" size="md" disabled={busy} onClick={onClose}>
+            انصراف
+          </PwButton>
+          {!isVoided && (
+            <PwButton
+              variant="primary"
+              size="md"
+              icon="sms"
+              disabled={busy}
+              onClick={handleSubmit}
+            >
+              {busy
+                ? 'در حال ارسال…'
+                : mode === 'registered' && registeredMobile
+                  ? `ارسال به ${formatCustomerMobileFa(registeredMobile)}`
+                  : 'ارسال پیامک فاکتور'}
+            </PwButton>
           )}
         </div>
       </div>

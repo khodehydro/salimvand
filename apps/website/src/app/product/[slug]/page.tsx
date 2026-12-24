@@ -15,6 +15,7 @@ import {
   formatRial,
   toAbsoluteUrl,
   vehicleHref,
+  vehicleTrimHref,
 } from '@salimvand/shared';
 import { getStoreInfo, primaryPhone, telHref } from '../../store-info';
 import {
@@ -359,11 +360,15 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   {compatibilities.map((entry, index) => {
                     const makeName = entry.model.make.name;
                     const modelName = entry.model.name;
-                    const trimSuffix = entry.trim ? ` · ${entry.trim.name}` : '';
+                    const trimName = entry.trim?.name?.trim() || '';
+                    const trimSuffix = trimName ? ` · ${trimName}` : '';
+                    const href = trimName
+                      ? vehicleTrimHref(makeName, modelName, trimName)
+                      : vehicleHref(makeName, modelName);
                     return (
                       <a
-                        key={`${makeName}-${modelName}-${index}`}
-                        href={vehicleHref(makeName, modelName)}
+                        key={`${makeName}-${modelName}-${trimName}-${index}`}
+                        href={href}
                         className="compat-chip-link"
                       >
                         {makeName} {modelName}

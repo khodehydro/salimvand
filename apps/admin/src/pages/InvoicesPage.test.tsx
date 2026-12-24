@@ -317,8 +317,8 @@ describe('InvoicesPage unified workspace & full feature parity', () => {
     expect(screen.queryByRole('button', { name: 'ابطال فاکتور' })).toBeNull();
   });
 
-  it('submits a partial return, resends SMS link from overflow menu, and registers a new customer in POS', async () => {
-    vi.spyOn(window, 'prompt').mockReturnValue('');
+  it('submits a partial return, resends SMS directly to registered mobile without prompt, and registers a new customer in POS', async () => {
+    const promptSpy = vi.spyOn(window, 'prompt');
     render(<InvoicesPage canCreate canPay canResend canVoid={false} />);
 
     // Register new customer in POS tab
@@ -332,18 +332,19 @@ describe('InvoicesPage unified workspace & full feature parity', () => {
       );
     });
 
-    // Switch to archive tab -> resend SMS via overflow menu
+    // Switch to archive tab -> 1-click resend SMS directly to registered mobile (no window.prompt)
     fireEvent.click(screen.getByRole('tab', { name: /فاکتورهای صادر شده/ }));
     expect(await screen.findByText('رضا احمدی')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'عملیات بیشتر فاکتور ۱۴۰۳-۱۰۱' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'ارسال مجدد پیامک' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /ارسال مجدد پیامک/ }));
     await waitFor(() => {
       expect(apiMock).toHaveBeenCalledWith(
         '/invoices/inv-1/resend-sms',
         expect.objectContaining({ method: 'POST' }),
       );
     });
+    expect(promptSpy).not.toHaveBeenCalled();
 
     // Open detail modal -> open partial return -> submit return
     fireEvent.click(screen.getAllByRole('button', { name: 'جزئیات / برگشت' })[0]);
@@ -359,6 +360,34 @@ describe('InvoicesPage unified workspace & full feature parity', () => {
         expect.objectContaining({ method: 'POST' }),
       );
     });
+  });
+
+  it('offers two clear SMS options in modal: registered invoice mobile vs manual mobile', async () => {
+    const promptSpy = vi.spyOn(window, 'prompt');
+    render(<InvoicesPage canCreate={false} canPay canResend canVoid={false} />);
+
+    expect(await screen.findByText('رضا احمدی')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'عملیات بیشتر فاکتور ۱۴۰۳-۱۰۱' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /ارسال به شماره دستی/ }));
+
+    expect(await screen.findByRole('dialog', { name: /ارسال پیامک فاکتور ۱۴۰۳-۱۰۱/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /ارسال به شماره ثبت‌شده در فاکتور/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /ارسال به شماره دستی/ }));
+    fireEvent.change(screen.getByLabelText('شماره موبایل دستی گیرنده'), {
+      target: { value: '09351234567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ارسال پیامک فاکتور' }));
+
+    await waitFor(() => {
+      expect(apiMock).toHaveBeenCalledWith(
+        '/invoices/inv-1/resend-sms',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ mobile: '09351234567', saveMobile: false }),
+        }),
+      );
+    });
+    expect(promptSpy).not.toHaveBeenCalled();
   });
 
   it('opens the Invoices Export Studio from header, toggles granular visibility & time filters, and downloads CSV', async () => {

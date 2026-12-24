@@ -425,3 +425,5 @@ export * from './content-studio';
 export * from './google-tag';
 
 export * from './seo';
+
+export * from './vehicle-catalog';

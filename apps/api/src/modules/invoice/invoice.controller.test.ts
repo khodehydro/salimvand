@@ -85,12 +85,12 @@ describe('InvoiceController', () => {
     const resendSms = vi.fn(async () => ({ ok: true, data: { publicShortCode: 'AbC2dEf3gH' } }));
     const controller = new InvoiceController({ resendSms } as never);
     await expect(
-      controller.resendSms('invoice-1', { mobile: '09351112233' }, {
+      controller.resendSms('invoice-1', { mobile: '09351112233', saveMobile: false }, {
         user: { id: 'user-7' },
         ip: '10.0.0.9',
       } as never),
     ).resolves.toEqual({ ok: true, data: { publicShortCode: 'AbC2dEf3gH' } });
-    expect(resendSms).toHaveBeenCalledWith('invoice-1', 'user-7', '09351112233', '10.0.0.9');
+    expect(resendSms).toHaveBeenCalledWith('invoice-1', 'user-7', '09351112233', '10.0.0.9', false);
   });
 
   it('routes stock options, returns, and void operations', async () => {

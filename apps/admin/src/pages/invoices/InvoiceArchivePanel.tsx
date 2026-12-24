@@ -18,6 +18,7 @@ import {
   invoiceReturnedTotal,
   jalaliDateTime,
   paymentStatusTone,
+  resolveRegisteredInvoiceMobile,
   STATUS_LABELS,
   type Invoice,
   type PaymentStatusFilter,
@@ -41,6 +42,7 @@ export type InvoiceArchivePanelProps = {
   canPay: boolean;
   canResend: boolean;
   canVoid: boolean;
+  smsSendingId?: string | null;
   onClearFilters: () => void;
   onStartNewInvoice: () => void;
   onOpenExportStudio: () => void;
@@ -50,6 +52,7 @@ export type InvoiceArchivePanelProps = {
   onOpenLink: (invoice: Invoice) => void;
   onQuickPay: (invoice: Invoice) => void;
   onResendSms: (invoice: Invoice) => void;
+  onOpenSmsModal?: (invoice: Invoice) => void;
   onVoidInvoice: (invoice: Invoice) => void;
 };
 
@@ -71,6 +74,7 @@ export function InvoiceArchivePanel({
   canPay,
   canResend,
   canVoid,
+  smsSendingId = null,
   onClearFilters,
   onStartNewInvoice,
   onOpenExportStudio,
@@ -80,6 +84,7 @@ export function InvoiceArchivePanel({
   onOpenLink,
   onQuickPay,
   onResendSms,
+  onOpenSmsModal,
   onVoidInvoice,
 }: InvoiceArchivePanelProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -323,6 +328,8 @@ export function InvoiceArchivePanel({
                 const when = jalaliDateTime(invoice.issuedAt);
                 const isVoided = invoice.status === 'voided';
                 const hasMenuActions = !isVoided && (canResend || canVoid);
+                const registeredMobile = resolveRegisteredInvoiceMobile(invoice);
+                const smsSending = smsSendingId === invoice.id;
                 const menuOpen = openMenuId === invoice.id;
 
                 return (
@@ -446,6 +453,16 @@ export function InvoiceArchivePanel({
                         />
                       )}
 
+                      {!isVoided && canResend && registeredMobile && (
+                        <PwIconButton
+                          icon="sms"
+                          size="xs"
+                          disabled={smsSending}
+                          label={`ارسال سریع پیامک به ${formatCustomerMobileFa(registeredMobile)}`}
+                          onClick={() => onResendSms(invoice)}
+                        />
+                      )}
+
                       {hasMenuActions && (
                         <div
                           className="inv-row-menu-wrap"
@@ -469,13 +486,36 @@ export function InvoiceArchivePanel({
                                   type="button"
                                   role="menuitem"
                                   className="inv-row-menu-item"
+                                  disabled={smsSending}
                                   onClick={() => {
                                     setOpenMenuId(null);
                                     onResendSms(invoice);
                                   }}
                                 >
                                   <PwIcon name="sms" size={14} />
-                                  <span>ارسال مجدد پیامک</span>
+                                  <span>
+                                    {registeredMobile
+                                      ? `ارسال مجدد پیامک (${formatCustomerMobileFa(registeredMobile)})`
+                                      : 'ارسال مجدد پیامک'}
+                                  </span>
+                                </button>
+                              )}
+                              {canResend && onOpenSmsModal && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="inv-row-menu-item"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onOpenSmsModal(invoice);
+                                  }}
+                                >
+                                  <PwIcon name="phone" size={14} />
+                                  <span>
+                                    {registeredMobile
+                                      ? 'ارسال به شماره دستی / دیگر…'
+                                      : 'انتخاب شماره و ارسال پیامک…'}
+                                  </span>
                                 </button>
                               )}
                               {canVoid && (

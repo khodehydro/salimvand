@@ -102,8 +102,15 @@ function stubStoreApi(productPayload?: Record<string, unknown>) {
             ],
             categories: [{ slug: 'dst-1', updatedAt: '2026-10-07T00:00:00.000Z' }],
             vehicles: [{ slug: 'ایران-خودرو-پژو-۲۰۶' }],
+            vehicleTrims: [
+              { id: 't-5', slug: 'ایران-خودرو-پژو-۲۰۶-تیپ-۵', name: 'ایران خودرو پژو ۲۰۶ تیپ ۵' },
+            ],
+            vehicleMakes: [{ id: 'mk-ikco', slug: 'ایران-خودرو', name: 'ایران خودرو' }],
           },
         });
+      }
+      if (url.includes('/public/vehicles/explorer')) {
+        return new Response('not found', { status: 404 });
       }
       if (url.includes('/public/products/')) {
         return Response.json({ ok: true, data: productPayload ?? null });
@@ -147,7 +154,7 @@ afterEach(() => {
 });
 
 describe('SEO upgrade across Iranian auto parts storefront', () => {
-  it('includes /vehicles and absolute product/homepage images in sitemap.xml', async () => {
+  it('includes /vehicles, vehicle models/trims/makes and absolute product/homepage images in sitemap.xml', async () => {
     vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
     stubStoreApi();
     const entries = await sitemap();
@@ -157,24 +164,54 @@ describe('SEO upgrade across Iranian auto parts storefront', () => {
     expect(urls).toContain(
       `https://salimvand.ir/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶')}`,
     );
+    expect(urls).toContain(
+      `https://salimvand.ir/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶-تیپ-۵')}`,
+    );
+    expect(urls).toContain(
+      `https://salimvand.ir/vehicle/${encodeURIComponent('ایران-خودرو')}`,
+    );
     const home = entries.find((e) => e.url === 'https://salimvand.ir');
     expect(home?.images).toContain('https://salimvand.ir/uploads/site/logo.jpg');
     const productEntry = entries.find((e) => e.url.includes(encodeURIComponent('دستگیره-سقف-206')));
     expect(productEntry?.images).toContain('https://salimvand.ir/uploads/products/p1/large.webp');
   });
 
-  it('renders crawlable Iranian car and category links and JSON-LD on /vehicles', async () => {
+  it('renders dedicated «لوازم یدکی هر خودرو» smart explorer, crawlable links and JSON-LD on /vehicles', async () => {
     vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
     stubStoreApi();
     const meta = await vehiclesMetadata();
     expect(meta.alternates?.canonical).toBe('/vehicles');
     expect(meta.title).toContain('خودروهای ایرانی');
 
-    const html = renderToStaticMarkup(await VehiclesIndexPage());
+    const html = renderToStaticMarkup(await VehiclesIndexPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('لوازم یدکی هر خودرو');
+    expect(html).toContain('سازنده، مدل، تیپ و سال ساخت خودرو را انتخاب کنید');
     expect(html).toContain(`href="/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶')}"`);
+    expect(html).toContain(`href="/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶-تیپ-۵')}"`);
     expect(html).toContain(`href="/vehicle/${encodeURIComponent('سایپا-تیبا')}"`);
     expect(html).toContain('href="/category/dst-1"');
     expect(html).toContain('"@type":"ItemList"');
+    expect(html).toContain('"@type":"FAQPage"');
+  });
+
+  it('renders dedicated trim SEO page (/vehicle/ایران-خودرو-پژو-۲۰۶-تیپ-۵) and bare family page (/vehicle/پراید)', async () => {
+    vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
+    stubStoreApi();
+    const trimParams = Promise.resolve({ slug: encodeURIComponent('ایران-خودرو-پژو-۲۰۶-تیپ-۵') });
+    const trimSearch = Promise.resolve({});
+    const trimMeta = await vehicleMetadata({ params: trimParams, searchParams: trimSearch });
+    expect(String(trimMeta.title)).toContain('پژو 206 تیپ ۵');
+    const trimHtml = renderToStaticMarkup(
+      await VehiclePage({ params: trimParams, searchParams: trimSearch }),
+    );
+    expect(trimHtml).toContain('همهٔ قطعات پژو ۲۰۶ تیپ ۵');
+    expect(trimHtml).toContain('"@type":"FAQPage"');
+
+    const prideParams = Promise.resolve({ slug: encodeURIComponent('پراید') });
+    const prideHtml = renderToStaticMarkup(
+      await VehiclePage({ params: prideParams, searchParams: trimSearch }),
+    );
+    expect(prideHtml).toContain('همهٔ قطعات پراید');
   });
 
   it('renders rich Persian+Latin SEO metadata and sibling links on /vehicle/[slug] even with 0 products', async () => {

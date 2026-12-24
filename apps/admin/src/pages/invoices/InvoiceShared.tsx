@@ -20,6 +20,7 @@ export type Invoice = {
   number: string;
   customerName?: string | null;
   customerMobile?: string | null;
+  customer?: { name?: string | null; mobile?: string | null } | null;
   storeAddress?: string | null;
   storePhone?: string | null;
   customerAddress?: string | null;
@@ -103,7 +104,24 @@ export type CreatedInvoice = {
   paid: number;
   itemCount: number;
   qrDataUrl?: string;
+  customerName?: string;
+  customerMobile?: string;
+  smsQueued?: boolean;
 };
+
+export function isValidIranMobile(raw?: string | null): boolean {
+  return /^09\d{9}$/.test(normalizeIranMobileInput(raw ?? ''));
+}
+
+export function resolveRegisteredInvoiceMobile(
+  invoice: Pick<Invoice, 'customerMobile' | 'customer'>,
+): string {
+  const direct = normalizeIranMobileInput(invoice.customerMobile ?? '');
+  if (/^09\d{9}$/.test(direct)) return direct;
+  const linked = normalizeIranMobileInput(invoice.customer?.mobile ?? '');
+  if (/^09\d{9}$/.test(linked)) return linked;
+  return '';
+}
 
 export type CheckDraft = {
   checkNumber: string;

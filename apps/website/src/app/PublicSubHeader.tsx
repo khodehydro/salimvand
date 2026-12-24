@@ -29,7 +29,7 @@ export async function PublicSubHeader({ context }: { context: string; showContac
         </a>
         <nav>
           <a href="/#catalog">{info.header.navCatalog}</a>
-          <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/vehicles">لوازم یدکی هر خودرو</a>
           <a href="/#contact">{info.header.navContact}</a>
           <ThemeToggle />
         </nav>
@@ -51,7 +51,7 @@ export async function PublicFooter() {
         </span>
         <nav aria-label="پیوندهای تکراری">
           <a href="/#catalog">کاتالوگ قطعات</a>
-          <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/vehicles">لوازم یدکی هر خودرو</a>
           <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
           <a href="/#contact">تماس و آدرس</a>
         </nav>

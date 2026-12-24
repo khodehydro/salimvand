@@ -90,6 +90,8 @@ export function ReferencesPage() {
   const [selectedModel, setSelectedModel] = useState('');
   const [createKind, setCreateKind] = useState<CreateKind>('make');
   const [createName, setCreateName] = useState('');
+  const [productionFrom, setProductionFrom] = useState('');
+  const [productionTo, setProductionTo] = useState('');
   const [openMakes, setOpenMakes] = useState<string[]>([]);
   const [openModels, setOpenModels] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -209,9 +211,15 @@ export function ReferencesPage() {
       if (createKind === 'make') {
         await api('/vehicles/makes', { method: 'POST', body: JSON.stringify({ name }) });
       } else if (createKind === 'model' && selectedMake) {
+        const fromNum = /^\d{4}$/.test(productionFrom.trim()) ? Number(productionFrom.trim()) : undefined;
+        const toNum = /^\d{4}$/.test(productionTo.trim()) ? Number(productionTo.trim()) : undefined;
         await api(`/vehicles/makes/${selectedMake}/models`, {
           method: 'POST',
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({
+            name,
+            ...(fromNum ? { productionFrom: fromNum } : {}),
+            ...(toNum ? { productionTo: toNum } : {}),
+          }),
         });
         setOpenMakes((cur) => (cur.includes(selectedMake) ? cur : [...cur, selectedMake]));
       } else if (createKind === 'trim' && selectedModel) {
@@ -227,6 +235,8 @@ export function ReferencesPage() {
       }
       setMessage('اطلاعات با موفقیت ثبت شد.');
       setCreateName('');
+      setProductionFrom('');
+      setProductionTo('');
       await load();
     } catch (error) {
       setMessage((error as Error).message);
@@ -455,6 +465,8 @@ export function ReferencesPage() {
                   onClick={() => {
                     setCreateKind(kind);
                     setCreateName('');
+                    setProductionFrom('');
+                    setProductionTo('');
                     if (kind === 'make') {
                       setSelectedMake('');
                       setSelectedModel('');
@@ -523,6 +535,30 @@ export function ReferencesPage() {
                 }
               />
             </label>
+            {createKind === 'model' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  از سال ساخت (شمسی، اختیاری)
+                  <FaNumberInput
+                    group={false}
+                    value={productionFrom}
+                    onChange={setProductionFrom}
+                    placeholder="مثلاً ۱۳۷۹"
+                    aria-label="از سال ساخت شمسی"
+                  />
+                </label>
+                <label>
+                  تا سال ساخت (شمسی، اختیاری)
+                  <FaNumberInput
+                    group={false}
+                    value={productionTo}
+                    onChange={setProductionTo}
+                    placeholder="مثلاً ۱۴۰۴"
+                    aria-label="تا سال ساخت شمسی"
+                  />
+                </label>
+              </div>
+            )}
             <button
               type="submit"
               className="vh-submit"
@@ -612,6 +648,15 @@ export function ReferencesPage() {
                                 >
                                   <ChevronIcon size={12} />
                                   <span>{model.name}</span>
+                                  {(model.productionFrom || model.productionTo) && (
+                                    <span className="vh-model-badge">
+                                      {model.productionFrom && model.productionTo
+                                        ? `${formatPersianNumber(model.productionFrom)} تا ${formatPersianNumber(model.productionTo)}`
+                                        : model.productionFrom
+                                          ? `از ${formatPersianNumber(model.productionFrom)}`
+                                          : `تا ${formatPersianNumber(model.productionTo!)}`}
+                                    </span>
+                                  )}
                                   <span className="vh-model-badge">
                                     {model.trims.length
                                       ? `${formatPersianNumber(model.trims.length)} تیپ`
