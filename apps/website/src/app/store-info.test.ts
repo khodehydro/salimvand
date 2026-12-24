@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getStoreInfo } from './store-info';
+import { enrichLocalSeoText, getStoreInfo } from './store-info';
 
 /** Stub the /public/meta fetch for every test in this file. */
 function stubMeta(profile: Record<string, unknown>) {
@@ -29,8 +29,45 @@ describe('getStoreInfo SEO fields', () => {
   it('falls back to defaults when seo values are empty or missing', async () => {
     stubMeta({ name: 'فروشگاه سلیم وند', seo: { title: '  ' } });
     const info = await getStoreInfo();
-    expect(info.seo.title).toBe('قطعات یدکی خودرو');
-    expect(info.seo.description).toContain('کاتالوگ قطعات یدکی خودرو');
+    expect(info.seo.title).toBe('لوازم یدکی و قطعات خودرو در میاندوآب (قوشاچای)');
+    expect(info.seo.description).toContain('میاندوآب (قوشاچای)');
+  });
+
+  it('uses verified Google Maps URL and coordinates by default and accepts custom panel overrides', async () => {
+    stubMeta({ name: 'فروشگاه سلیم وند' });
+    const def = await getStoreInfo();
+    expect(def.googleMapsUrl).toBe('https://maps.app.goo.gl/ZEqomRn36pcoajEg7');
+    expect(def.nav.lat).toBe(36.9692014);
+    expect(def.nav.lng).toBe(46.0884783);
+
+    stubMeta({
+      name: 'فروشگاه سلیم وند',
+      googleMapsUrl: 'https://maps.app.goo.gl/customListing123',
+      navLat: '36.9700',
+      navLng: '46.0900',
+    });
+    const custom = await getStoreInfo();
+    expect(custom.googleMapsUrl).toBe('https://maps.app.goo.gl/customListing123');
+    expect(custom.nav.lat).toBe(36.97);
+    expect(custom.nav.lng).toBe(46.09);
+  });
+
+  it('auto-corrects swapped Iran latitude/longitude from admin panel and enriches legacy SEO text with قوشاچای', async () => {
+    stubMeta({
+      name: 'فروشگاه سلیم وند',
+      navLat: '46.09278',
+      navLng: '36.97003',
+    });
+    const swapped = await getStoreInfo();
+    expect(swapped.nav.lat).toBe(36.97003);
+    expect(swapped.nav.lng).toBe(46.09278);
+
+    expect(enrichLocalSeoText('قطعات خودرو | سلیم وند', 'title')).toBe(
+      'قطعات خودرو | سلیم وند — میاندوآب (قوشاچای)',
+    );
+    expect(
+      enrichLocalSeoText('کاتالوگ قطعات خودرو | آذربایجان غربی میاندوآب | سلیم وند', 'description'),
+    ).toBe('کاتالوگ قطعات خودرو | آذربایجان غربی میاندوآب (قوشاچای) | سلیم وند');
   });
 });
 
@@ -61,5 +98,63 @@ describe('getStoreInfo gallery', () => {
       ),
     );
     expect((await getStoreInfo()).slider).toEqual({ slides: [] });
+  });
+});
+
+describe('getStoreInfo analytics (Google Tag)', () => {
+  it('reads validated Google tag settings from /public/meta', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                profile: {},
+                analytics: { enabled: true, googleTagId: 'GTM-P4CGDZGR' },
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    const info = await getStoreInfo();
+    expect(info.analytics).toEqual({ enabled: true, googleTagId: 'GTM-P4CGDZGR' });
+  });
+
+  it('preserves disabled Google tag settings and rejects malformed ones', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                profile: {},
+                analytics: { enabled: false, googleTagId: '' },
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    expect((await getStoreInfo()).analytics).toEqual({ enabled: false, googleTagId: '' });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                profile: {},
+                analytics: { enabled: true, googleTagId: '<script>alert(1)</script>' },
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    expect((await getStoreInfo()).analytics).toBeNull();
   });
 });

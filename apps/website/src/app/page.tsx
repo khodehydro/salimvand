@@ -6,8 +6,9 @@ import { ThemeToggle } from './ThemeToggle';
 import { NavigationButton } from './NavigationButton';
 import { APP_NAME, STORE_BRAND, formatPersianNumber } from '@salimvand/shared';
 import { StoreSlider } from './StoreSlider';
-import { getStoreInfo, telHref, type StoreInfo } from './store-info';
+import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './store-info';
 import { StoreContact } from './PublicSubHeader';
+import { VehicleDirectory } from './VehicleDirectory';
 import { trackVisit } from './analytics';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
@@ -100,11 +101,40 @@ export async function generateMetadata({
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params))
     if (typeof value === 'string') query.set(key, value);
+  const localSeoTitle = enrichLocalSeoText(info.seo.title, 'title');
+  const localSeoDescription = enrichLocalSeoText(info.seo.description, 'description');
+  const rawCity = info.address.split(/[،\-]/)[0]?.trim() || '';
+  const city = rawCity && rawCity.length <= 25 ? rawCity : 'میاندوآب';
   return {
     alternates: { canonical: catalogCanonicalPath('/', query.toString()) },
-    title: info.seo.title,
-    description: info.seo.description,
-    openGraph: { title: info.seo.title, description: info.seo.description },
+    title: localSeoTitle,
+    description: localSeoDescription,
+    keywords: [
+      'لوازم یدکی خودروهای ایرانی',
+      'قطعات خودرو ایران خودرو',
+      'قطعات خودرو سایپا',
+      'لوازم داخلی خودرو',
+      'لوازم داخل کابین خودرو',
+      'قطعات پژو 206',
+      'قطعات پژو 405',
+      'قطعات پراید',
+      'قطعات سمند',
+      'قطعات دنا',
+      'قطعات تیبا',
+      'قطعات ساینا',
+      `لوازم یدکی خودرو ${city}`,
+      'لوازم یدکی خودرو میاندوآب',
+      'لوازم یدکی خودرو قوشاچای',
+      'لوازم داخلی خودرو میاندوآب',
+      'لوازم داخلی خودرو قوشاچای',
+      'بهترین لوازم یدکی خودرو در میاندوآب',
+      'فروشگاه آذین خودرو سلیم وند',
+      info.name,
+    ],
+    openGraph: {
+      title: localSeoTitle.includes(info.name) ? localSeoTitle : `${localSeoTitle} | ${info.name}`,
+      description: localSeoDescription,
+    },
   };
 }
 
@@ -154,7 +184,9 @@ export default async function HomePage({
         </a>
         <nav className="desktop-nav">
           <a href="#catalog">{info.header.navCatalog}</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
           <a href="#video">{info.header.navVideo}</a>
+          <a href="/location/miandoab">فروشگاه</a>
           <a href="#contact">{info.header.navContact}</a>
         </nav>
         <div className="header-tools">
@@ -166,7 +198,7 @@ export default async function HomePage({
       </header>
       <section className="hero-section">
         <div className="hero-copy">
-          <span className="eyebrow">{STORE_BRAND} · میاندوآب</span>
+          <span className="eyebrow">{STORE_BRAND} · میاندوآب (قوشاچای)</span>
           <h1>{info.header.heroHeadline}</h1>
           <p>{info.header.heroSubheadline}</p>
           <div className="hero-actions">
@@ -187,11 +219,10 @@ export default async function HomePage({
         </div>
       </section>
       <section className="trust-strip">
-        <span>قطعات خودروهای داخلی</span>
-        <b>پژو</b>
-        <b>سایپا</b>
-        <b>ایران‌خودرو</b>
-        <b>و سایر برندها</b>
+        <span>لوازم یدکی خودرو در میاندوآب (قوشاچای)</span>
+        <a href="/vehicles">پژو و ایران‌خودرو</a>
+        <a href="/vehicles">سایپا (پراید، تیبا، ساینا)</a>
+        <a href="/location/miandoab">آدرس و گوگل‌مپ فروشگاه ←</a>
       </section>
       <section className="catalog-section" id="catalog">
         {' '}
@@ -221,13 +252,43 @@ export default async function HomePage({
           </div>
         )}
       </section>
+      <VehicleDirectory vehicles={filters.vehicles} categories={filters.categories} />
+      <section className="seo-about-section">
+        <h2>فروشگاه لوازم یدکی و قطعات خودروهای ایرانی سلیم وند در میاندوآب (قوشاچای)</h2>
+        <p>
+          فروشگاه آذین خودرو سلیم وند در میاندوآب (قوشاچای)، آذربایجان غربی، از فروشگاه‌های تخصصی و
+          شناخته‌شدهٔ تأمین انواع لوازم داخلی خودرو، لوازم داخل کابین و قطعات یدکی خودروهای ایران
+          خودرو و سایپا از جمله پژو ۲۰۶، پژو ۴۰۵، پژو پارس، ۲۰۷، سمند، دنا، تارا، رانا، پراید، تیبا،
+          ساینا و نیسان است. قطعات موجود در انبار به همراه برندهای شرکتی و معتبر معرفی شده‌اند و
+          برای خرید حضوری در میاندوآب (قوشاچای) یا استعلام قیمت روز و ارسال به سراسر ایران (باربری و
+          پست پیشتاز) می‌توانید مستقیم با فروشگاه در تماس باشید.
+        </p>
+        <div className="seo-inline-links">
+          <a href="/vehicles" className="button button-outline">
+            فهرست کامل خودروهای ایرانی ←
+          </a>
+          <a href="/location/miandoab" className="button button-outline">
+            آدرس، تلفن و راهنمای فروشگاه میاندوآب (قوشاچای) ←
+          </a>
+          <a
+            href={info.googleMapsUrl}
+            className="button button-maps"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            📍 مشاهده در گوگل‌مپ
+          </a>
+        </div>
+      </section>
       <StoreContact info={info} variant="home" />
       <footer className="site-footer">
         <span>
           © {formatPersianNumber(new Date().getFullYear())} {STORE_BRAND}
         </span>
         <nav aria-label="پیوندهای فوتر">
-          <a href="#catalog">کاتالوگ</a>
+          <a href="#catalog">کاتالوگ قطعات</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
           <a href="#video">ویدئوی فروشگاه</a>
           <a href="#contact">تماس و آدرس</a>
           {/^https?:\/\/.+/.test(telegram) && (

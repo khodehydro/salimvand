@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   LABEL_CSS,
+  a4CapacityForSize,
   barcodeSVG,
   buildSheetHTML,
   code128Bits,
   ean13Bits,
   ean13CheckDigit,
   ean13FromSku,
+  formatBarcodeDigits,
+  isBarcodeValid,
+  labelSizeMeta,
   renderLabelHTML,
   renderShelfLabelHTML,
   type LabelOptions,
@@ -211,5 +215,51 @@ describe('renderShelfLabelHTML (برچسب قفسه‌ها)', () => {
     expect((doc.match(/class="lb /g) ?? []).length).toBe(3);
     expect(doc).toContain('قفسه عقب');
     expect(doc).toContain('باکس ابزار');
+  });
+});
+
+describe('label size CSS, barcode validation & A4 capacity helpers', () => {
+  it('defines explicit width and height rules for all four label sizes including 40x60', () => {
+    expect(LABEL_CSS).toMatch(/\.lb\.s-50x30\{width:50mm;height:30mm/);
+    expect(LABEL_CSS).toMatch(/\.lb\.s-60x40\{width:60mm;height:40mm/);
+    expect(LABEL_CSS).toMatch(/\.lb\.s-40x60\{width:40mm;height:60mm/);
+    expect(LABEL_CSS).toMatch(/\.lb\.s-38x22\{width:38mm;height:22mm/);
+  });
+
+  it('validates EAN-13 and Code 128 barcodes accurately', () => {
+    const validEan = ean13FromSku('BRK-00452');
+    expect(isBarcodeValid(validEan, 'ean13')).toBe(true);
+    expect(isBarcodeValid('ABC', 'ean13')).toBe(false);
+    expect(isBarcodeValid('', 'ean13')).toBe(false);
+    expect(isBarcodeValid('BRK-01', 'code128', '')).toBe(true);
+    expect(isBarcodeValid('', 'code128', 'BRK-01')).toBe(true);
+    expect(isBarcodeValid('', 'code128', '   ')).toBe(false);
+  });
+
+  it('formats readable barcode readout for EAN-13 and Code 128', () => {
+    const validEan = ean13FromSku('BRK-00452');
+    expect(formatBarcodeDigits(validEan, 'ean13')).toBe(
+      `${validEan.slice(0, 1)} ${validEan.slice(1, 7)} ${validEan.slice(7)}`,
+    );
+    expect(formatBarcodeDigits('bad', 'ean13')).toBe('');
+    expect(formatBarcodeDigits('brk-101', 'code128')).toBe('BRK-101');
+    expect(formatBarcodeDigits('', 'code128', 'flt-20')).toBe('FLT-20');
+  });
+
+  it('computes exact A4 sheet capacity for every label size', () => {
+    expect(a4CapacityForSize('50x30')).toEqual({ perRow: 3, perPage: 24 });
+    expect(a4CapacityForSize('60x40')).toEqual({ perRow: 3, perPage: 18 });
+    expect(a4CapacityForSize('40x60')).toEqual({ perRow: 4, perPage: 16 });
+    expect(a4CapacityForSize('38x22')).toEqual({ perRow: 4, perPage: 44 });
+    expect(labelSizeMeta['40x60']).toMatchObject({ w: 40, h: 60 });
+  });
+
+  it('supports non-printing A4 preview mode in buildSheetHTML', () => {
+    const html = renderLabelHTML(base);
+    const autoDoc = buildSheetHTML([html]);
+    const previewDoc = buildSheetHTML([html], { autoPrint: false });
+    expect(autoDoc).toContain('window.print()');
+    expect(previewDoc).not.toContain('window.print()');
+    expect(previewDoc).toContain('لنت ترمز جلو پژو ۲۰۶');
   });
 });

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma.service';
-import { parseStoreSlider, parseMiniAppSettings } from '@salimvand/shared';
+import { parseStoreSlider, parseMiniAppSettings, parseGoogleTagSettings } from '@salimvand/shared';
 import { writeAudit } from '../../common/audit/audit-log';
 import {
   MESSAGING_SETTINGS_KEY,
@@ -20,6 +20,7 @@ const allowedKeys = new Set([
   'store.trust_video',
   'store.slider',
   'store.miniapp',
+  'store.analytics',
   'sms.templates',
   'integrations.telegram',
   'integrations.bale',
@@ -296,6 +297,14 @@ export class SettingsService {
       const slider = parseStoreSlider(values['store.slider']);
       if (!slider) throw new BadRequestException('تنظیمات اسلایدر نامعتبر است؛ حداکثر ۱۰ تصویر بارگذاری‌شده با توضیح تا ۱۶۰ نویسه مجاز است');
       values = { ...values, 'store.slider': slider };
+    }
+    if ('store.analytics' in values) {
+      const analytics = parseGoogleTagSettings(values['store.analytics']);
+      if (!analytics)
+        throw new BadRequestException(
+          'تنظیمات گوگل آنالیتیکس نامعتبر است؛ نمونه شناسه معتبر: GTM-P4CGDZGR یا G-XXXXXXXXXX',
+        );
+      values = { ...values, 'store.analytics': analytics };
     }
     const before = await this.prisma.setting.findMany({
       where: { key: { in: entries.map(([key]) => key) } },

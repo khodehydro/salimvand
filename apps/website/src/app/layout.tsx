@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { getStoreInfo } from './store-info';
+import {
+  buildGoogleTagSnippet,
+  resolveGoogleTagId,
+  STORE_GOOGLE_MAPS_CID_URL,
+  STORE_GOOGLE_MAPS_URL,
+  toAbsoluteUrl,
+} from '@salimvand/shared';
+import { enrichLocalSeoText, getStoreInfo } from './store-info';
 import 'vazirmatn/Vazirmatn-font-face.css';
 import './styles.css';
 
@@ -19,21 +26,43 @@ export const viewport: Viewport = {
 export async function generateMetadata(): Promise<Metadata> {
   const info = await getStoreInfo();
   const base = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/+$/, '');
-  const title = `${info.seo.title} | ${info.name}`;
-  const description = info.seo.description;
+  const localSeoTitle = enrichLocalSeoText(info.seo.title, 'title');
+  const localSeoDescription = enrichLocalSeoText(info.seo.description, 'description');
+  const title = localSeoTitle.includes(info.name)
+    ? localSeoTitle
+    : `${localSeoTitle} | ${info.name}`;
+  const description = localSeoDescription;
+  const ogImage = toAbsoluteUrl(base, info.logoUrl);
+  const rawCity = info.address.split(/[،\-]/)[0]?.trim() || '';
+  const city = rawCity && rawCity.length <= 25 ? rawCity : 'میاندوآب';
   return {
     metadataBase: new URL(base),
     title: { default: title, template: `%s | ${info.name}` },
     description,
     keywords: [
-      'لوازم یدکی خودرو',
-      'قطعات خودرو',
+      'لوازم یدکی خودروهای ایرانی',
+      'قطعات ایران خودرو',
+      'قطعات سایپا',
       'لوازم داخلی خودرو',
-      'قطعات ماشین',
-      `قطعات خودرو ${info.address.split('،')[0]?.trim() || 'میاندوآب'}`,
+      'لوازم داخل کابین خودرو',
+      'قطعات پژو 206',
+      'قطعات پژو 405',
+      'قطعات پراید',
+      'قطعات سمند',
+      'قطعات دنا',
+      'قطعات تیبا',
+      'قطعات ساینا',
+      `لوازم یدکی خودرو ${city}`,
+      'لوازم یدکی خودرو میاندوآب',
+      'لوازم یدکی خودرو قوشاچای',
+      'لوازم داخلی خودرو میاندوآب',
+      'لوازم داخلی خودرو قوشاچای',
+      'بهترین لوازم یدکی خودرو در میاندوآب',
+      'بهترین لوازم یدکی خودرو در قوشاچای',
+      'فروشگاه آذین خودرو سلیم وند',
+      'فروشگاه سلیم وند میاندوآب',
       info.name,
     ],
-    alternates: { canonical: '/' },
     openGraph: {
       type: 'website',
       locale: 'fa_IR',
@@ -41,8 +70,14 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: info.name,
       title,
       description,
+      images: ogImage ? [{ url: ogImage, alt: info.name }] : undefined,
     },
-    twitter: { card: 'summary_large_image', title, description },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
     robots: {
       index: true,
       follow: true,
@@ -83,10 +118,11 @@ const contentProtectionBootstrap =
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const info = await getStoreInfo();
+  const localSeoDescription = enrichLocalSeoText(info.seo.description, 'description');
   const base = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/+$/, '');
-  // Social/channel links set in the panel; placeholders (bare t.me/ble.ir roots)
-  // are excluded so Google only indexes real, operator-configured profiles.
-  const sameAs = [info.telegram, info.bale, info.instagram].filter((link) => {
+  // Link the verified Google Maps business profile (CID) + panel-configured social channels.
+  // Placeholders (bare t.me/ble.ir roots) are excluded so Google/AI engines only index real profiles.
+  const socialSameAs = [info.telegram, info.bale, info.instagram].filter((link) => {
     if (!link) return false;
     try {
       const url = new URL(link);
@@ -95,7 +131,26 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       return false;
     }
   });
+  const googleMapsListing = info.googleMapsUrl || STORE_GOOGLE_MAPS_URL;
+  const sameAs = Array.from(
+    new Set([
+      STORE_GOOGLE_MAPS_CID_URL,
+      ...(googleMapsListing && googleMapsListing !== STORE_GOOGLE_MAPS_CID_URL
+        ? [googleMapsListing]
+        : []),
+      ...socialSameAs,
+    ]),
+  );
   const phones = info.phones.map((phone) => phone.replace(/[^0-9+]/g, '')).filter(Boolean);
+  const logoUrl = toAbsoluteUrl(base, info.logoUrl);
+  const alternateNames = Array.from(
+    new Set([
+      'فروشگاه آذین خودرو سلیم وند',
+      'فروشگاه سلیم وند',
+      'آذین خودرو سلیم وند',
+      'لوازم یدکی سلیم وند میاندوآب (قوشاچای)',
+    ]),
+  );
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -103,11 +158,34 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         '@type': 'AutoPartsStore',
         '@id': `${base}/#store`,
         name: info.name,
+        alternateName: alternateNames,
+        description: localSeoDescription,
         url: base,
-        image: info.logoUrl || undefined,
+        image: logoUrl || undefined,
+        logo: logoUrl ? { '@type': 'ImageObject', url: logoUrl } : undefined,
         // Every configured phone number becomes indexable — the primary one
         // also stays on `telephone` for rich-result compatibility.
         telephone: phones[0] || undefined,
+        currenciesAccepted: 'IRR',
+        knowsAbout: [
+          'لوازم یدکی خودروهای ایرانی',
+          'لوازم داخلی خودرو',
+          'قطعات ایران خودرو',
+          'قطعات سایپا',
+          'لوازم یدکی خودرو میاندوآب',
+          'لوازم یدکی خودرو قوشاچای',
+          'پژو 206',
+          'پژو 405',
+          'پژو پارس',
+          'پژو 207',
+          'سمند',
+          'دنا',
+          'تارا',
+          'رانا',
+          'پراید',
+          'تیبا',
+          'ساینا',
+        ],
         contactPoint: phones.map((phone) => ({
           '@type': 'ContactPoint',
           contactType: 'customer service',
@@ -122,11 +200,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           addressRegion: 'آذربایجان غربی',
           addressCountry: 'IR',
         },
-        // Panel-configured coordinates feed both the geo signal and maps.
+        // Exact verified coordinates (or panel-configured overrides) feed geo & Local SEO.
         geo:
           info.nav.lat != null && info.nav.lng != null
             ? { '@type': 'GeoCoordinates', latitude: info.nav.lat, longitude: info.nav.lng }
             : undefined,
+        hasMap: STORE_GOOGLE_MAPS_CID_URL,
         openingHoursSpecification:
           info.open && info.close
             ? {
@@ -136,17 +215,43 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 closes: info.close,
               }
             : undefined,
-        // Telegram / Bale / Instagram channel IDs from the panel settings.
-        sameAs: sameAs.length ? sameAs : undefined,
-        areaServed: ['میاندوآب', 'آذربایجان غربی', 'ایران'],
+        // Verified Google Maps listing CID + Telegram / Bale / Instagram profiles.
+        sameAs,
+        areaServed: [
+          { '@type': 'City', name: 'میاندوآب', alternateName: 'قوشاچای' },
+          { '@type': 'AdministrativeArea', name: 'آذربایجان غربی' },
+          { '@type': 'City', name: 'ارومیه' },
+          { '@type': 'City', name: 'مهاباد' },
+          { '@type': 'City', name: 'بوکان' },
+          { '@type': 'City', name: 'شاهین‌دژ' },
+          { '@type': 'Country', name: 'ایران' },
+        ],
         priceRange: '$$',
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${base}/#organization`,
+        name: info.name,
+        alternateName: alternateNames,
+        url: base,
+        logo: logoUrl || undefined,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: info.address || undefined,
+          addressLocality: 'میاندوآب',
+          addressRegion: 'آذربایجان غربی',
+          addressCountry: 'IR',
+        },
+        sameAs,
       },
       {
         '@type': 'WebSite',
         '@id': `${base}/#website`,
         url: base,
         name: info.name,
+        description: info.seo.description,
         inLanguage: 'fa-IR',
+        publisher: { '@id': `${base}/#organization` },
         potentialAction: {
           '@type': 'SearchAction',
           target: `${base}/?q={search_term_string}`,
@@ -155,9 +260,36 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       },
     ],
   };
+  // Google tag / GTM snippet placed immediately inside <head> on every page as
+  // instructed by Google Analytics. Defaults to GTM-P4CGDZGR and can be changed
+  // or disabled in Admin Settings (or overridden with GOOGLE_TAG_ID in .env).
+  const envTagId = process.env.GOOGLE_TAG_ID ?? process.env.NEXT_PUBLIC_GOOGLE_TAG_ID;
+  const googleTagId = resolveGoogleTagId({
+    panelSettings: info.analytics,
+    envTagId,
+  });
+  const googleTag = buildGoogleTagSnippet(googleTagId);
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
+      <head>
+        {googleTag && (
+          <>
+            <script async src={googleTag.src} />
+            <script dangerouslySetInnerHTML={{ __html: googleTag.initScript }} />
+          </>
+        )}
+      </head>
       <body>
+        {googleTag?.noscriptSrc && (
+          <noscript>
+            <iframe
+              src={googleTag.noscriptSrc}
+              height={0}
+              width={0}
+              style={{ display: 'none', visibility: 'hidden' }}
+            />
+          </noscript>
+        )}
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <script dangerouslySetInnerHTML={{ __html: scrollFlagBootstrap }} />
         <script dangerouslySetInnerHTML={{ __html: contentProtectionBootstrap }} />

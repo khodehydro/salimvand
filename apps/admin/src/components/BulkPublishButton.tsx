@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { PwButton, PwIconButton } from './products-ui';
 
 type Option = { id: string; name: string };
 type Props = {
@@ -104,7 +105,9 @@ export function BulkPublishButton(props: Props) {
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <button onClick={() => setOpen(true)}>انتشار گروهی</button>
+      <PwButton variant="secondary" size="md" icon="send" onClick={() => setOpen(true)}>
+        انتشار گروهی
+      </PwButton>
       {open && <BulkPublishDialog {...props} onClose={close} />}
     </>
   );
@@ -250,7 +253,7 @@ function BulkPublishDialog({
           }[selected.progress.status]);
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <div className="modal-backdrop pw-modal-backdrop" role="presentation" onClick={onClose}>
       <div
         className="editor bulk-publish-dialog"
         role="dialog"
@@ -261,9 +264,7 @@ function BulkPublishDialog({
       >
         <header className="editor-head">
           <h2 id="bulk-publish-title">انتشار گروهی محصولات</h2>
-          <button className="close" aria-label="بستن انتشار گروهی" onClick={onClose}>
-            ✕
-          </button>
+          <PwIconButton icon="x" label="بستن انتشار گروهی" onClick={onClose} />
         </header>
         <div className="editor-body">
           <p className="notice">

@@ -10,6 +10,7 @@ export const pageIds = [
   'content-studio',
   'references',
   'reports',
+  'cashbox',
   'settings',
   'users',
   'audit',

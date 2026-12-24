@@ -1,5 +1,6 @@
 import { AparatVideo } from '../../AparatVideo';
 import { NavigationButton } from '../../NavigationButton';
+import { ProductCard, type CardProduct } from '../../ProductCard';
 import { ProductGallery } from '../../ProductGallery';
 import { PublicSubHeader } from '../../PublicSubHeader';
 import { ProductShareActions } from '../../ProductShareActions';
@@ -7,8 +8,20 @@ import { SmsInquiryLink } from '../../SmsInquiryLink';
 import QRCode from 'qrcode';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { formatPersianNumber, formatRial } from '@salimvand/shared';
+import {
+  buildProductSeoMeta,
+  categoryHref,
+  formatPersianNumber,
+  formatRial,
+  toAbsoluteUrl,
+  vehicleHref,
+} from '@salimvand/shared';
 import { getStoreInfo, primaryPhone, telHref } from '../../store-info';
+import {
+  extractCompatibleVehiclesFromProducts,
+  getRelatedProducts,
+  getStoreFilters,
+} from '../../seo-helpers';
 import { trackVisit } from '../../analytics';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
@@ -100,53 +113,109 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const product = await getProduct((await params).slug);
+  const [product, info] = await Promise.all([getProduct((await params).slug), getStoreInfo()]);
   if (!product) return { title: 'محصول پیدا نشد' };
   const siteUrl = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/$/, '');
   const canonicalUrl = `${siteUrl}/product/${encodeURIComponent(product.slug)}`;
+  const city = info.address.split('،')[0]?.trim() || 'میاندوآب';
+  const vehicleNames = (product.compatibilities ?? [])
+    .map((entry) =>
+      entry?.model?.name
+        ? `${entry.model.make?.name ? `${entry.model.make.name} ` : ''}${entry.model.name}`
+        : '',
+    )
+    .filter(Boolean);
+  const seo = buildProductSeoMeta({
+    name: product.name,
+    categoryName: product.category?.name,
+    vehicleNames,
+    brands: product.brands.map((brand) => brand.name),
+    partNumber: product.partNumber,
+    description: product.description,
+    seoTitle: product.seoTitle,
+    seoDescription: product.seoDescription,
+    storeName: info.name,
+    city,
+    availability: product.availability,
+  });
+  const ogImage = toAbsoluteUrl(siteUrl, product.images?.[0]?.path);
   return {
     // The root layout template appends «| فروشگاه سلیم وند» once — don't
     // repeat it here or every SERP title shows the brand twice.
-    title: product.seoTitle ?? product.name,
-    description:
-      product.seoDescription ??
-      product.description ??
-      `استعلام ${product.name} از فروشگاه سلیم وند میاندوآب`,
+    title: seo.title,
+    description: seo.description,
     alternates: { canonical: canonicalUrl },
     openGraph: {
       type: 'website',
-      title: product.seoTitle ?? product.name,
-      description: product.seoDescription ?? product.description ?? '',
+      locale: 'fa_IR',
+      title: seo.title,
+      description: seo.description,
       url: canonicalUrl,
-      images: product.images?.[0]?.path
-        ? [{ url: product.images[0].path, alt: product.name }]
-        : undefined,
+      siteName: info.name,
+      images: ogImage ? [{ url: ogImage, alt: product.name }] : undefined,
     },
     twitter: {
       card: 'summary_large_image',
-      title: product.seoTitle ?? product.name,
-      description: product.seoDescription ?? product.description ?? '',
-      images: product.images?.[0]?.path ? [product.images[0].path] : undefined,
+      title: seo.title,
+      description: seo.description,
+      images: ogImage ? [ogImage] : undefined,
     },
     robots: { index: true, follow: true },
-    keywords: [
-      product.name,
-      product.partNumber ?? '',
-      ...product.brands.map((brand) => brand.name),
-    ].filter(Boolean),
+    keywords: seo.keywords,
   };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
-  const [product, info] = await Promise.all([getProduct((await params).slug), getStoreInfo()]);
+  const slug = (await params).slug;
+  const [product, info, filters] = await Promise.all([
+    getProduct(slug),
+    getStoreInfo(),
+    getStoreFilters(),
+  ]);
   if (!product) notFound();
   trackVisit(`/product/${encodeURIComponent(product.slug)}`);
   const specs = normalizeSpecs(product.specs);
   const compatibilities = product.compatibilities ?? [];
   const siteUrl = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/$/, '');
-  // Canonical URL is the only URL that should appear in structured data and
-  // canonical tags. The short /p/ link is kept ONLY for QR / user sharing
-  // and is disallowed in robots.txt to avoid \"Page with redirect\" in Search Console.
+  const city = info.address.split('،')[0]?.trim() || 'میاندوآب';
+  const compatibleVehicleLinks = extractCompatibleVehiclesFromProducts([
+    { compatibilities: product.compatibilities },
+  ]);
+  const firstCompat = compatibilities[0];
+  const matchedVehicleModelId = firstCompat?.model?.name
+    ? filters.vehicles
+        .flatMap((make) =>
+          (make.models ?? []).map((model) => ({ id: model.id, name: model.name, make: make.name })),
+        )
+        .find(
+          (m) => m.name === firstCompat.model.name && m.make === firstCompat.model.make?.name,
+        )?.id
+    : undefined;
+  const relatedProducts = await getRelatedProducts({
+    currentSlug: product.slug,
+    categorySlug: product.category?.slug,
+    vehicleModelId: matchedVehicleModelId,
+    limit: 4,
+  });
+  const seo = buildProductSeoMeta({
+    name: product.name,
+    categoryName: product.category?.name,
+    vehicleNames: compatibilities
+      .map((entry) =>
+        entry?.model?.name
+          ? `${entry.model.make?.name ? `${entry.model.make.name} ` : ''}${entry.model.name}`
+          : '',
+      )
+      .filter(Boolean),
+    brands: product.brands.map((brand) => brand.name),
+    partNumber: product.partNumber,
+    description: product.description,
+    seoTitle: product.seoTitle,
+    seoDescription: product.seoDescription,
+    storeName: info.name,
+    city,
+    availability: product.availability,
+  });
   const canonicalUrl = `${siteUrl}/product/${encodeURIComponent(product.slug)}`;
   const shareUrl = `${siteUrl}/p/${encodeURIComponent(product.slug)}`;
   const qrDataUrl = await QRCode.toDataURL(shareUrl, {
@@ -154,48 +223,73 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     margin: 1,
     errorCorrectionLevel: 'M',
   });
+  const absoluteImages = (product.images ?? [])
+    .map((image) => toAbsoluteUrl(siteUrl, image.path))
+    .filter((url): url is string => Boolean(url));
+  const inStock = product.availability === 'in_stock' || product.availability === 'low_stock';
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': `${canonicalUrl}#product`,
     name: product.name,
     sku: product.code,
-    description: product.description,
-    image: product.images?.map((image) => image.path),
+    description: seo.description,
+    image: absoluteImages.length ? absoluteImages : undefined,
     brand: product.brands?.length ? { '@type': 'Brand', name: product.brands[0].name } : undefined,
     category: product.category?.name,
     mpn: product.partNumber ?? undefined,
-    offers:
-      product.price != null
+    additionalProperty: specs.length
+      ? specs.map((spec) => ({
+          '@type': 'PropertyValue',
+          name: spec.label,
+          value: spec.value,
+        }))
+      : undefined,
+    offers: {
+      '@type': 'Offer',
+      url: canonicalUrl,
+      itemCondition: 'https://schema.org/NewCondition',
+      seller: {
+        '@type': 'AutoPartsStore',
+        name: info.name,
+        url: siteUrl,
+      },
+      availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      ...(product.price != null
         ? {
-            '@type': 'Offer',
-            url: canonicalUrl,
             priceCurrency: 'IRR',
             price: product.price,
-            availability:
-              product.availability === 'in_stock' || product.availability === 'low_stock'
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
           }
-        : undefined,
+        : {}),
+    },
   };
+  const breadcrumbItems: Array<{
+    '@type': 'ListItem';
+    position: number;
+    name: string;
+    item: string;
+  }> = [
+    { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
+    { '@type': 'ListItem', position: 2, name: 'خودروهای ایرانی', item: `${siteUrl}/vehicles` },
+  ];
+  if (product.category?.slug && product.category?.name) {
+    breadcrumbItems.push({
+      '@type': 'ListItem',
+      position: breadcrumbItems.length + 1,
+      name: product.category.name,
+      item: `${siteUrl}${categoryHref(product.category.slug)}`,
+    });
+  }
+  breadcrumbItems.push({
+    '@type': 'ListItem',
+    position: breadcrumbItems.length + 1,
+    name: product.name,
+    item: canonicalUrl,
+  });
   const breadcrumb = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'خانه', item: `${siteUrl}` },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'کاتالوگ محصولات',
-        item: `${siteUrl}/#catalog`,
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: product.name,
-        item: canonicalUrl,
-      },
-    ],
+    itemListElement: breadcrumbItems,
   };
   const statusLabel = availabilityLabels[product.availability] ?? 'استعلام موجودی';
   // low_stock shares the in_stock styling so the page shows a clean binary state.
@@ -216,11 +310,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <nav className="breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
           <span>←</span>
-          <a href="/#catalog">کاتالوگ</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
           {product.category?.slug && (
             <>
               <span>←</span>
-              <a href={`/category/${product.category.slug}`}>{product.category.name}</a>
+              <a href={categoryHref(product.category.slug)}>{product.category.name}</a>
             </>
           )}
           <span>←</span>
@@ -241,30 +335,42 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             )}
           </div>
           <div className="product-main">
-            <p className="eyebrow">{product.category?.name ?? 'کاتالوگ قطعات خودرو'}</p>
+            <p className="eyebrow">
+              {product.category?.slug ? (
+                <a href={categoryHref(product.category.slug)}>{product.category.name}</a>
+              ) : (
+                (product.category?.name ?? 'کاتالوگ قطعات خودرو')
+              )}
+            </p>
             <h1>{product.name}</h1>
             <p className="code">
               کد محصول: {product.code}
               {product.partNumber ? ` · شماره فنی: ${product.partNumber}` : ''}
             </p>
-            <p className="product-description">
-              {product.description ??
-                `برای استعلام ${product.name} با فروشگاه آذین خودرو سلیم وند تماس بگیرید.`}
-            </p>
+            <p className="product-description">{seo.description}</p>
             <div className={`status ${displayAvailability}`}>
               <span className="status-dot" />
               {statusLabel}
             </div>
             {compatibilities.length > 0 && (
               <div className="compat-block">
-                <small>خودروهای سازگار</small>
+                <small>خودروهای سازگار (مشاهدهٔ همهٔ قطعات خودرو)</small>
                 <div className="compat-chips">
-                  {compatibilities.map((entry, index) => (
-                    <span key={`${entry.model.make.name}-${entry.model.name}-${index}`}>
-                      {entry.model.make.name} {entry.model.name}
-                      {entry.trim ? ` · ${entry.trim.name}` : ''}
-                    </span>
-                  ))}
+                  {compatibilities.map((entry, index) => {
+                    const makeName = entry.model.make.name;
+                    const modelName = entry.model.name;
+                    const trimSuffix = entry.trim ? ` · ${entry.trim.name}` : '';
+                    return (
+                      <a
+                        key={`${makeName}-${modelName}-${index}`}
+                        href={vehicleHref(makeName, modelName)}
+                        className="compat-chip-link"
+                      >
+                        {makeName} {modelName}
+                        {trimSuffix}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -349,6 +455,46 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             </p>
           </div>
         </div>
+
+        {(relatedProducts.length > 0 || compatibleVehicleLinks.length > 0) && (
+          <section className="related-products-section" aria-label="قطعات مرتبط و خودروهای سازگار">
+            {relatedProducts.length > 0 && (
+              <>
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">پیشنهاد کاتالوگ</span>
+                    <h2>سایر قطعات مرتبط</h2>
+                  </div>
+                  {product.category?.slug && (
+                    <a className="button button-outline" href={categoryHref(product.category.slug)}>
+                      همهٔ قطعات {product.category.name} ←
+                    </a>
+                  )}
+                </div>
+                <div className="related-products-grid">
+                  {relatedProducts.map((item: CardProduct) => (
+                    <ProductCard
+                      key={item.slug}
+                      product={item}
+                      heading="h3"
+                      contact={{ tel: telHref(info), telegram: info.telegram, bale: info.bale }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="seo-inline-links">
+              {compatibleVehicleLinks.map((vehicle) => (
+                <a key={vehicle.slug} href={vehicle.href} className="vehicle-pill">
+                  همهٔ لوازم یدکی {vehicle.name} ←
+                </a>
+              ))}
+              <a href="/vehicles" className="button button-outline">
+                فهرست همهٔ خودروهای ایرانی ←
+              </a>
+            </div>
+          </section>
+        )}
       </article>
       {/* has-nav stacks the bar above the quick-navigation buttons when the
           store coordinates are configured in the admin settings. */}

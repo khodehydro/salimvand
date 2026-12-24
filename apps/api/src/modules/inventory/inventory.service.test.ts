@@ -403,7 +403,7 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
       salePercent: 10,
       roundTo: 1000,
     });
-    expect(result.data).toEqual({ updated: 2 });
+    expect(result.data).toMatchObject({ updated: 2, totalMatched: 2 });
     expect(update).toHaveBeenCalledTimes(2);
     expect(historyCreate).toHaveBeenCalledTimes(2);
     expect(historyCreate).toHaveBeenNthCalledWith(1, {
@@ -418,6 +418,92 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
     });
     const firstUpdate = update.mock.calls[0][0] as { data: Record<string, unknown> };
     expect(firstUpdate.data.priceUpdatedAt).toBeInstanceOf(Date);
+  });
+
+  it('applies fixed-amount decrease and increase on both sale and purchase prices and respects scope', async () => {
+    const { service, prisma } = makeService();
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'i1',
+        productId: 'p1',
+        brandId: 'b1',
+        barcode: '6260000000123',
+        quantity: 3,
+        purchasePrice: 1000000n,
+        salePrice: 1500000n,
+        minStock: 1,
+        locationId: null,
+        basketId: null,
+        supplierId: 'sup-1',
+        isActive: true,
+        brand: { name: 'بوش' },
+        product: { name: 'لنت جلو', code: 'P-1' },
+      },
+      {
+        id: 'i2',
+        productId: 'p1',
+        brandId: 'b2',
+        barcode: '6260000000130',
+        quantity: 0,
+        purchasePrice: 0n,
+        salePrice: 0n,
+        minStock: 1,
+        locationId: null,
+        basketId: null,
+        supplierId: null,
+        isActive: true,
+        brand: { name: 'والئو' },
+        product: { name: 'لنت جلو', code: 'P-1' },
+      },
+    ]);
+    const update = vi.fn().mockImplementation(async ({ data }) => ({ id: 'i1', ...data }));
+    const historyCreate = vi.fn();
+    (prisma as unknown as Record<string, unknown>).inventoryItem = { findMany, update };
+    (prisma as unknown as Record<string, unknown>).inventoryPriceHistory = { create: historyCreate };
+
+    const preview = await service.previewBulkPrices({
+      itemIds: ['i1', 'i2'],
+      sale: { mode: 'fixed', direction: 'decrease', value: 200000 },
+      purchase: { mode: 'fixed', direction: 'increase', value: 100000, skipZeroPrices: true },
+    });
+    expect(preview.data).toMatchObject({
+      totalMatched: 2,
+      affectedCount: 1,
+      skippedZeroCount: 1,
+    });
+    expect(preview.data.samples[0]).toMatchObject({
+      oldSalePrice: '1500000',
+      newSalePrice: '1300000',
+      oldPurchasePrice: '1000000',
+      newPurchasePrice: '1100000',
+    });
+    // Preview must never mutate anything.
+    expect(update).not.toHaveBeenCalled();
+
+    const applied = await service.bulkUpdatePrices(
+      {
+        itemIds: ['i1', 'i2'],
+        sale: { mode: 'fixed', direction: 'decrease', value: 200000 },
+        purchase: { mode: 'fixed', direction: 'increase', value: 100000, skipZeroPrices: true },
+      },
+      'user-42',
+    );
+    expect(applied.data).toMatchObject({
+      updated: 1,
+      unchanged: 1,
+      skippedZero: 1,
+      totalMatched: 2,
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(historyCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        itemId: 'i1',
+        oldSalePrice: 1500000n,
+        newSalePrice: 1300000n,
+        userId: 'user-42',
+        source: 'bulk',
+      }),
+    });
   });
 
   it('serializes the price history with Shamsi dates for the panel and app', async () => {

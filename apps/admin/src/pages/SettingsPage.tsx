@@ -8,7 +8,15 @@ import { MediaPicker, type PickerItem } from '../components/MediaPicker';
 import { MediaImage } from '../components/MediaImage';
 import { StoreSliderEditor } from '../components/StoreSliderEditor';
 import { MiniAppSettingsEditor } from '../components/MiniAppSettingsEditor';
-import { DEFAULT_MINI_APP_SETTINGS, parseMiniAppSettings, type MiniAppSettings } from '@salimvand/shared';
+import { GoogleTagSettingsEditor } from '../components/GoogleTagSettingsEditor';
+import {
+  DEFAULT_GOOGLE_TAG_SETTINGS,
+  DEFAULT_MINI_APP_SETTINGS,
+  parseGoogleTagSettings,
+  parseMiniAppSettings,
+  type GoogleTagSettings,
+  type MiniAppSettings,
+} from '@salimvand/shared';
 import type { StoreSliderSettings } from '@salimvand/shared';
 
 type BackupJob = {
@@ -74,6 +82,7 @@ type Settings = {
     close?: string;
     mapUrl?: string;
     mapCode?: string;
+    googleMapsUrl?: string;
     /** 'embed' = iframe pasted by the operator, 'coords' = automatic map
      * built from navLat/navLng (always renders, even where Google is slow). */
     mapSource?: 'embed' | 'coords';
@@ -105,6 +114,7 @@ type Settings = {
   'store.trust_video'?: string;
   'store.slider'?: StoreSliderSettings;
   'store.miniapp'?: MiniAppSettings;
+  'store.analytics'?: GoogleTagSettings;
   /** Site-wide storefront price switch: off = inquiry-only (the default),
    * on = product prices render on the public site. */
   'store.pricing'?: { showPrices?: boolean };
@@ -123,6 +133,7 @@ const initial: Settings = {
     close: '20:00',
     mapUrl: '',
     mapCode: '',
+    googleMapsUrl: '',
     mapSource: 'embed',
     logoUrl: '',
     faviconUrl: '',
@@ -149,6 +160,7 @@ const initial: Settings = {
   },
   'store.trust_video': '',
   'store.pricing': { showPrices: false },
+  'store.analytics': { ...DEFAULT_GOOGLE_TAG_SETTINGS },
   'sms.templates': { invoice: '', paid: '', autoSend: true },
   'integrations.telegram': { link: '' },
   'integrations.bale': { link: '' },
@@ -237,7 +249,19 @@ export function SettingsPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     void api<{ data: Settings }>('/settings')
-      .then((result) => setSettings({ ...initial, ...result.data, 'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] }, 'store.miniapp': parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS }))
+      .then((result) =>
+        setSettings({
+          ...initial,
+          ...result.data,
+          'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] },
+          'store.miniapp':
+            parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
+          'store.analytics':
+            parseGoogleTagSettings(result.data['store.analytics']) ?? {
+              ...DEFAULT_GOOGLE_TAG_SETTINGS,
+            },
+        }),
+      )
       .catch((error: Error) => {
         setLoadFailed(true);
         setMessage(error.message);
@@ -485,8 +509,18 @@ export function SettingsPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sliderBusy) return;
+    const analyticsDraft = settings['store.analytics'] ?? DEFAULT_GOOGLE_TAG_SETTINGS;
+    const parsedAnalytics = parseGoogleTagSettings(analyticsDraft);
+    if (!parsedAnalytics) {
+      setMessage(
+        'شناسهٔ تگ گوگل نامعتبر است؛ نمونه معتبر: GTM-P4CGDZGR یا G-XXXXXXXXXX (یا تیک فعال‌سازی را بردارید).',
+      );
+      return;
+    }
+    const payload: Settings = { ...settings, 'store.analytics': parsedAnalytics };
     try {
-      await api('/settings', { method: 'PUT', body: JSON.stringify(settings) });
+      await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+      setSettings(payload);
       // The tab icon follows the saved favicon immediately — no manual refresh.
       void applyStoreFavicon();
       setMessage('تنظیمات با موفقیت ذخیره شد.');
@@ -736,6 +770,12 @@ export function SettingsPage() {
                     </label>
                   </div>
                 </div>
+                <GoogleTagSettingsEditor
+                  value={settings['store.analytics'] ?? DEFAULT_GOOGLE_TAG_SETTINGS}
+                  onChange={(value) =>
+                    setSettings((current) => ({ ...current, 'store.analytics': value }))
+                  }
+                />
               <div className="header-texts">
                 <small>متن‌های هدر سایت — خالی بماند، پیش‌فرض استفاده می‌شود</small>
                 <div className="two-fields">
@@ -1035,6 +1075,15 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="header-texts">
+              <label className="wide-row">
+                لینک مستقیم فروشگاه در گوگل‌مپ (دکمهٔ «مشاهده در گوگل‌مپ» و سئوی محلی)
+                <input
+                  dir="ltr"
+                  value={settings['store.profile']?.googleMapsUrl ?? ''}
+                  onChange={(e) => updateProfile('googleMapsUrl', e.target.value)}
+                  placeholder="https://maps.app.goo.gl/ZEqomRn36pcoajEg7"
+                />
+              </label>
               <small>
                 مسیریابی موبایل — دکمهٔ «مسیریابی» کنار دکمهٔ تماس سریع نسخهٔ موبایل سایت
               </small>
@@ -1054,7 +1103,7 @@ export function SettingsPage() {
                     dir="ltr"
                     value={settings['store.profile']?.navLng ?? ''}
                     onChange={(e) => updateProfile('navLng', e.target.value)}
-                    placeholder="46.1027"
+                    placeholder="46.0885"
                   />
                 </label>
               </div>

@@ -1,0 +1,218 @@
+/* ============================================================================
+   Inventory Excel Import/Export Modal & Supplier Reorder Suggestions Panel
+   Strictly Light/Dark driven by --sv-* / --pw-* tokens — zero collisions.
+   ============================================================================ */
+
+.ie-modal--wide {
+  max-width: 920px;
+  width: min(920px, 96vw);
+}
+
+.ie-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 22px 18px;
+  border: 2px dashed var(--sv-border-2);
+  border-radius: 12px;
+  background: var(--sv-surface-2);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ie-dropzone:hover {
+  border-color: var(--sv-primary);
+  background: var(--pw-brand-soft);
+}
+
+.ie-dropzone strong {
+  font-size: 14px;
+  color: var(--sv-text);
+}
+
+.ie-dropzone span {
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+
+.ie-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.ie-stat-pill {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+}
+
+.ie-stat-pill small {
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+}
+
+.ie-stat-pill strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.ie-stat-pill.is-brand strong {
+  color: var(--sv-primary);
+}
+
+.ie-stat-pill.is-ok strong {
+  color: var(--sv-ok);
+}
+
+.ie-stat-pill.is-warn strong {
+  color: var(--sv-warn);
+}
+
+.ie-stat-pill.is-danger strong {
+  color: var(--sv-danger);
+}
+
+.ie-toggle-grid {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+}
+
+.ie-delta-up {
+  color: var(--sv-ok);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.ie-delta-down {
+  color: var(--sv-danger);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+/* ── Supplier Reorder Suggestions Panel ──────────────────────────────────── */
+.ro-shell {
+  display: grid;
+  gap: 16px;
+}
+
+.ro-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+}
+
+.ro-toolbar-left,
+.ro-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ro-supplier-list {
+  display: grid;
+  gap: 14px;
+}
+
+.ro-supplier-card {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+  overflow: hidden;
+}
+
+.ro-supplier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  background: var(--sv-surface-2);
+  border-bottom: 1px solid var(--sv-border);
+}
+
+.ro-supplier-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ro-supplier-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-brand-soft);
+  border: 1px solid var(--pw-brand-border);
+  color: var(--sv-primary);
+  flex: 0 0 auto;
+}
+
+.ro-supplier-title h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.ro-supplier-title small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+  margin-top: 2px;
+}
+
+.ro-supplier-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ro-inline-input {
+  width: 92px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 8px;
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.ro-modal--wide {
+  max-width: 1120px;
+  width: min(1120px, 96vw);
+}
+
+@media (max-width: 720px) {
+  .ro-toolbar,
+  .ro-supplier-head {
+    align-items: stretch;
+  }
+}

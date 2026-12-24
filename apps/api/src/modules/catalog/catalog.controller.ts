@@ -16,6 +16,7 @@ export class CatalogController {
   products(
     @Query('q') q?: string,
     @Query('categoryId') categoryId?: string,
+    @Query('categorySlug') categorySlug?: string,
     @Query('vehicleModelId') vehicleModelId?: string,
     @Query('vehicleTrimId') vehicleTrimId?: string,
     @Query('brandId') brandId?: string,
@@ -26,6 +27,7 @@ export class CatalogController {
     return this.catalog.listPublicProducts({
       q,
       categoryId,
+      categorySlug,
       vehicleModelId,
       vehicleTrimId,
       brandId,

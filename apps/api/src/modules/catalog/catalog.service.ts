@@ -1,7 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
-import { formatJalaliDate, parseStoreSlider, parseMiniAppSettings, DEFAULT_MINI_APP_SETTINGS } from '@salimvand/shared';
+import {
+  formatJalaliDate,
+  parseStoreSlider,
+  parseMiniAppSettings,
+  parseGoogleTagSettings,
+  vehicleSlug,
+  DEFAULT_MINI_APP_SETTINGS,
+} from '@salimvand/shared';
 
 type PublicProduct = {
   slug: string;
@@ -28,6 +35,7 @@ export class CatalogService {
   async listPublicProducts(query: {
     q?: string;
     categoryId?: string;
+    categorySlug?: string;
     vehicleModelId?: string;
     vehicleTrimId?: string;
     brandId?: string;
@@ -41,6 +49,7 @@ export class CatalogService {
       deletedAt: null,
       ...(query.slug ? { slug: query.slug } : {}),
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.categorySlug ? { category: { slug: query.categorySlug } } : {}),
       ...(query.vehicleModelId || query.vehicleTrimId
         ? {
             compatibilities: {
@@ -57,8 +66,19 @@ export class CatalogService {
               { name: { contains: query.q, mode: 'insensitive' } },
               { partNumber: { contains: query.q, mode: 'insensitive' } },
               { seoKeywords: { has: query.q.trim() } },
-              { inventoryItems: { some: { barcode: { contains: query.q, mode: 'insensitive' }, isActive: true } } },
-              { inventoryItems: { some: { brand: { name: { contains: query.q, mode: 'insensitive' } }, isActive: true } } },
+              {
+                inventoryItems: {
+                  some: { barcode: { contains: query.q, mode: 'insensitive' }, isActive: true },
+                },
+              },
+              {
+                inventoryItems: {
+                  some: {
+                    brand: { name: { contains: query.q, mode: 'insensitive' } },
+                    isActive: true,
+                  },
+                },
+              },
             ],
           }
         : {}),
@@ -144,10 +164,12 @@ export class CatalogService {
         // Shamsi date of when the displayed price took effect — the badge that
         // tells customers (and the operator) the number is current.
         priceUpdatedAtJalali: this.publicPriceDate(product, showPrices),
-        brands: product.inventoryItems.filter((item) => item.brand).map((item) => ({
-          name: item.brand!.name,
-          inStock: item.quantity > 0,
-        })),
+        brands: product.inventoryItems
+          .filter((item) => item.brand)
+          .map((item) => ({
+            name: item.brand!.name,
+            inStock: item.quantity > 0,
+          })),
         inventoryItems: undefined,
       })),
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
@@ -220,27 +242,41 @@ export class CatalogService {
   }
 
   async sitemap() {
-    const [products, categories] = await Promise.all([
+    const [products, categories, vehicles] = await Promise.all([
       this.prisma.product.findMany({
         where: { status: 'active', deletedAt: null },
-        select: { slug: true, updatedAt: true },
+        select: {
+          slug: true,
+          updatedAt: true,
+          images: {
+            where: { isPrimary: true },
+            take: 1,
+            select: { path: true },
+          },
+        },
       }),
       this.prisma.category.findMany({
         where: { isActive: true },
         select: { slug: true, updatedAt: true },
       }),
+      this.prisma.vehicleMake.findMany({ include: { models: true } }),
     ]);
-    const vehicles = await this.prisma.vehicleMake.findMany({ include: { models: true } });
     return {
       ok: true,
       data: {
-        products,
+        products: products.map(
+          (product: { slug: string; updatedAt: Date; images?: Array<{ path: string }> }) => ({
+            slug: product.slug,
+            updatedAt: product.updatedAt,
+            images: (product.images ?? []).map((img) => img.path).filter(Boolean),
+          }),
+        ),
         categories,
         vehicles: vehicles.flatMap(
           (make: { name: string; models: Array<{ name: string; id: string }> }) =>
             make.models.map((model) => ({
               id: model.id,
-              slug: `${make.name}-${model.name}`.toLowerCase().replace(/\s+/g, '-'),
+              slug: vehicleSlug(make.name, model.name),
               name: `${make.name} ${model.name}`,
             })),
         ),
@@ -257,6 +293,7 @@ export class CatalogService {
             'store.trust_video',
             'store.slider',
             'store.miniapp',
+            'store.analytics',
             'store.pricing',
             'integrations.telegram',
             'integrations.bale',
@@ -278,6 +315,7 @@ export class CatalogService {
         },
         trustVideo: values['store.trust_video'] ?? null,
         miniapp: parseMiniAppSettings(values['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
+        analytics: parseGoogleTagSettings(values['store.analytics']) ?? null,
         slider: parseStoreSlider(values['store.slider']) ?? { slides: [] },
         telegram: values['integrations.telegram'] ?? {},
         bale: values['integrations.bale'] ?? {},

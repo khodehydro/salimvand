@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatPersianNumber } from '@salimvand/shared';
+import {
+  DEFAULT_GOOGLE_TAG_ID,
+  formatPersianNumber,
+  parseGoogleTagSettings,
+  resolveGoogleTagId,
+  type GoogleTagSettings,
+} from '@salimvand/shared';
 import { api } from '../lib/api';
 
 type Overview = {
@@ -15,7 +21,13 @@ type Overview = {
   };
   series: Array<{ date: string; views: number }>;
   topPages: Array<{ path: string; views: number }>;
-  topProducts: Array<{ productId: string; name: string; code: string; slug: string; views: number }>;
+  topProducts: Array<{
+    productId: string;
+    name: string;
+    code: string;
+    slug: string;
+    views: number;
+  }>;
   topSearches: Array<{ term: string; searches: number }>;
 };
 
@@ -27,15 +39,7 @@ const RANGES = [
 
 const dayLabel = new Intl.DateTimeFormat('fa-IR', { month: 'short', day: 'numeric' });
 
-function KpiCard({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: number;
-  hint?: string;
-}) {
+function KpiCard({ label, value, hint }: { label: string; value: number; hint?: string }) {
   return (
     <article className="kpi analytics-kpi">
       <small>{label}</small>
@@ -48,8 +52,26 @@ function KpiCard({
 export function AnalyticsPage() {
   const [days, setDays] = useState<number>(30);
   const [data, setData] = useState<Overview | null>(null);
+  const [googleTagSettings, setGoogleTagSettings] = useState<GoogleTagSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ data?: { analytics?: unknown } }>('/public/meta')
+      .then((result) => {
+        if (!cancelled) setGoogleTagSettings(parseGoogleTagSettings(result.data?.analytics));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeGoogleTagId =
+    googleTagSettings === null
+      ? DEFAULT_GOOGLE_TAG_ID
+      : resolveGoogleTagId({ panelSettings: googleTagSettings });
 
   useEffect(() => {
     let cancelled = false;
@@ -107,6 +129,38 @@ export function AnalyticsPage() {
       </div>
 
       {message && <div className="notice">{message}</div>}
+
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '14px 18px',
+        }}
+      >
+        <div>
+          <strong>گوگل آنالیتیکس (Google Analytics)</strong>{' '}
+          {activeGoogleTagId ? (
+            <span className="muted">
+              — فعال روی سایت با شناسهٔ <b dir="ltr">{activeGoogleTagId}</b>
+            </span>
+          ) : (
+            <span className="muted">— غیرفعال در تنظیمات سایت</span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <a className="btn" href="https://analytics.google.com/" target="_blank" rel="noreferrer">
+            پنل Google Analytics ↗
+          </a>
+          <a className="btn" href="https://tagmanager.google.com/" target="_blank" rel="noreferrer">
+            Google Tag Manager ↗
+          </a>
+        </div>
+      </div>
+
       {loading && <div className="skeleton-block" />}
 
       {data && (

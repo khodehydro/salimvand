@@ -1,0 +1,265 @@
+/* Scoped styles for the harmonized Messaging & Channels workspace (.messaging-workspace).
+   Replaces the colliding `.products-page` scope previously used by MessagingPage.
+   Uses exclusively --sv-* / --pw-* design tokens for strict Light & Dark parity. */
+
+.messaging-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 28px;
+}
+
+.messaging-workspace .mw-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-primary, #2563eb);
+  margin-bottom: 4px;
+}
+
+/* Workspace navigation tabs */
+.messaging-workspace .pw-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--pw-radius-card, 14px);
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  box-shadow: var(--sv-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
+}
+
+.messaging-workspace .pw-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.messaging-workspace .pw-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sv-text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.messaging-workspace .pw-nav-tab:hover {
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+}
+
+.messaging-workspace .pw-nav-tab.is-active {
+  background: var(--sv-primary, #2563eb) !important;
+  color: var(--sv-on-brand, #ffffff) !important;
+  border-color: var(--sv-primary, #2563eb) !important;
+}
+
+.messaging-workspace .pw-nav-count {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text-2);
+}
+
+.messaging-workspace .pw-nav-count.is-danger {
+  background: color-mix(in srgb, var(--sv-danger, #dc2626) 14%, var(--sv-surface));
+  color: var(--sv-danger, #dc2626);
+}
+
+.messaging-workspace .pw-nav-tab.is-active .pw-nav-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--sv-on-brand, #ffffff);
+}
+
+.messaging-workspace .pw-nav-meta {
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+  padding-inline-end: 6px;
+}
+
+/* Panels */
+.messaging-workspace .pw-panel {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.messaging-workspace .pw-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--sv-border);
+}
+
+.messaging-workspace .pw-panel-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.messaging-workspace .pw-panel-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: var(--sv-surface-2);
+  color: var(--sv-primary, #2563eb);
+  border: 1px solid var(--sv-border);
+}
+
+.messaging-workspace .pw-panel-icon.is-ok {
+  color: var(--sv-ok, #16a34a);
+  background: color-mix(in srgb, var(--sv-ok, #16a34a) 11%, var(--sv-surface));
+  border-color: color-mix(in srgb, var(--sv-ok, #16a34a) 28%, transparent);
+}
+
+.messaging-workspace .pw-panel-head-text {
+  min-width: 0;
+}
+
+.messaging-workspace .pw-panel-head-text h2,
+.messaging-workspace .pw-panel-head-text h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.messaging-workspace .pw-panel-head-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+
+.messaging-workspace .pw-panel-body {
+  padding: 16px;
+  min-width: 0;
+}
+
+.messaging-workspace .pw-panel-body--flush {
+  padding: 0;
+}
+
+.messaging-workspace .pw-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* Config cards grid */
+.messaging-workspace .mw-config-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.messaging-workspace .mw-config-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.messaging-workspace .mw-info-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+  line-height: 1.7;
+}
+
+.messaging-workspace .mw-info-box .pw-icon {
+  color: var(--sv-primary, #2563eb);
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.messaging-workspace .mw-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.messaging-workspace .mw-field-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--sv-text-3, #94a3b8);
+  line-height: 1.5;
+}
+
+/* Send test message layout */
+.messaging-workspace .mw-send-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.messaging-workspace .mw-vars-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.messaging-workspace .mw-var-chip {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+  color: var(--sv-primary, #2563eb);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.messaging-workspace .mw-empty {
+  margin: 0;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--sv-text-2);
+}
+
+@media (max-width: 1080px) {
+  .messaging-workspace .mw-config-grid {
+    grid-template-columns: 1fr;
+  }
+  .messaging-workspace .mw-send-grid {
+    grid-template-columns: 1fr;
+  }
+}

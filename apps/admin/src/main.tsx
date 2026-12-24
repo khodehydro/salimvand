@@ -20,6 +20,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { CashboxPage } from './pages/CashboxPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { MessagingPage } from './pages/MessagingPage';
 import { UsersPage } from './pages/UsersPage';
@@ -51,8 +52,10 @@ type NavIconName =
   | 'purchases'
   | 'suppliers'
   | 'media'
+  | 'studio'
   | 'references'
   | 'reports'
+  | 'cashbox'
   | 'messaging'
   | 'users'
   | 'audit'
@@ -81,8 +84,10 @@ function NavIcon({ name }: { name: NavIconName }) {
     purchases: <><path d="M5 5h10a3 3 0 0 1 3 3v11M5 5v14a2 2 0 0 0 2 2h11" /><path d="M9 9h5M9 13h5" /></>,
     suppliers: <><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7" /><circle cx="7" cy="19" r="2" /><circle cx="18" cy="19" r="2" /></>,
     media: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8" cy="9" r="2" /><path d="m4 17 5-5 3 3 2-2 6 6" /></>,
+    studio: <><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></>,
     references: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16" /></>,
     reports: <><path d="M5 20V10M12 20V4M19 20v-7" /><path d="M3 20h18" /></>,
+    cashbox: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h5v3h-5a1.5 1.5 0 0 1 0-3Z" /><path d="M6 6V4h12v2" /></>,
     messaging: <><path d="M4 5h16v11H8l-4 4z" /><path d="M8 9h8M8 12h5" /></>,
     users: <><circle cx="12" cy="8" r="3" /><path d="M5 20a7 7 0 0 1 14 0M18 6a3 3 0 0 1 3 3" /></>,
     audit: <><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></>,
@@ -101,9 +106,10 @@ const navItems: NavItem[] = [
   { id: 'purchases', label: 'خرید و تأمین', icon: 'purchases' },
   { id: 'suppliers', label: 'تأمین‌کنندگان', icon: 'suppliers' },
   { id: 'media', label: 'رسانه‌ها', icon: 'media' },
-  { id: 'content-studio', label: 'استودیوی محتوا', icon: 'media' },
+  { id: 'content-studio', label: 'استودیوی محتوا', icon: 'studio' },
   { id: 'references', label: 'برندها و خودروها', icon: 'references' },
   { id: 'reports', label: 'گزارش‌ها', icon: 'reports' },
+  { id: 'cashbox', label: 'صندوق و هزینه‌ها', icon: 'cashbox' },
   { id: 'messaging', label: 'پیامک و کانال\u200cها', icon: 'messaging' },
   { id: 'users', label: 'کاربران', icon: 'users' },
   { id: 'audit', label: 'تاریخچه تغییرات', icon: 'audit' },
@@ -130,7 +136,7 @@ const navGroups: Array<{ label: string; ids: Page[] }> = [
       'references',
     ],
   },
-  { label: 'مدیریت', ids: ['reports', 'messaging', 'settings', 'users', 'audit'] },
+  { label: 'مدیریت', ids: ['reports', 'cashbox', 'messaging', 'settings', 'users', 'audit'] },
 ];
 const pageTitles: Record<Page, string> = {
   dashboard: 'داشبورد',
@@ -145,6 +151,7 @@ const pageTitles: Record<Page, string> = {
   'content-studio': 'استودیوی تولید محتوا',
   references: 'برندها و خودروها',
   reports: 'گزارش‌ها',
+  cashbox: 'صندوق و هزینه‌های جاری',
   settings: 'تنظیمات سیستم',
   users: 'کاربران و نقش‌ها',
   audit: 'تاریخچه تغییرات',
@@ -465,7 +472,7 @@ function App() {
             <span>مدیریت</span>
             <b>{pageTitles[page]}</b>
           </div>
-          {(page === 'dashboard' || page === 'reports' || page === 'inventory') && (
+          {(page === 'dashboard' || page === 'reports') && (
             <button
               className="topbar-export"
               onClick={() => void downloadFile(exportPath, exportFile).catch((error: Error) => console.error(error))}
@@ -473,7 +480,7 @@ function App() {
               خروجی{exportLabel && <span> {exportLabel}</span>}
             </button>
           )}
-          {invoiceAccess.canCreate && (
+          {invoiceAccess.canCreate && page !== 'products' && page !== 'inventory' && page !== 'invoices' && (
             <button className="topbar-new-invoice" onClick={() => navigate('invoices')}>
               ＋ فاکتور جدید
             </button>
@@ -568,7 +575,7 @@ function App() {
             <AnalyticsPage />
           ) : page === 'products' || page === 'inventory' ? (
             // ONE unified list: both old routes render the same page.
-            <ProductsPage />
+            <ProductsPage role={role} initialMode={page === 'inventory' ? 'inventory' : 'catalog'} />
           ) : page === 'wholesale' ? (
             <WholesalePage />
           ) : page === 'invoices' ? (
@@ -582,7 +589,9 @@ function App() {
           ) : page === 'labels' ? (
             <LabelsPage />
           ) : page === 'reports' ? (
-            <ReportsPage />
+            <ReportsPage onNavigate={navigate} />
+          ) : page === 'cashbox' ? (
+            <CashboxPage />
           ) : page === 'settings' ? (
             <SettingsPage />
           ) : page === 'messaging' ? (
@@ -621,7 +630,7 @@ function App() {
           </button>
         ))}
       </nav>
-      {invoiceAccess.canCreate && (
+      {invoiceAccess.canCreate && page !== 'invoices' && page !== 'products' && page !== 'inventory' && (
         <button className="admin-fab" onClick={() => navigate('invoices')}>
           ＋ صدور فاکتور
         </button>

@@ -10,6 +10,7 @@ import { BarcodeSvg } from '../components/BarcodeSvg';
 import { formatJalaliDate, formatPersianNumber, formatRial } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
 import { basketLabel, locationLabel, placementLabel } from '../lib/location-label';
+import { PwBadge, PwButton, PwIcon, type PwTone } from '../components/products-ui';
 
 export type Item = {
   id: string;
@@ -82,13 +83,12 @@ const locationTypeLabels: Record<string, string> = {
   basket: 'سبد',
 };
 
-/** Semantic stock status — same colours everywhere: در دسترس = سبز،
- * کم‌موجود = کهربایی، ناموجود = قرمز (طبق سند طراحی). */
-function stockStatus(item: Item): { label: string; badge: string; bar: string } {
+/** Semantic stock status — unified PwTone across the entire workspace. */
+function stockStatus(item: Item): { label: string; tone: PwTone; bar: string } {
   const min = item.minStock ?? 0;
-  if (item.quantity <= 0) return { label: 'ناموجود', badge: 'b-danger', bar: '' };
-  if (min > 0 && item.quantity <= min) return { label: 'کم‌موجود', badge: 'b-warn', bar: 'mid' };
-  return { label: 'در دسترس', badge: 'b-ok', bar: 'ok' };
+  if (item.quantity <= 0) return { label: 'ناموجود', tone: 'danger', bar: '' };
+  if (min > 0 && item.quantity <= min) return { label: 'کم‌موجود', tone: 'warn', bar: 'mid' };
+  return { label: 'موجود', tone: 'ok', bar: 'ok' };
 }
 
 /** Fill ratio of the stockbar relative to the warning threshold. */
@@ -365,471 +365,490 @@ export function WarehouseStructureSection({
   };
 
   return (
-    <div className="inv-structure">
-        <div className="shelves-tab">
-          {/* سه سطحِ درختِ مکان‌ها در سه تب جدا — انبارها / قفسه‌ها / سبدها
-              — درست مثل تب‌های صفحهٔ فاکتورها. روی هم چیدنِ هر سه فرم در یک
-              صفحه، تجربهٔ کاربریِ این بخش را خراب کرده بود. */}
-          <nav className="settings-tabs seg-tabs locations-seg" aria-label="سطوح مکان‌ها">
-            {[
-              {
-                id: 'warehouses' as const,
-                label: 'انبارها',
-                hint: 'گروه‌بندی قفسه‌ها',
-                count: warehouses.length,
-              },
-              {
-                id: 'shelves' as const,
-                label: 'قفسه‌ها',
-                hint: 'محل اصلی نگهداری کالا',
-                count: shelves.length,
-              },
-              {
-                id: 'baskets' as const,
-                label: 'سبدها',
-                hint: 'ظرف‌های داخل هر قفسه',
-                count: baskets.length,
-              },
-            ].map((entry) => (
-              <button
-                type="button"
-                key={entry.id}
-                className={locationTab === entry.id ? 'active' : ''}
-                onClick={() => {
-                  setLocationTab(entry.id);
-                  setLocationQuery('');
-                  setLocationError('');
-                }}
-                aria-current={locationTab === entry.id ? 'true' : undefined}
-              >
-                <b>
-                  {entry.label} · {formatPersianNumber(entry.count)}
-                </b>
-                <small>{entry.hint}</small>
-              </button>
-            ))}
-          </nav>
+    <div className="inv-structure-panel">
+      <div className="shelves-tab">
+        <nav className="settings-tabs seg-tabs locations-seg" aria-label="سطوح مکان‌ها">
+          {[
+            {
+              id: 'warehouses' as const,
+              label: 'انبارها',
+              hint: 'گروه‌بندی قفسه‌ها',
+              count: warehouses.length,
+            },
+            {
+              id: 'shelves' as const,
+              label: 'قفسه‌ها',
+              hint: 'محل اصلی نگهداری کالا',
+              count: shelves.length,
+            },
+            {
+              id: 'baskets' as const,
+              label: 'سبدها',
+              hint: 'ظرف‌های داخل هر قفسه',
+              count: baskets.length,
+            },
+          ].map((entry) => (
+            <button
+              type="button"
+              key={entry.id}
+              className={locationTab === entry.id ? 'active' : ''}
+              onClick={() => {
+                setLocationTab(entry.id);
+                setLocationQuery('');
+                setLocationError('');
+              }}
+              aria-current={locationTab === entry.id ? 'true' : undefined}
+            >
+              <b>
+                {entry.label} · {formatPersianNumber(entry.count)}
+              </b>
+              <small>{entry.hint}</small>
+            </button>
+          ))}
+        </nav>
 
-          {locationTab === 'warehouses' && (
-            <section className="loc-panel" aria-label="انبارها">
-              <header className="loc-panel-head">
-                <div>
-                  <h2>
-                    {editingWarehouse ? `ویرایش انبار «${editingWarehouse.name}»` : 'افزودن انبار'}
-                  </h2>
-                  <p className="muted">
-                    هر انبار یک گروه برای قفسه‌هاست — انبار اصلی، فروشگاه، انبار دوم و… به دلخواه.
-                  </p>
-                </div>
-                <span className="count">
-                  {formatPersianNumber(visibleWarehouses.length)} انبار
-                </span>
-              </header>
+        {locationTab === 'warehouses' && (
+          <section className="loc-panel" aria-label="انبارها">
+            <header className="loc-panel-head">
+              <div>
+                <h2>
+                  {editingWarehouse ? `ویرایش انبار «${editingWarehouse.name}»` : 'افزودن انبار'}
+                </h2>
+                <p className="muted">
+                  هر انبار یک گروه برای قفسه‌هاست — انبار اصلی، فروشگاه، انبار دوم و… به دلخواه.
+                </p>
+              </div>
+              <PwBadge tone="brand" icon="warehouse">
+                {formatPersianNumber(visibleWarehouses.length)} انبار
+              </PwBadge>
+            </header>
 
-              <form
-                className="loc-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void saveWarehouse();
-                }}
-              >
-                <label>
-                  نام انبار
-                  <input
-                    value={warehouseForm.name}
-                    onChange={(e) => setWarehouseForm({ ...warehouseForm, name: e.target.value })}
-                    placeholder="مثلاً انبار اصلی"
-                  />
-                </label>
-                <label>
-                  کد انبار
-                  <input
-                    value={warehouseForm.code}
-                    onChange={(e) => setWarehouseForm({ ...warehouseForm, code: e.target.value })}
-                    placeholder="W-01"
-                    dir="ltr"
-                  />
-                </label>
-                <div className="loc-form-actions">
-                  <button className="button-primary" type="submit" disabled={busy}>
-                    {editingWarehouse ? 'ذخیرهٔ ویرایش' : 'افزودن انبار'}
-                  </button>
-                  {editingWarehouse && (
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() => {
-                        setEditingWarehouse(null);
-                        setWarehouseForm({ name: '', code: '' });
-                      }}
-                    >
-                      انصراف
-                    </button>
-                  )}
-                </div>
-              </form>
-              {locationError && <small className="field-error">{locationError}</small>}
-
-              <div className="loc-list loc-5" role="table" aria-label="فهرست انبارها">
-                <div className="loc-head" role="row">
-                  <span role="columnheader">نام انبار</span>
-                  <span role="columnheader">کد</span>
-                  <span role="columnheader">قفسه‌ها</span>
-                  <span role="columnheader">سبدها</span>
-                  <span role="columnheader">عملیات</span>
-                </div>
-                {visibleWarehouses.map((warehouse) => {
-                  const stats = warehouseStats(warehouse);
-                  return (
-                    <div className="loc-row" role="row" key={warehouse.id}>
-                      <span className="loc-cell loc-name" role="cell" data-label="نام انبار">
-                        <b>{warehouse.name}</b>
-                      </span>
-                      <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
-                        {warehouse.code}
-                      </span>
-                      <span className="loc-cell" role="cell" data-label="قفسه‌ها">
-                        {formatPersianNumber(stats.shelves)} قفسه
-                      </span>
-                      <span className="loc-cell" role="cell" data-label="سبدها">
-                        {formatPersianNumber(stats.baskets)} سبد ·{' '}
-                        {formatPersianNumber(stats.items)} قلم
-                      </span>
-                      <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
-                        <button
-                          className="row-action"
-                          onClick={() => startWarehouseEdit(warehouse)}
-                        >
-                          ویرایش
-                        </button>
-                        <button
-                          className="row-action danger-text"
-                          disabled={busy}
-                          onClick={() => void removeLocation(warehouse)}
-                        >
-                          حذف
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })}
-                {!visibleWarehouses.length && (
-                  <p className="loc-empty muted">
-                    {warehouses.length
-                      ? 'انباری با این جست‌وجو پیدا نشد.'
-                      : 'هنوز انباری ثبت نشده است.'}
-                  </p>
+            <form
+              className="loc-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveWarehouse();
+              }}
+            >
+              <label>
+                نام انبار
+                <input
+                  value={warehouseForm.name}
+                  onChange={(e) => setWarehouseForm({ ...warehouseForm, name: e.target.value })}
+                  placeholder="مثلاً انبار اصلی"
+                />
+              </label>
+              <label>
+                کد انبار
+                <input
+                  value={warehouseForm.code}
+                  onChange={(e) => setWarehouseForm({ ...warehouseForm, code: e.target.value })}
+                  placeholder="W-01"
+                  dir="ltr"
+                />
+              </label>
+              <div className="loc-form-actions">
+                <PwButton variant="primary" size="md" icon="plus" type="submit" disabled={busy}>
+                  {editingWarehouse ? 'ذخیرهٔ ویرایش' : 'افزودن انبار'}
+                </PwButton>
+                {editingWarehouse && (
+                  <PwButton
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      setEditingWarehouse(null);
+                      setWarehouseForm({ name: '', code: '' });
+                    }}
+                  >
+                    انصراف
+                  </PwButton>
                 )}
               </div>
-            </section>
-          )}
+            </form>
+            {locationError && <small className="field-error">{locationError}</small>}
 
-          {locationTab === 'shelves' && (
-            <section className="loc-panel" aria-label="قفسه‌ها">
-              <header className="loc-panel-head">
-                <div>
-                  <h2>{editingShelf ? `ویرایش قفسهٔ «${editingShelf.name}»` : 'افزودن قفسه'}</h2>
-                  <p className="muted">
-                    هر قفسه داخل یک انبار است و می‌تواند چند سبد داشته باشد — آدرس کالا
-                    «انبار · قفسه · سبد» است.
-                  </p>
-                </div>
-                <span className="count">{formatPersianNumber(visibleShelves.length)} قفسه</span>
-              </header>
+            <div className="loc-list loc-5" role="table" aria-label="فهرست انبارها">
+              <div className="loc-head" role="row">
+                <span role="columnheader">نام انبار</span>
+                <span role="columnheader">کد</span>
+                <span role="columnheader">قفسه‌ها</span>
+                <span role="columnheader">سبدها</span>
+                <span role="columnheader">عملیات</span>
+              </div>
+              {visibleWarehouses.map((warehouse) => {
+                const stats = warehouseStats(warehouse);
+                return (
+                  <div className="loc-row" role="row" key={warehouse.id}>
+                    <span className="loc-cell loc-name" role="cell" data-label="نام انبار">
+                      <b>{warehouse.name}</b>
+                    </span>
+                    <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
+                      <span className="pw-code">{warehouse.code}</span>
+                    </span>
+                    <span className="loc-cell" role="cell" data-label="قفسه‌ها">
+                      <PwBadge tone="neutral">{formatPersianNumber(stats.shelves)} قفسه</PwBadge>
+                    </span>
+                    <span className="loc-cell" role="cell" data-label="سبدها">
+                      {formatPersianNumber(stats.baskets)} سبد ·{' '}
+                      {formatPersianNumber(stats.items)} قلم
+                    </span>
+                    <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
+                      <PwButton
+                        size="sm"
+                        variant="secondary"
+                        icon="edit"
+                        onClick={() => startWarehouseEdit(warehouse)}
+                      >
+                        ویرایش
+                      </PwButton>
+                      <PwButton
+                        size="sm"
+                        variant="danger-ghost"
+                        icon="trash"
+                        disabled={busy}
+                        onClick={() => void removeLocation(warehouse)}
+                      >
+                        حذف
+                      </PwButton>
+                    </span>
+                  </div>
+                );
+              })}
+              {!visibleWarehouses.length && (
+                <p className="loc-empty muted">
+                  {warehouses.length
+                    ? 'انباری با این جست‌وجو پیدا نشد.'
+                    : 'هنوز انباری ثبت نشده است.'}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
 
-              <form
-                className="loc-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void saveShelf();
-                }}
-              >
-                <label>
-                  نام قفسه
-                  <input
-                    value={shelfForm.name}
-                    onChange={(e) => setShelfForm({ ...shelfForm, name: e.target.value })}
-                    placeholder="مثلاً قفسه جلو"
-                  />
-                </label>
-                <label>
-                  کد قفسه
-                  <input
-                    value={shelfForm.code}
-                    onChange={(e) => setShelfForm({ ...shelfForm, code: e.target.value })}
-                    placeholder="A-03"
-                    dir="ltr"
-                  />
-                </label>
-                <label>
-                  انبار
-                  <select
-                    value={shelfForm.parentId}
-                    onChange={(e) => setShelfForm({ ...shelfForm, parentId: e.target.value })}
-                  >
-                    <option value="">بدون انبار</option>
-                    {warehouses.map((warehouse) => (
-                      <option key={warehouse.id} value={warehouse.id}>
-                        {warehouse.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="loc-form-actions">
-                  <button className="button-primary" type="submit" disabled={busy}>
-                    {editingShelf ? 'ذخیرهٔ ویرایش' : 'افزودن قفسه'}
-                  </button>
-                  {editingShelf && (
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() => {
-                        setEditingShelf(null);
-                        setShelfForm({ name: '', code: '', parentId: '' });
-                      }}
-                    >
-                      انصراف
-                    </button>
-                  )}
-                </div>
-              </form>
-              {locationError && <small className="field-error">{locationError}</small>}
+        {locationTab === 'shelves' && (
+          <section className="loc-panel" aria-label="قفسه‌ها">
+            <header className="loc-panel-head">
+              <div>
+                <h2>{editingShelf ? `ویرایش قفسهٔ «${editingShelf.name}»` : 'افزودن قفسه'}</h2>
+                <p className="muted">
+                  هر قفسه داخل یک انبار است و می‌تواند چند سبد داشته باشد — آدرس کالا «انبار ·
+                  قفسه · سبد» است.
+                </p>
+              </div>
+              <PwBadge tone="brand" icon="box">
+                {formatPersianNumber(visibleShelves.length)} قفسه
+              </PwBadge>
+            </header>
 
-              <div className="loc-filters">
-                <div className="search-field">
-                  <span className="search-icon">⌕</span>
-                  <input
-                    value={locationQuery}
-                    onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="جست‌وجو در نام یا کد قفسه…"
-                  />
-                </div>
+            <form
+              className="loc-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveShelf();
+              }}
+            >
+              <label>
+                نام قفسه
+                <input
+                  value={shelfForm.name}
+                  onChange={(e) => setShelfForm({ ...shelfForm, name: e.target.value })}
+                  placeholder="مثلاً قفسه جلو"
+                />
+              </label>
+              <label>
+                کد قفسه
+                <input
+                  value={shelfForm.code}
+                  onChange={(e) => setShelfForm({ ...shelfForm, code: e.target.value })}
+                  placeholder="A-03"
+                  dir="ltr"
+                />
+              </label>
+              <label>
+                انبار
                 <select
-                  value={shelfWarehouseFilter}
-                  onChange={(e) => setShelfWarehouseFilter(e.target.value)}
-                  aria-label="فیلتر بر اساس انبار"
+                  value={shelfForm.parentId}
+                  onChange={(e) => setShelfForm({ ...shelfForm, parentId: e.target.value })}
                 >
-                  <option value="">همهٔ انبارها</option>
+                  <option value="">بدون انبار</option>
                   {warehouses.map((warehouse) => (
                     <option key={warehouse.id} value={warehouse.id}>
                       {warehouse.name}
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div className="loc-list loc-6" role="table" aria-label="فهرست قفسه‌ها">
-                <div className="loc-head" role="row">
-                  <span role="columnheader">قفسه</span>
-                  <span role="columnheader">کد</span>
-                  <span role="columnheader">انبار</span>
-                  <span role="columnheader">سبدها</span>
-                  <span role="columnheader">اقلام</span>
-                  <span role="columnheader">عملیات</span>
-                </div>
-                {shelfBuckets.map((bucket) => (
-                  <div className="loc-bucket" key={bucket.id || 'none'}>
-                    <div className="loc-bucket-head">
-                      <b>{bucket.name}</b>
-                      <small>{formatPersianNumber(bucket.rows.length)} قفسه</small>
-                    </div>
-                    {bucket.rows.map((shelf) => (
-                      <div className="loc-row" role="row" key={shelf.id}>
-                        <span className="loc-cell loc-name" role="cell" data-label="قفسه">
-                          <b>{shelf.name}</b>
-                        </span>
-                        <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
-                          {shelf.code}
-                        </span>
-                        <span className="loc-cell" role="cell" data-label="انبار">
-                          {warehouses.find((row) => row.id === shelf.parentId)?.name ?? (
-                            <span className="loc-dash">بدون انبار</span>
-                          )}
-                        </span>
-                        <span className="loc-cell" role="cell" data-label="سبدها">
-                          {formatPersianNumber(shelf.children?.length ?? 0)} سبد
-                        </span>
-                        <span className="loc-cell" role="cell" data-label="اقلام">
-                          {formatPersianNumber(shelf._count?.items ?? 0)} قلم
-                        </span>
-                        <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
-                          <button className="row-action" onClick={() => startShelfEdit(shelf)}>
-                            ویرایش
-                          </button>
-                          <button
-                            className="row-action danger-text"
-                            disabled={busy}
-                            onClick={() => void removeLocation(shelf)}
-                          >
-                            حذف
-                          </button>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                {!visibleShelves.length && (
-                  <p className="loc-empty muted">
-                    {shelves.length
-                      ? 'قفسه‌ای با این فیلتر پیدا نشد.'
-                      : 'هنوز قفسه‌ای ثبت نشده است.'}
-                  </p>
+              </label>
+              <div className="loc-form-actions">
+                <PwButton variant="primary" size="md" icon="plus" type="submit" disabled={busy}>
+                  {editingShelf ? 'ذخیرهٔ ویرایش' : 'افزودن قفسه'}
+                </PwButton>
+                {editingShelf && (
+                  <PwButton
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      setEditingShelf(null);
+                      setShelfForm({ name: '', code: '', parentId: '' });
+                    }}
+                  >
+                    انصراف
+                  </PwButton>
                 )}
               </div>
-            </section>
-          )}
+            </form>
+            {locationError && <small className="field-error">{locationError}</small>}
 
-          {locationTab === 'baskets' && (
-            <section className="loc-panel" aria-label="سبدها">
-              <header className="loc-panel-head">
-                <div>
-                  <h2>{editingBasket ? `ویرایش سبد «${editingBasket.name}»` : 'افزودن سبد'}</h2>
-                  <p className="muted">
-                    هر سبد یک ظرفِ مشخص داخل یک قفسه است — «قفسه A-03، سبد ۲». کالا می‌تواند
-                    مستقیماً روی قفسه باشد یا داخل یکی از سبدهای همان قفسه.
-                  </p>
-                </div>
-                <span className="count">{formatPersianNumber(visibleBaskets.length)} سبد</span>
-              </header>
-
-              <form
-                className="loc-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void saveBasket();
-                }}
+            <div className="loc-filters">
+              <div className="search-field">
+                <PwIcon name="search" size={15} />
+                <input
+                  value={locationQuery}
+                  onChange={(e) => setLocationQuery(e.target.value)}
+                  placeholder="جست‌وجو در نام یا کد قفسه…"
+                />
+              </div>
+              <select
+                value={shelfWarehouseFilter}
+                onChange={(e) => setShelfWarehouseFilter(e.target.value)}
+                aria-label="فیلتر بر اساس انبار"
               >
-                <label>
-                  نام سبد
-                  <input
-                    value={basketForm.name}
-                    onChange={(e) => setBasketForm({ ...basketForm, name: e.target.value })}
-                    placeholder="مثلاً سبد ۲"
-                  />
-                </label>
-                <label>
-                  کد سبد
-                  <input
-                    value={basketForm.code}
-                    onChange={(e) => setBasketForm({ ...basketForm, code: e.target.value })}
-                    placeholder="B-2"
-                    dir="ltr"
-                  />
-                </label>
-                <label>
-                  قفسه
-                  <select
-                    value={basketForm.parentId}
-                    onChange={(e) => setBasketForm({ ...basketForm, parentId: e.target.value })}
-                  >
-                    <option value="">قفسه را انتخاب کنید…</option>
-                    {shelves.map((shelf) => (
-                      <option key={shelf.id} value={shelf.id}>
-                        {locationLabel(shelf)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="loc-form-actions">
-                  <button className="button-primary" type="submit" disabled={busy}>
-                    {editingBasket ? 'ذخیرهٔ ویرایش' : 'افزودن سبد'}
-                  </button>
-                  {editingBasket && (
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() => {
-                        setEditingBasket(null);
-                        setBasketForm({ name: '', code: '', parentId: '' });
-                      }}
-                    >
-                      انصراف
-                    </button>
-                  )}
-                </div>
-              </form>
-              {locationError && <small className="field-error">{locationError}</small>}
+                <option value="">همهٔ انبارها</option>
+                {warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>
+                    {warehouse.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div className="loc-filters">
-                <div className="search-field">
-                  <span className="search-icon">⌕</span>
-                  <input
-                    value={locationQuery}
-                    onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="جست‌وجو در نام یا کد سبد…"
-                  />
+            <div className="loc-list loc-6" role="table" aria-label="فهرست قفسه‌ها">
+              <div className="loc-head" role="row">
+                <span role="columnheader">قفسه</span>
+                <span role="columnheader">کد</span>
+                <span role="columnheader">انبار</span>
+                <span role="columnheader">سبدها</span>
+                <span role="columnheader">اقلام</span>
+                <span role="columnheader">عملیات</span>
+              </div>
+              {shelfBuckets.map((bucket) => (
+                <div className="loc-bucket" key={bucket.id || 'none'}>
+                  <div className="loc-bucket-head">
+                    <b>{bucket.name}</b>
+                    <PwBadge tone="neutral">{formatPersianNumber(bucket.rows.length)} قفسه</PwBadge>
+                  </div>
+                  {bucket.rows.map((shelf) => (
+                    <div className="loc-row" role="row" key={shelf.id}>
+                      <span className="loc-cell loc-name" role="cell" data-label="قفسه">
+                        <b>{shelf.name}</b>
+                      </span>
+                      <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
+                        <span className="pw-code">{shelf.code}</span>
+                      </span>
+                      <span className="loc-cell" role="cell" data-label="انبار">
+                        {warehouses.find((row) => row.id === shelf.parentId)?.name ?? (
+                          <span className="loc-dash">بدون انبار</span>
+                        )}
+                      </span>
+                      <span className="loc-cell" role="cell" data-label="سبدها">
+                        {formatPersianNumber(shelf.children?.length ?? 0)} سبد
+                      </span>
+                      <span className="loc-cell" role="cell" data-label="اقلام">
+                        {formatPersianNumber(shelf._count?.items ?? 0)} قلم
+                      </span>
+                      <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
+                        <PwButton
+                          size="sm"
+                          variant="secondary"
+                          icon="edit"
+                          onClick={() => startShelfEdit(shelf)}
+                        >
+                          ویرایش
+                        </PwButton>
+                        <PwButton
+                          size="sm"
+                          variant="danger-ghost"
+                          icon="trash"
+                          disabled={busy}
+                          onClick={() => void removeLocation(shelf)}
+                        >
+                          حذف
+                        </PwButton>
+                      </span>
+                    </div>
+                  ))}
                 </div>
+              ))}
+              {!visibleShelves.length && (
+                <p className="loc-empty muted">
+                  {shelves.length
+                    ? 'قفسه‌ای با این فیلتر پیدا نشد.'
+                    : 'هنوز قفسه‌ای ثبت نشده است.'}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {locationTab === 'baskets' && (
+          <section className="loc-panel" aria-label="سبدها">
+            <header className="loc-panel-head">
+              <div>
+                <h2>{editingBasket ? `ویرایش سبد «${editingBasket.name}»` : 'افزودن سبد'}</h2>
+                <p className="muted">
+                  هر سبد یک ظرفِ مشخص داخل یک قفسه است — «قفسه A-03، سبد ۲». کالا می‌تواند مستقیماً
+                  روی قفسه باشد یا داخل یکی از سبدهای همان قفسه.
+                </p>
+              </div>
+              <PwBadge tone="brand" icon="basket">
+                {formatPersianNumber(visibleBaskets.length)} سبد
+              </PwBadge>
+            </header>
+
+            <form
+              className="loc-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveBasket();
+              }}
+            >
+              <label>
+                نام سبد
+                <input
+                  value={basketForm.name}
+                  onChange={(e) => setBasketForm({ ...basketForm, name: e.target.value })}
+                  placeholder="مثلاً سبد ۲"
+                />
+              </label>
+              <label>
+                کد سبد
+                <input
+                  value={basketForm.code}
+                  onChange={(e) => setBasketForm({ ...basketForm, code: e.target.value })}
+                  placeholder="B-2"
+                  dir="ltr"
+                />
+              </label>
+              <label>
+                قفسه
                 <select
-                  value={basketShelfFilter}
-                  onChange={(e) => setBasketShelfFilter(e.target.value)}
-                  aria-label="فیلتر بر اساس قفسه"
+                  value={basketForm.parentId}
+                  onChange={(e) => setBasketForm({ ...basketForm, parentId: e.target.value })}
                 >
-                  <option value="">همهٔ قفسه‌ها</option>
+                  <option value="">قفسه را انتخاب کنید…</option>
                   {shelves.map((shelf) => (
                     <option key={shelf.id} value={shelf.id}>
                       {locationLabel(shelf)}
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div className="loc-list loc-5" role="table" aria-label="فهرست سبدها">
-                <div className="loc-head" role="row">
-                  <span role="columnheader">سبد</span>
-                  <span role="columnheader">کد</span>
-                  <span role="columnheader">قفسه</span>
-                  <span role="columnheader">اقلام</span>
-                  <span role="columnheader">عملیات</span>
-                </div>
-                {basketBuckets.map((bucket) => (
-                  <div className="loc-bucket" key={bucket.id || 'none'}>
-                    <div className="loc-bucket-head">
-                      <b>{bucket.name}</b>
-                      <small>{formatPersianNumber(bucket.rows.length)} سبد</small>
-                    </div>
-                    {bucket.rows.map((basket) => (
-                      <div className="loc-row" role="row" key={basket.id}>
-                        <span className="loc-cell loc-name" role="cell" data-label="سبد">
-                          <b>{basket.name}</b>
-                        </span>
-                        <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
-                          {basket.code}
-                        </span>
-                        <span className="loc-cell" role="cell" data-label="قفسه">
-                          <span className="place-chip" title={bucket.name}>
-                            {shelves.find((row) => row.id === basket.parentId)?.code ?? bucket.name}
-                          </span>
-                        </span>
-                        <span className="loc-cell" role="cell" data-label="اقلام">
-                          {formatPersianNumber(itemsInBasket(basket))} قلم
-                        </span>
-                        <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
-                          <button className="row-action" onClick={() => startBasketEdit(basket)}>
-                            ویرایش
-                          </button>
-                          <button
-                            className="row-action danger-text"
-                            disabled={busy}
-                            onClick={() => void removeLocation(basket)}
-                          >
-                            حذف
-                          </button>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                {!visibleBaskets.length && (
-                  <p className="loc-empty muted">
-                    {baskets.length
-                      ? 'سبدی با این فیلتر پیدا نشد.'
-                      : 'هنوز سبدی ثبت نشده است — کالاها فعلاً مستقیماً روی قفسه‌ها هستند.'}
-                  </p>
+              </label>
+              <div className="loc-form-actions">
+                <PwButton variant="primary" size="md" icon="plus" type="submit" disabled={busy}>
+                  {editingBasket ? 'ذخیرهٔ ویرایش' : 'افزودن سبد'}
+                </PwButton>
+                {editingBasket && (
+                  <PwButton
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      setEditingBasket(null);
+                      setBasketForm({ name: '', code: '', parentId: '' });
+                    }}
+                  >
+                    انصراف
+                  </PwButton>
                 )}
               </div>
-            </section>
-          )}
-        </div>
+            </form>
+            {locationError && <small className="field-error">{locationError}</small>}
+
+            <div className="loc-filters">
+              <div className="search-field">
+                <PwIcon name="search" size={15} />
+                <input
+                  value={locationQuery}
+                  onChange={(e) => setLocationQuery(e.target.value)}
+                  placeholder="جست‌وجو در نام یا کد سبد…"
+                />
+              </div>
+              <select
+                value={basketShelfFilter}
+                onChange={(e) => setBasketShelfFilter(e.target.value)}
+                aria-label="فیلتر بر اساس قفسه"
+              >
+                <option value="">همهٔ قفسه‌ها</option>
+                {shelves.map((shelf) => (
+                  <option key={shelf.id} value={shelf.id}>
+                    {locationLabel(shelf)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="loc-list loc-5" role="table" aria-label="فهرست سبدها">
+              <div className="loc-head" role="row">
+                <span role="columnheader">سبد</span>
+                <span role="columnheader">کد</span>
+                <span role="columnheader">قفسه</span>
+                <span role="columnheader">اقلام</span>
+                <span role="columnheader">عملیات</span>
+              </div>
+              {basketBuckets.map((bucket) => (
+                <div className="loc-bucket" key={bucket.id || 'none'}>
+                  <div className="loc-bucket-head">
+                    <b>{bucket.name}</b>
+                    <PwBadge tone="neutral">{formatPersianNumber(bucket.rows.length)} سبد</PwBadge>
+                  </div>
+                  {bucket.rows.map((basket) => (
+                    <div className="loc-row" role="row" key={basket.id}>
+                      <span className="loc-cell loc-name" role="cell" data-label="سبد">
+                        <b>{basket.name}</b>
+                      </span>
+                      <span className="loc-cell loc-code" role="cell" data-label="کد" dir="ltr">
+                        <span className="pw-code">{basket.code}</span>
+                      </span>
+                      <span className="loc-cell" role="cell" data-label="قفسه">
+                        <PwBadge tone="brand" icon="box" title={bucket.name}>
+                          {shelves.find((row) => row.id === basket.parentId)?.code ?? bucket.name}
+                        </PwBadge>
+                      </span>
+                      <span className="loc-cell" role="cell" data-label="اقلام">
+                        {formatPersianNumber(itemsInBasket(basket))} قلم
+                      </span>
+                      <span className="loc-cell loc-actions" role="cell" data-label="عملیات">
+                        <PwButton
+                          size="sm"
+                          variant="secondary"
+                          icon="edit"
+                          onClick={() => startBasketEdit(basket)}
+                        >
+                          ویرایش
+                        </PwButton>
+                        <PwButton
+                          size="sm"
+                          variant="danger-ghost"
+                          icon="trash"
+                          disabled={busy}
+                          onClick={() => void removeLocation(basket)}
+                        >
+                          حذف
+                        </PwButton>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {!visibleBaskets.length && (
+                <p className="loc-empty muted">
+                  {baskets.length
+                    ? 'سبدی با این فیلتر پیدا نشد.'
+                    : 'هنوز سبدی ثبت نشده است — کالاها فعلاً مستقیماً روی قفسه‌ها هستند.'}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -953,6 +972,7 @@ export function InventoryItemSheet({
         body: JSON.stringify({ itemId: detail.id, quantity: qty, reason: 'ورود از کارت قلم' }),
       });
       onMessage('ورود کالا ثبت شد');
+      setReceiveQty('');
       onChanged();
       setDetail({ ...detail, quantity: detail.quantity + qty });
     } catch (e) {
@@ -970,19 +990,21 @@ export function InventoryItemSheet({
         onClose={onSheetClose}
         footer={
           <div className="sheet-footer-actions">
-            <button disabled={busy} onClick={() => void receive()}>
+            <PwButton variant="primary" size="md" icon="plus" disabled={busy} onClick={() => void receive()}>
               {busy ? 'در حال ثبت…' : 'ثبت ورود کالا'}
-            </button>
-            <button className="outline" disabled={busy} onClick={() => void transfer()}>
+            </PwButton>
+            <PwButton variant="secondary" size="md" icon="box" disabled={busy} onClick={() => void transfer()}>
               انتقال به قفسهٔ انتخابی
-            </button>
-            <button
-              className="outline danger-text"
+            </PwButton>
+            <PwButton
+              variant="danger-ghost"
+              size="md"
+              icon="trash"
               disabled={busy}
               onClick={() => void removeItem()}
             >
               حذف قلم از انبار
-            </button>
+            </PwButton>
           </div>
         }
       >
@@ -1001,9 +1023,9 @@ export function InventoryItemSheet({
                 <h4>{detail.product?.name ?? 'قلم بدون محصول'}</h4>
                 <code dir="ltr">{detail.product?.code ?? detail.barcode}</code>
               </div>
-              <span className={`badge ${stockStatus(detail).badge}`}>
+              <PwBadge tone={stockStatus(detail).tone} dot>
                 {stockStatus(detail).label}
-              </span>
+              </PwBadge>
             </div>
             <dl className="sheet-meta">
               <div>
@@ -1014,7 +1036,7 @@ export function InventoryItemSheet({
                 <dt>تأمین‌کننده</dt>
                 <dd>
                   {detail.supplier?.name ? (
-                    <SupplierBadge name={detail.supplier.name} />
+                    <PwBadge tone="neutral">{detail.supplier.name}</PwBadge>
                   ) : (
                     'ثبت نشده'
                   )}
@@ -1179,7 +1201,9 @@ export function InventoryItemSheet({
                       {formatRial(Number(row.newSalePrice))}
                     </b>
                     <small>
-                      {priceSourceLabels[row.source] ?? row.source}
+                      <PwBadge tone={row.source === 'bulk' ? 'brand' : 'neutral'}>
+                        {priceSourceLabels[row.source] ?? row.source}
+                      </PwBadge>
                       {row.userName ? ` · ${row.userName}` : ''}
                     </small>
                   </div>

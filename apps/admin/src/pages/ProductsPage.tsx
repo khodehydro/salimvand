@@ -1,18 +1,38 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { createEan13, formatJalaliDate, formatRial } from '@salimvand/shared';
+import {
+  createEan13,
+  formatGroupedPersian,
+  formatJalaliDate,
+  formatPersianNumber,
+  formatRial,
+  type UserRole,
+} from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
-import { basketLabel, locationChip, locationLabel, placementChip } from '../lib/location-label';
+import { basketLabel, locationChip, locationLabel } from '../lib/location-label';
 import { api, downloadFile } from '../lib/api';
 import { hashForPage } from '../lib/admin-route';
 import { publicSiteUrl } from '../lib/public-site';
 import { MediaPicker, type PickerItem } from '../components/MediaPicker';
 import { MediaImage } from '../components/MediaImage';
 import { StockStepper } from '../components/StockStepper';
-import { SupplierBadge } from '../components/SupplierBadge';
 import { BulkPublishButton } from '../components/BulkPublishButton';
 import { ProductCreateModal } from '../components/ProductCreateModal';
+import { BulkPriceModal } from '../components/BulkPriceModal';
+import { InventoryExcelModal } from '../components/InventoryExcelModal';
+import { ReorderSuggestionsPanel } from '../components/ReorderSuggestionsPanel';
+import '../components/inventory-tools.css';
+import {
+  PwBadge,
+  PwButton,
+  PwIcon,
+  PwIconButton,
+  PwKpiCard,
+  PwSegmented,
+  PwSwitch,
+} from '../components/products-ui';
 import { InventoryItemSheet, WarehouseStructureSection } from './InventoryParts';
 import type { Item as SheetItem } from './InventoryParts';
+import '../products-workspace.css';
 
 type ProductRow = {
   id: string;
@@ -124,7 +144,12 @@ const cheapestSalePrice = (product: ProductRow) => {
   return prices.length ? Math.min(...prices) : null;
 };
 
-export function ProductsPage() {
+export type ProductsPageProps = {
+  role?: UserRole | '';
+  initialMode?: 'catalog' | 'inventory';
+};
+
+export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPageProps = {}) {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -139,19 +164,29 @@ export function ProductsPage() {
   const [keywordBusy, setKeywordBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const [message, setMessage] = useState('');
   const [draft, setDraft] = useState<ProductDetail | null>(null);
   const [tab, setTab] = useState<Tab>('basic');
-  // Unified registration window (same component the warehouse tab uses):
-  // catalog + stock lines in one atomic submit, right from this page.
+  // Unified registration window: catalog + stock lines in one atomic submit.
   const [createOpen, setCreateOpen] = useState(false);
+  // «تغییر گروهی قیمت‌ها» modal — supports percent & fixed increase/decrease.
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
+  const [excelModalOpen, setExcelModalOpen] = useState(false);
+  const [reorderModalOpen, setReorderModalOpen] = useState(false);
+  // Workspace view switcher: unified products+stock list vs warehouse layout.
+  const [workspaceTab, setWorkspaceTab] = useState<'list' | 'structure'>('list');
   // «کارت قلم» sheet of one stock line + the «فقط زیرِ حد نصاب» view.
   const [sheetItem, setSheetItem] = useState<SheetItem | null>(null);
   const [lowOnly, setLowOnly] = useState(false);
-  // Which product cards keep their stock table folded away — a long catalogue
-  // stays scannable when only the rows being worked on are expanded.
+  // Multi-select products & individual stock lines for targeted bulk pricing.
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+  // Which product cards keep their stock table folded away.
   const [collapsedRows, setCollapsedRows] = useState<Set<string>>(new Set());
+  const canManageCatalog = role !== 'warehouse';
   const toggleRow = (id: string) =>
     setCollapsedRows((current) => {
       const next = new Set(current);
@@ -159,6 +194,17 @@ export function ProductsPage() {
       else next.add(id);
       return next;
     });
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [toolsOpen]);
 
   const load = () =>
     api<{ data: ProductRow[] }>('/products')
@@ -332,105 +378,315 @@ export function ProductsPage() {
     }
   };
 
-  const visible = products.filter((product) => {
-    const normalizedFilter = filter.trim().toLocaleLowerCase('fa');
-    const queryMatch =
-      `${product.name} ${product.code} ${product.partNumber ?? ''} ${(product.seoKeywords ?? []).join(' ')} ${
-        product.compatibilities
-          ?.map((entry) => `${entry.model.make.name} ${entry.model.name}`)
-          .join(' ') ?? ''
-      }`
-        .toLocaleLowerCase('fa')
-        .includes(normalizedFilter);
-    const categoryMatch = !categoryFilter || product.category?.name === categoryFilter;
-    const statusMatch = !statusFilter || product.status === statusFilter;
-    const brandMatch =
-      !brandFilter ||
-      product.inventoryItems?.some((entry) => (entry.brand?.name ?? 'بدون برند') === brandFilter);
-    const vehicleMatch =
-      !vehicleFilter ||
-      product.compatibilities?.some(
-        (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
-      );
-    const lowMatch =
-      !lowOnly ||
-      (product.inventoryItems ?? []).some(
-        (entry) => entry.minStock != null && entry.quantity < entry.minStock,
-      );
-    return queryMatch && categoryMatch && statusMatch && brandMatch && vehicleMatch && lowMatch;
-  });
+  const visible = useMemo(
+    () =>
+      products.filter((product) => {
+        const normalizedFilter = filter.trim().toLocaleLowerCase('fa');
+        const queryMatch =
+          `${product.name} ${product.code} ${product.partNumber ?? ''} ${(product.seoKeywords ?? []).join(' ')} ${
+            product.compatibilities
+              ?.map((entry) => `${entry.model.make.name} ${entry.model.name}`)
+              .join(' ') ?? ''
+          }`
+            .toLocaleLowerCase('fa')
+            .includes(normalizedFilter);
+        const categoryMatch = !categoryFilter || product.category?.name === categoryFilter;
+        const statusMatch = !statusFilter || product.status === statusFilter;
+        const brandMatch =
+          !brandFilter ||
+          product.inventoryItems?.some((entry) => (entry.brand?.name ?? 'بدون برند') === brandFilter);
+        const vehicleMatch =
+          !vehicleFilter ||
+          product.compatibilities?.some(
+            (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
+          );
+        const lowMatch =
+          !lowOnly ||
+          (product.inventoryItems ?? []).some(
+            (entry) => entry.minStock != null && entry.quantity < entry.minStock,
+          );
+        return queryMatch && categoryMatch && statusMatch && brandMatch && vehicleMatch && lowMatch;
+      }),
+    [products, filter, categoryFilter, brandFilter, vehicleFilter, statusFilter, lowOnly],
+  );
 
-  const vehicleOptions = [
-    ...new Set(
-      products.flatMap(
-        (product) =>
-          product.compatibilities?.map((entry) => `${entry.model.make.name} ${entry.model.name}`) ??
-          [],
+  const vehicleOptions = useMemo(
+    () => [
+      ...new Set(
+        products.flatMap(
+          (product) =>
+            product.compatibilities?.map((entry) => `${entry.model.make.name} ${entry.model.name}`) ??
+            [],
+        ),
       ),
-    ),
-  ];
+    ],
+    [products],
+  );
+
+  const allCategoryNames = useMemo(
+    () => [
+      ...new Set([
+        ...categories.map((c) => c.name),
+        ...products.map((p) => p.category?.name).filter((n): n is string => Boolean(n)),
+      ]),
+    ],
+    [categories, products],
+  );
+
+  const kpis = useMemo(() => {
+    let activeCount = 0;
+    let hiddenCount = 0;
+    let itemCount = 0;
+    let totalQty = 0;
+    let saleValue = 0;
+    let purchaseValue = 0;
+    let lowOrOutCount = 0;
+    for (const product of products) {
+      if (product.status === 'active') activeCount += 1;
+      else hiddenCount += 1;
+      let productFlagged = false;
+      for (const item of product.inventoryItems ?? []) {
+        itemCount += 1;
+        totalQty += item.quantity;
+        saleValue += item.quantity * Number(item.salePrice || 0);
+        purchaseValue += item.quantity * Number(item.purchasePrice || 0);
+        if (item.quantity <= 0 || (item.minStock != null && item.quantity <= item.minStock)) {
+          productFlagged = true;
+        }
+      }
+      if (productFlagged) lowOrOutCount += 1;
+    }
+    return {
+      totalProducts: products.length,
+      activeCount,
+      hiddenCount,
+      itemCount,
+      totalQty,
+      saleValue,
+      purchaseValue,
+      lowOrOutCount,
+    };
+  }, [products]);
+
+  const filteredItemCount = useMemo(
+    () => visible.reduce((sum, p) => sum + (p.inventoryItems?.length ?? 0), 0),
+    [visible],
+  );
+
+  const hasActiveFilters = Boolean(
+    filter || categoryFilter || brandFilter || vehicleFilter || statusFilter || lowOnly,
+  );
+
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((product) => selectedProductIds.has(product.id));
+
+  const toggleSelectProduct = (productId: string) => {
+    setSelectedProductIds((current) => {
+      const next = new Set(current);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+    const product = products.find((entry) => entry.id === productId);
+    if (product?.inventoryItems?.length) {
+      const ids = new Set(product.inventoryItems.map((i) => i.id));
+      setSelectedItemIds((current) => new Set([...current].filter((id) => !ids.has(id))));
+    }
+  };
+
+  const toggleSelectItem = (productId: string, itemId: string) => {
+    setSelectedItemIds((current) => {
+      const next = new Set(current);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+    setSelectedProductIds((current) => {
+      if (!current.has(productId)) return current;
+      const next = new Set(current);
+      next.delete(productId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedProductIds(new Set());
+      setSelectedItemIds(new Set());
+    } else {
+      setSelectedProductIds(new Set(visible.map((p) => p.id)));
+      setSelectedItemIds(new Set());
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedProductIds(new Set());
+    setSelectedItemIds(new Set());
+  };
+
+  const selectedStockLineCount = useMemo(() => {
+    const fromProducts = products
+      .filter((p) => selectedProductIds.has(p.id))
+      .reduce((sum, p) => sum + (p.inventoryItems?.length ?? 0), 0);
+    return fromProducts + selectedItemIds.size;
+  }, [products, selectedProductIds, selectedItemIds]);
+
+  const hasAnySelection = selectedProductIds.size > 0 || selectedItemIds.size > 0;
+
+  const allCollapsed = visible.length > 0 && visible.every((p) => collapsedRows.has(p.id));
+  const toggleCollapseAll = () => {
+    if (allCollapsed) setCollapsedRows(new Set());
+    else setCollapsedRows(new Set(visible.map((p) => p.id)));
+  };
+
+  const exportCsv = async () => {
+    try {
+      await downloadFile(
+        '/reports/inventory/export',
+        initialMode === 'inventory' ? 'salimvand-inventory.csv' : 'salimvand-products-inventory.csv',
+      );
+    } catch (error) {
+      setMessage((error as Error).message);
+    }
+  };
 
   return (
-    <section className="products-page">
-      <div className="page-title">
-        <div>
-          <h1>محصولات</h1>
-          <p className="muted">
-            کاتالوگ کامل با موجودی زندهٔ هر برند — برای ثبت محصول جدید از دکمهٔ «ثبت محصول»
-            استفاده کنید.
-          </p>
+    <section className="products-page products-workspace">
+      <header className="pw-header">
+        <div className="pw-header-title">
+          <span className="pw-header-emblem">
+            <PwIcon name="warehouse" size={20} />
+          </span>
+          <div className="pw-header-text">
+            <h1>محصولات و انبار</h1>
+            <div className="pw-header-sub">
+              <span>کاتالوگ، قیمت‌گذاری یکپارچه و کنترل موجودی زنده</span>
+              <span className="pw-header-dot">·</span>
+              <span>
+                <b>{formatPersianNumber(kpis.totalProducts)}</b> محصول
+              </span>
+              <span className="pw-header-dot">·</span>
+              <span>
+                <b>{formatPersianNumber(kpis.itemCount)}</b> قلم انبار
+              </span>
+            </div>
+          </div>
         </div>
-        <div className="page-title-actions">
-          <span className="count">{products.length} محصول</span>
-          <BulkPublishButton categories={categories} brands={brands} vehicles={vehicles} />
-          <button className="button-primary" onClick={() => setCreateOpen(true)}>
-            ＋ ثبت محصول
-          </button>
-          <button
-            className="keyword-regenerate"
-            disabled={keywordBusy}
-            onClick={async () => {
-              if (!window.confirm('کلیدواژه‌های همه محصولات بازسازی شود؟')) return;
-              setKeywordBusy(true);
-              try {
-                await api('/products/seo-keywords/regenerate', { method: 'POST' });
-                setMessage('کلیدواژه‌های محصولات بازسازی شد.');
-                await load();
-              } catch (error) {
-                setMessage((error as Error).message);
-              } finally {
-                setKeywordBusy(false);
-              }
-            }}
+
+        <div className="pw-header-actions">
+          {canManageCatalog && (
+            <PwButton variant="primary" size="md" icon="plus" onClick={() => setCreateOpen(true)}>
+              محصول جدید
+            </PwButton>
+          )}
+          <PwButton
+            variant="accent"
+            size="md"
+            icon="price-tag"
+            onClick={() => setBulkPriceOpen(true)}
           >
-            {keywordBusy ? 'در حال ساخت…' : 'بازسازی کلیدواژه‌ها'}
-          </button>
-          <button
-            className="products-backup-export"
-            disabled={backupBusy}
-            onClick={async () => {
-              setBackupBusy(true);
-              try {
-                await downloadFile(
-                  '/products/backup/export',
-                  `salimvand-products-backup-${new Date().toISOString().slice(0, 10)}.zip`,
-                );
-              } catch (error) {
-                setMessage((error as Error).message);
-              } finally {
-                setBackupBusy(false);
-              }
-            }}
+            تغییر گروهی قیمت‌ها
+          </PwButton>
+          {canManageCatalog && (
+            <BulkPublishButton categories={categories} brands={brands} vehicles={vehicles} />
+          )}
+          <PwButton
+            variant="secondary"
+            size="md"
+            icon="file-spreadsheet"
+            onClick={() => setExcelModalOpen(true)}
           >
-            {backupBusy ? 'در حال ساخت…' : 'پشتیبان‌گیری کامل (ZIP)'}
-          </button>
-          <button
-            className="products-backup-restore"
-            disabled={restoreBusy}
-            onClick={() => restoreInputRef.current?.click()}
+            اکسل کالاها و قیمت‌ها
+          </PwButton>
+          <PwButton
+            variant="secondary"
+            size="md"
+            icon="truck"
+            onClick={() => setReorderModalOpen(true)}
           >
-            {restoreBusy ? 'در حال بازگردانی…' : 'بازگردانی از پشتیبان…'}
-          </button>
+            پیشنهاد خرید تأمین‌کننده
+          </PwButton>
+          <PwButton variant="secondary" size="md" icon="download" onClick={() => void exportCsv()}>
+            خروجی CSV
+          </PwButton>
+          {canManageCatalog && (
+            <div className="pw-menu-wrap" ref={toolsMenuRef}>
+              <PwButton
+                variant="secondary"
+                size="md"
+                icon="more"
+                iconEnd="chevron-down"
+                aria-expanded={toolsOpen}
+                onClick={() => setToolsOpen((prev) => !prev)}
+              >
+                ابزارها و پشتیبان
+              </PwButton>
+              {toolsOpen && (
+                <div className="pw-menu-panel" role="menu" aria-label="ابزارها و پشتیبان">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pw-menu-item products-backup-export"
+                    disabled={backupBusy}
+                    onClick={async () => {
+                      setToolsOpen(false);
+                      setBackupBusy(true);
+                      try {
+                        await downloadFile(
+                          '/products/backup/export',
+                          `salimvand-products-backup-${new Date().toISOString().slice(0, 10)}.zip`,
+                        );
+                      } catch (error) {
+                        setMessage((error as Error).message);
+                      } finally {
+                        setBackupBusy(false);
+                      }
+                    }}
+                  >
+                    <PwIcon name="download" size={15} />
+                    <span>{backupBusy ? 'در حال ساخت پشتیبان…' : 'پشتیبان‌گیری کامل (ZIP)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pw-menu-item products-backup-restore"
+                    disabled={restoreBusy}
+                    onClick={() => {
+                      setToolsOpen(false);
+                      restoreInputRef.current?.click();
+                    }}
+                  >
+                    <PwIcon name="upload" size={15} />
+                    <span>{restoreBusy ? 'در حال بازگردانی…' : 'بازگردانی از پشتیبان…'}</span>
+                  </button>
+                  <div className="pw-menu-divider" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pw-menu-item keyword-regenerate"
+                    disabled={keywordBusy}
+                    onClick={async () => {
+                      setToolsOpen(false);
+                      if (!window.confirm('کلیدواژه‌های همه محصولات بازسازی شود؟')) return;
+                      setKeywordBusy(true);
+                      try {
+                        await api('/products/seo-keywords/regenerate', { method: 'POST' });
+                        setMessage('کلیدواژه‌های محصولات بازسازی شد.');
+                        await load();
+                      } catch (error) {
+                        setMessage((error as Error).message);
+                      } finally {
+                        setKeywordBusy(false);
+                      }
+                    }}
+                  >
+                    <PwIcon name="sparkles" size={15} />
+                    <span>{keywordBusy ? 'در حال ساخت…' : 'بازسازی کلیدواژه‌های سئو'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <input
             ref={restoreInputRef}
             type="file"
@@ -482,493 +738,744 @@ export function ProductsPage() {
             }}
           />
         </div>
+      </header>
+
+      <div className="pw-kpis" aria-label="خلاصهٔ آمار محصولات و انبار">
+        <PwKpiCard
+          icon="package"
+          tone="brand"
+          label="کل محصولات"
+          value={`${formatPersianNumber(kpis.totalProducts)} محصول`}
+          hint={`${formatPersianNumber(kpis.activeCount)} فعال · ${formatPersianNumber(kpis.hiddenCount)} مخفی`}
+        />
+        <PwKpiCard
+          icon="layers"
+          tone="ok"
+          label="اقلام و موجودی انبار"
+          value={`${formatPersianNumber(kpis.itemCount)} قلم`}
+          hint={`مجموع موجودی: ${formatGroupedPersian(kpis.totalQty)} عدد`}
+        />
+        <PwKpiCard
+          icon="price-tag"
+          tone="neutral"
+          label="ارزش ریالی موجودی"
+          value={`${formatGroupedPersian(kpis.saleValue)} ریال`}
+          hint={`ارزش خرید: ${formatGroupedPersian(kpis.purchaseValue)} ریال`}
+        />
+        <PwKpiCard
+          icon="alert"
+          tone={kpis.lowOrOutCount > 0 ? 'danger' : 'ok'}
+          alert={kpis.lowOrOutCount > 0}
+          active={lowOnly}
+          label="هشدار موجودی"
+          value={
+            kpis.lowOrOutCount > 0 ? `${formatPersianNumber(kpis.lowOrOutCount)} محصول` : 'بدون هشدار'
+          }
+          hint={lowOnly ? 'فیلتر هشدار فعال است (کلیک برای لغو)' : 'ناموجود یا زیر حد نصاب'}
+          onClick={() => {
+            setWorkspaceTab('list');
+            setLowOnly((current) => !current);
+          }}
+        />
       </div>
 
-      <div className="product-filter-toolbar">
-        <div className="search-field product-search-field">
-          <span className="search-icon">⌕</span>
-          <input
-            placeholder="جست‌وجوی نام، کد یا شماره فنی…"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          />
-          {filter && (
-            <button
-              type="button"
-              className="search-clear"
-              onClick={() => setFilter('')}
-              aria-label="پاک کردن جست‌وجو"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-        <div className="toolbar-filter-row">
-          <label
-            className={`toolbar-pill${categoryFilter ? ' is-active' : ''}`}
-            aria-label="فیلتر دسته‌بندی"
-          >
-            <span className="tp-lead" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-              </svg>
-            </span>
-            <select
-              value={categoryFilter}
-              onChange={(event) => setCategoryFilter(event.target.value)}
-              aria-label="فیلتر دسته‌بندی"
-            >
-              <option value="">همه دسته‌ها</option>
-              {[...new Set(products.map((product) => product.category?.name).filter(Boolean))].map(
-                (category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-          <label
-            className={`toolbar-pill${brandFilter ? ' is-active' : ''}`}
-            aria-label="فیلتر برند"
-          >
-            <span className="tp-lead" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="8" r="6" />
-                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
-              </svg>
-            </span>
-            <select
-              value={brandFilter}
-              onChange={(event) => setBrandFilter(event.target.value)}
-              aria-label="فیلتر برند"
-            >
-              <option value="">همه برندها</option>
-              {brands.map((brand) => (
-                <option key={brand.id} value={brand.name}>
-                  {brand.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label
-            className={`toolbar-pill${vehicleFilter ? ' is-active' : ''}`}
-            aria-label="فیلتر خودرو"
-          >
-            <span className="tp-lead" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
-                <circle cx="7" cy="17" r="2" />
-                <path d="M9 17h6" />
-                <circle cx="17" cy="17" r="2" />
-              </svg>
-            </span>
-            <select
-              value={vehicleFilter}
-              onChange={(event) => setVehicleFilter(event.target.value)}
-              aria-label="فیلتر خودرو"
-            >
-              <option value="">همه خودروها</option>
-              {vehicleOptions.map((vehicle) => (
-                <option key={vehicle} value={vehicle}>
-                  {vehicle}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div
-            className={`toolbar-pill${statusFilter ? ' is-active' : ''}`}
-            aria-label="فیلتر وضعیت"
-          >
-            <span className="tp-lead" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </span>
-            <div className="tp-options" role="tablist" aria-label="وضعیت محصول">
-              {(
-                [
-                  { id: '', label: 'همه' },
-                  { id: 'active', label: 'فعال' },
-                  { id: 'hidden', label: 'مخفی' },
-                ] as const
-              ).map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === entry.id}
-                  className={statusFilter === entry.id ? 'active' : ''}
-                  onClick={() => setStatusFilter(entry.id)}
-                >
-                  {entry.label}
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className="pw-nav-bar">
+        <div className="pw-nav-tabs" role="tablist" aria-label="بخش‌های محصولات و انبار">
           <button
             type="button"
-            className={`pill${lowOnly ? ' is-active' : ''}`}
-            aria-pressed={lowOnly}
-            onClick={() => setLowOnly((current) => !current)}
+            role="tab"
+            aria-selected={workspaceTab === 'list'}
+            className={`pw-nav-tab ${workspaceTab === 'list' ? 'is-active' : ''}`.trim()}
+            onClick={() => setWorkspaceTab('list')}
           >
-            {lowOnly ? '✓' : ''} فقط زیرِ حد نصاب
+            <PwIcon name="package" size={16} />
+            <span>محصولات و موجودی</span>
+            <span className="pw-nav-count">{formatPersianNumber(kpis.totalProducts)}</span>
           </button>
-          {(filter || categoryFilter || brandFilter || vehicleFilter || statusFilter) && (
-            <button
-              type="button"
-              className="pill"
-              onClick={() => {
-                setFilter('');
-                setCategoryFilter('');
-                setBrandFilter('');
-                setVehicleFilter('');
-                setStatusFilter('');
-              }}
-            >
-              × پاک کردن فیلترها
-            </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceTab === 'structure'}
+            className={`pw-nav-tab ${workspaceTab === 'structure' ? 'is-active' : ''}`.trim()}
+            onClick={() => setWorkspaceTab('structure')}
+          >
+            <PwIcon name="warehouse" size={16} />
+            <span>ساختار انبار</span>
+          </button>
+        </div>
+        <div className="pw-nav-meta">
+          {workspaceTab === 'list' ? (
+            <span>برای تغییر قیمت چند کالا، آن‌ها را تیک بزنید یا روی «تغییر گروهی قیمت‌ها» کلیک کنید.</span>
+          ) : (
+            <span>مدیریت یکپارچهٔ انبارها، قفسه‌ها و سبدهای نگهداری قطعات</span>
           )}
         </div>
       </div>
 
-      {message && <div className="notice">{message}</div>}
-
-      <div className="products-table" role="table" aria-label="فهرست محصولات">
-        {/* سطح ۱ — هر محصول یک سطر با ستون‌های واقعی (عکس، دسته، وضعیت،
-            موجودی کل، عملیات). سطح ۲ — جدول قلم‌های انبار همان محصول با
-            ستون‌های جدا برای قفسه و سبد تا آدرس کامل دیده شود. */}
-        <div className="pt-head" role="row">
-          <span role="columnheader">محصول</span>
-          <span role="columnheader">دسته‌بندی</span>
-          <span role="columnheader">نمایش در سایت</span>
-          <span role="columnheader">موجودی کل</span>
-          <span role="columnheader">عملیات</span>
+      {message && (
+        <div className="notice" role="status">
+          {message}
         </div>
-        {visible.map((product) => {
-          const stock = totalStock(product);
-          const items = product.inventoryItems ?? [];
-          const lowStock = items.some(
-            (entry) => entry.minStock != null && entry.quantity < entry.minStock,
-          );
-          const collapsed = collapsedRows.has(product.id);
-          return (
-            <article className={`pt-card${stock === 0 ? ' is-out' : ''}`} key={product.id}>
-              <div className="pt-row" role="row">
-                <div className="pt-cell pt-product" role="cell" data-label="محصول">
-                  <span className="product-thumb">
-                    {product.images?.[0] ? (
-                      <MediaImage
-                        src={product.images[0].path}
-                        alt={product.images[0].alt ?? product.name}
-                      />
-                    ) : (
-                      <span>قطعه</span>
-                    )}
-                  </span>
-                  <span className="pt-info">
-                    <b title={product.name}>{product.name}</b>
-                    <small dir="ltr">
-                      {product.code}
-                      {product.partNumber ? ` · ${product.partNumber}` : ''}
-                    </small>
-                    <span className="pt-meta-chips">
-                      {(() => {
-                        const sups = [
-                          ...new Set(items.map((i) => i.supplier?.name).filter(Boolean)),
-                        ];
-                        return sups.map((s) => (
-                          <SupplierBadge key={s} name={s!} variant="chip" />
-                        ));
-                      })()}
-                      {vehicleOptions.length > 0 && product.compatibilities?.length ? (
-                        <span className="chip vehicle-chip">
-                          {product.compatibilities.length.toLocaleString('fa-IR')} خودرو
-                        </span>
-                      ) : null}
-                      {items.length ? (
-                        <button
-                          type="button"
-                          className="pt-collapse"
-                          aria-expanded={!collapsed}
-                          onClick={() => toggleRow(product.id)}
-                        >
-                          {collapsed ? '▸' : '▾'} {items.length.toLocaleString('fa-IR')} قلم انبار
-                        </button>
-                      ) : null}
-                    </span>
-                  </span>
-                  {items.length > 0 && (
-                    <div className="pt-line-summary">
-                      {items.map((entry) => (
-                        <span
-                          className="pt-line-chip"
-                          key={`sum-${entry.id}`}
-                          dir="rtl"
-                        >
-                          <b>{entry.brand?.name ?? 'بدون برند'}</b>
-                          <span className="pt-line-price">
-                            خرید {formatRial(Number(entry.purchasePrice ?? 0))}
-                          </span>
-                          <span className="pt-line-price">
-                            فروش {formatRial(Number(entry.salePrice))}
-                          </span>
-                          <span className="pt-line-qty">
-                            تعداد {entry.quantity.toLocaleString('fa-IR')}
-                          </span>
-                          <span className="pt-line-place">
-                            {entry.location
-                              ? locationChip(entry.location)
-                              : 'بدون قفسه'}
-                            {entry.basket ? ` · ${basketLabel(entry.basket)}` : ''}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="pt-cell pt-category" role="cell" data-label="دسته‌بندی">
-                  <span className="chip">{product.category?.name ?? 'بدون دسته'}</span>
-                </div>
-                <div className="pt-cell pt-status" role="cell" data-label="نمایش در سایت">
+      )}
+
+      {workspaceTab === 'structure' ? (
+        <WarehouseStructureSection onMessage={setMessage} />
+      ) : (
+        <>
+          <div className="pw-filter-bar">
+            <div className="pw-search-row">
+              <label className="pw-search">
+                <PwIcon name="search" size={17} />
+                <input
+                  placeholder="جست‌وجوی سریع نام، کد کالا، شماره فنی، بارکد یا خودرو…"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  aria-label="جست‌وجوی محصولات و انبار"
+                />
+                {filter && (
                   <button
                     type="button"
-                    className={`catalog-switch ${product.status === 'active' ? 'on' : ''}`}
-                    role="switch"
-                    aria-checked={product.status === 'active'}
-                    title="نمایش محصول برای کاربران عمومی سایت"
-                    onClick={async () => {
-                      try {
-                        await api(`/products/${product.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify({
-                            status: product.status === 'active' ? 'hidden' : 'active',
-                          }),
-                        });
-                        setMessage(
-                          product.status === 'active'
-                            ? 'نمایش محصول در سایت غیرفعال شد.'
-                            : 'نمایش محصول در سایت فعال شد.',
-                        );
-                        await load();
-                      } catch (error) {
-                        setMessage((error as Error).message);
-                      }
-                    }}
+                    className="pw-search-clear"
+                    onClick={() => setFilter('')}
+                    aria-label="پاک کردن جست‌وجو"
                   >
-                    <span aria-hidden="true" className="sw-track" />
-                    <span className="pt-switch-text">
-                      {product.status === 'active' ? 'فعال' : 'غیرفعال'}
-                    </span>
+                    <PwIcon name="x" size={13} />
                   </button>
-                </div>
-                <div className="pt-cell pt-total" role="cell" data-label="موجودی کل">
-                  <b className={stock === 0 ? 'pt-stock-empty' : undefined}>
-                    {stock.toLocaleString('fa-IR')}
-                  </b>
-                  {stock === 0 ? (
-                    <small className="pt-warn">ناموجود</small>
-                  ) : lowStock ? (
-                    <small className="pt-warn">کمتر از حداقل</small>
-                  ) : null}
-                </div>
-                <div className="pt-cell pt-actions" role="cell" data-label="عملیات">
-                  <button className="row-action" onClick={() => openEditor(product.id)}>
-                    ویرایش
-                  </button>
-                  {items.length > 0 && (
-                    <button
-                      className="row-action"
-                      title={
-                        items.length > 1
-                          ? 'کارت قلم — برای قلم‌های دیگر، روی همان ردیف در جدول قلم‌ها کلیک کنید'
-                          : 'کارت قلم — تاریخچه، ورود کالا، انتقال قفسه'
-                      }
-                      onClick={() => openLineCard(product, items[0])}
-                    >
-                      کارت قلم
-                    </button>
-                  )}
-                  <a
-                    className="row-action"
-                    href={`${publicSiteUrl}/product/${encodeURIComponent(product.slug)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    سایت
-                  </a>
-                  <button
-                    className="row-action"
-                    title="ساخت برچسب برای این محصول"
-                    onClick={() => {
-                      window.location.hash = hashForPage('labels', { product: product.id });
-                    }}
-                  >
-                    برچسب
-                  </button>
-                  <button
-                    className="row-action"
-                    title="انتشار آگهی این محصول در کانال‌های تلگرام و بله"
-                    onClick={() => void publishToChannels(product)}
-                  >
-                    انتشار در کانال
-                  </button>
-                  <button
-                    className="row-action danger-text"
-                    onClick={async () => {
-                      if (!window.confirm('محصول حذف نرم شود؟ از سایت پنهان می‌شود.')) return;
-                      try {
-                        await api(`/products/${product.id}`, { method: 'DELETE' });
-                        setMessage('محصول حذف نرم شد.');
-                        await load();
-                      } catch (error) {
-                        setMessage((error as Error).message);
-                      }
-                    }}
-                  >
-                    حذف
-                  </button>
-                </div>
-              </div>
+                )}
+              </label>
+              <span className="pw-search-summary">
+                نمایش {formatPersianNumber(visible.length)} از {formatPersianNumber(products.length)}{' '}
+                محصول · {formatPersianNumber(filteredItemCount)} قلم
+              </span>
+            </div>
 
-              {!collapsed && (
-                <div
-                  className="pt-items"
-                  role="table"
-                  aria-label={`قلم‌های انبارِ ${product.name}`}
+            <div className="pw-filter-controls">
+              <label
+                className={`pw-filter-select ${categoryFilter ? 'is-active' : ''}`.trim()}
+                aria-label="فیلتر دسته‌بندی"
+              >
+                <PwIcon name="folder" size={15} />
+                <select
+                  value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  aria-label="فیلتر دسته‌بندی"
                 >
-                  {items.length ? (
-                    <>
-                      <div className="pt-items-head" role="row">
-                        <span role="columnheader">برند و بارکد</span>
-                        <span role="columnheader" className="pt-col-buy">
-                          قیمت خرید
-                        </span>
-                        <span role="columnheader">قیمت فروش</span>
-                        <span role="columnheader">موجودی</span>
-                        <span role="columnheader">قفسه</span>
-                        <span role="columnheader">سبد</span>
-                      </div>
-                      {items.map((entry) => (
-                        <div
-                          className="pt-item is-clickable"
-                          role="row"
-                          key={entry.id}
-                          title="باز کردن کارت قلم — تاریخچه، ورود کالا، انتقال قفسه"
-                          onClick={() => openLineCard(product, entry)}
-                        >
-                          <span className="pt-item-brand" role="cell" data-label="برند و بارکد">
-                            <b>{entry.brand?.name ?? 'بدون برند'}</b>
-                            {entry.barcode ? (
-                              <small dir="ltr">{entry.barcode}</small>
-                            ) : (
-                              <small className="pt-dash">بدون بارکد</small>
-                            )}
-                            {entry.supplier?.name && (
-                              <SupplierBadge name={entry.supplier.name} />
-                            )}
-                          </span>
-                          <span className="pt-num pt-col-buy" role="cell" data-label="قیمت خرید">
-                            {formatRial(Number(entry.purchasePrice ?? 0))}
-                          </span>
-                          <span className="pt-num pt-sale" role="cell" data-label="قیمت فروش">
-                            {formatRial(Number(entry.salePrice))}
-                          </span>
-                          <span
-                            className="pt-item-qty"
-                            role="cell"
-                            data-label="موجودی"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <StockStepper
-                              itemId={entry.id}
-                              quantity={entry.quantity}
-                              onMessage={setMessage}
-                              onSaved={() => void load()}
-                            />
-                            {entry.minStock != null && entry.quantity < entry.minStock ? (
-                              <small className="pt-warn">
-                                حداقل {entry.minStock.toLocaleString('fa-IR')}
-                              </small>
-                            ) : null}
-                          </span>
-                          {/* قفسه و سبد دو ستون جدا هستند تا آدرس کامل قطعه
-                              (انبار · قفسه · سبد) هیچ‌وقت بریده نشود. */}
-                          <span className="pt-item-place" role="cell" data-label="قفسه">
-                            {entry.location ? (
-                              <span className="place-chip" title={locationLabel(entry.location)}>
-                                {locationChip(entry.location)}
-                              </span>
-                            ) : (
-                              <span className="pt-dash">تعیین نشده</span>
-                            )}
-                          </span>
-                          <span className="pt-item-place" role="cell" data-label="سبد">
-                            {entry.basket ? (
-                              <span className="place-chip is-basket">
-                                {basketLabel(entry.basket)}
-                              </span>
-                            ) : (
-                              <span className="pt-dash">ندارد</span>
-                            )}
-                          </span>
-                        </div>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="pt-items-empty muted">
-                      برای این محصول قلم انباری ثبت نشده — با دکمهٔ «ویرایش»،
-                      زبانهٔ «قلم‌ها، قیمت و موجودی» را پر کنید.
-                    </p>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        })}
-        {!visible.length && <p className="muted pt-empty">محصولی یافت نشد.</p>}
-      </div>
+                  <option value="">همه دسته‌ها</option>
+                  {allCategoryNames.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-      {/* پارت انبار — همان مدیریت قفسه‌ها و سبدهای صفحهٔ قدیمی انبار، حالا
-          بخشی از همین لیست واحد. */}
-      <details className="pc-seo inv-structure-wrap">
-        <summary>
-          <span className="pc-seo-title">ساختار انبار — انبارها، قفسه‌ها و سبدها</span>
-          <small>ایجاد، ویرایش و حذف محل نگهداری اقلام</small>
-        </summary>
-        <div className="pc-seo-body">
-          <WarehouseStructureSection onMessage={setMessage} />
-        </div>
-      </details>
+              <label
+                className={`pw-filter-select ${brandFilter ? 'is-active' : ''}`.trim()}
+                aria-label="فیلتر برند"
+              >
+                <PwIcon name="award" size={15} />
+                <select
+                  value={brandFilter}
+                  onChange={(event) => setBrandFilter(event.target.value)}
+                  aria-label="فیلتر برند"
+                >
+                  <option value="">همه برندها</option>
+                  {brands.map((brand) => (
+                    <option key={brand.id} value={brand.name}>
+                      {brand.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {vehicleOptions.length > 0 && (
+                <label
+                  className={`pw-filter-select ${vehicleFilter ? 'is-active' : ''}`.trim()}
+                  aria-label="فیلتر خودرو"
+                >
+                  <PwIcon name="box" size={15} />
+                  <select
+                    value={vehicleFilter}
+                    onChange={(event) => setVehicleFilter(event.target.value)}
+                    aria-label="فیلتر خودرو"
+                  >
+                    <option value="">همه خودروها</option>
+                    {vehicleOptions.map((vehicle) => (
+                      <option key={vehicle} value={vehicle}>
+                        {vehicle}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <PwSegmented<'' | 'active' | 'hidden'>
+                size="sm"
+                value={statusFilter as '' | 'active' | 'hidden'}
+                onChange={(next) => setStatusFilter(next)}
+                ariaLabel="وضعیت محصول"
+                options={[
+                  { value: '', label: 'همه' },
+                  { value: 'active', label: 'فعال' },
+                  { value: 'hidden', label: 'مخفی' },
+                ]}
+              />
+
+              <button
+                type="button"
+                className={`pw-toggle-chip ${lowOnly ? 'is-active' : ''}`.trim()}
+                aria-pressed={lowOnly}
+                onClick={() => setLowOnly((current) => !current)}
+              >
+                <PwIcon name="alert" size={14} />
+                <span>فقط زیرِ حد نصاب</span>
+              </button>
+
+              {hasActiveFilters && (
+                <PwButton
+                  variant="ghost"
+                  size="sm"
+                  icon="x"
+                  onClick={() => {
+                    setFilter('');
+                    setCategoryFilter('');
+                    setBrandFilter('');
+                    setVehicleFilter('');
+                    setStatusFilter('');
+                    setLowOnly(false);
+                  }}
+                >
+                  پاک کردن فیلترها
+                </PwButton>
+              )}
+
+              <span className="pw-filter-spacer" />
+
+              {visible.length > 0 && (
+                <PwButton variant="ghost" size="sm" icon="layers" onClick={toggleCollapseAll}>
+                  {allCollapsed ? 'باز کردن همهٔ اقلام' : 'جمع کردن همهٔ اقلام'}
+                </PwButton>
+              )}
+            </div>
+          </div>
+
+          {hasAnySelection && (
+            <div className="pw-bulk-bar" role="region" aria-label="عملیات روی اقلام انتخاب‌شده">
+              <div className="pw-bulk-bar-info">
+                <PwBadge tone="brand" icon="check-circle">
+                  {selectedProductIds.size > 0
+                    ? `${formatPersianNumber(selectedProductIds.size)} محصول`
+                    : ''}
+                  {selectedProductIds.size > 0 && selectedItemIds.size > 0 ? ' و ' : ''}
+                  {selectedItemIds.size > 0
+                    ? `${formatPersianNumber(selectedItemIds.size)} قلم مجزا`
+                    : ''}{' '}
+                  ({formatPersianNumber(selectedStockLineCount)} قلم انبار) انتخاب شد
+                </PwBadge>
+              </div>
+              <div className="pw-bulk-bar-actions">
+                <PwButton
+                  variant="primary"
+                  size="sm"
+                  icon="price-tag"
+                  onClick={() => setBulkPriceOpen(true)}
+                >
+                  تغییر گروهی قیمت انتخاب‌شده‌ها
+                </PwButton>
+                <PwButton variant="ghost" size="sm" onClick={toggleSelectAllVisible}>
+                  {allVisibleSelected
+                    ? 'لغو انتخاب همه'
+                    : `انتخاب همه (${formatPersianNumber(visible.length)})`}
+                </PwButton>
+                <PwButton variant="ghost" size="sm" icon="x" onClick={clearSelection}>
+                  لغو انتخاب
+                </PwButton>
+              </div>
+            </div>
+          )}
+
+          <div className="pw-table-card" role="table" aria-label="فهرست محصولات">
+            <div className="pw-thead" role="row">
+              <span role="columnheader">
+                <input
+                  type="checkbox"
+                  className="pw-check"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAllVisible}
+                  aria-label="انتخاب همه محصولات نمایش‌داده‌شده"
+                />
+              </span>
+              <span role="columnheader">محصول و اقلام موجود</span>
+              <span role="columnheader">دسته‌بندی و خودرو</span>
+              <span role="columnheader">نمایش در سایت</span>
+              <span role="columnheader">موجودی کل</span>
+              <span role="columnheader">عملیات</span>
+            </div>
+
+            {visible.map((product) => {
+              const stock = totalStock(product);
+              const items = product.inventoryItems ?? [];
+              const lowStock = items.some(
+                (entry) =>
+                  entry.quantity <= 0 || (entry.minStock != null && entry.quantity <= entry.minStock),
+              );
+              const collapsed = collapsedRows.has(product.id);
+              const isProductSelected = selectedProductIds.has(product.id);
+              const hasSelectedLine = items.some((entry) => selectedItemIds.has(entry.id));
+              const productSuppliers = [
+                ...new Set(items.map((i) => i.supplier?.name).filter((s): s is string => Boolean(s))),
+              ];
+              const stockBadge =
+                stock <= 0
+                  ? { tone: 'danger' as const, label: 'ناموجود' }
+                  : lowStock
+                    ? { tone: 'warn' as const, label: 'کم‌موجودی' }
+                    : { tone: 'ok' as const, label: 'موجود' };
+
+              return (
+                <article
+                  className={`pw-card${stock === 0 ? ' is-out' : ''}${isProductSelected || hasSelectedLine ? ' is-selected' : ''}`}
+                  key={product.id}
+                >
+                  <div className="pw-row" role="row">
+                    <div className="pw-cell pw-cell-center" role="cell">
+                      <input
+                        type="checkbox"
+                        className="pw-check"
+                        checked={isProductSelected}
+                        onChange={() => toggleSelectProduct(product.id)}
+                        aria-label={`انتخاب ${product.name}`}
+                      />
+                    </div>
+
+                    <div className="pw-product-col" role="cell" data-label="محصول">
+                      <div className="pw-product-head">
+                        <span className="pw-thumb">
+                          {product.images?.[0] ? (
+                            <MediaImage
+                              src={product.images[0].path}
+                              alt={product.images[0].alt ?? product.name}
+                            />
+                          ) : (
+                            <span className="pw-thumb-empty">قطعه</span>
+                          )}
+                        </span>
+                        <div className="pw-product-meta">
+                          <div className="pw-product-name-row">
+                            <span className="pw-product-name" title={product.name}>
+                              {product.name}
+                            </span>
+                            {items.length > 0 && (
+                              <button
+                                type="button"
+                                className={`pw-collapse-btn ${!collapsed ? 'is-open' : ''}`.trim()}
+                                aria-expanded={!collapsed}
+                                onClick={() => toggleRow(product.id)}
+                              >
+                                <span>{formatPersianNumber(items.length)} قلم انبار</span>
+                                <PwIcon name="chevron-down" size={13} />
+                              </button>
+                            )}
+                          </div>
+                          <div className="pw-product-codes">
+                            <span className="pw-code">{product.code}</span>
+                            {product.partNumber && <span dir="ltr">فنی: {product.partNumber}</span>}
+                            {productSuppliers.map((sup) => (
+                              <PwBadge key={sup} tone="neutral">
+                                {sup}
+                              </PwBadge>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {items.length > 0 && (
+                        <div className="pw-line-pills">
+                          {items.map((entry) => (
+                            <span
+                              className={`pw-line-pill${entry.quantity <= 0 ? ' is-out' : ''}`}
+                              key={`sum-${entry.id}`}
+                              dir="rtl"
+                            >
+                              <span className="pw-line-pill-brand">
+                                {entry.brand?.name ?? 'بدون برند'}
+                              </span>
+                              <span className="pw-line-pill-sep">·</span>
+                              <span>
+                                خرید{' '}
+                                <b className="pw-line-pill-val">
+                                  {formatRial(Number(entry.purchasePrice ?? 0))}
+                                </b>
+                              </span>
+                              <span className="pw-line-pill-sep">·</span>
+                              <span>
+                                فروش{' '}
+                                <b className="pw-line-pill-val">
+                                  {formatRial(Number(entry.salePrice))}
+                                </b>
+                              </span>
+                              <span className="pw-line-pill-sep">·</span>
+                              <span>
+                                تعداد{' '}
+                                <b
+                                  className={`pw-line-pill-qty ${entry.quantity <= 0 ? 'is-zero' : ''}`.trim()}
+                                >
+                                  {formatPersianNumber(entry.quantity)}
+                                </b>
+                              </span>
+                              <span className="pw-line-pill-sep">·</span>
+                              <span className="pw-line-pill-place">
+                                {entry.location ? locationChip(entry.location) : 'بدون قفسه'}
+                                {entry.basket ? ` · ${basketLabel(entry.basket)}` : ''}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pw-cell" role="cell" data-label="دسته‌بندی">
+                      <div className="pw-meta-badges">
+                        <PwBadge tone="neutral" icon="folder">
+                          {product.category?.name ?? 'بدون دسته'}
+                        </PwBadge>
+                        {product.compatibilities?.length ? (
+                          <PwBadge
+                            tone="brand"
+                            title={product.compatibilities
+                              .map((c) => `${c.model.make.name} ${c.model.name}`)
+                              .join('، ')}
+                          >
+                            {formatPersianNumber(product.compatibilities.length)} خودرو
+                          </PwBadge>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="pw-cell pw-cell-center" role="cell" data-label="نمایش در سایت">
+                      <PwSwitch
+                        checked={product.status === 'active'}
+                        labelOn="فعال در سایت"
+                        labelOff="پنهان از سایت"
+                        ariaLabel={`نمایش ${product.name} در سایت`}
+                        onChange={async () => {
+                          try {
+                            await api(`/products/${product.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({
+                                status: product.status === 'active' ? 'hidden' : 'active',
+                              }),
+                            });
+                            setMessage(
+                              product.status === 'active'
+                                ? 'نمایش محصول در سایت غیرفعال شد.'
+                                : 'نمایش محصول در سایت فعال شد.',
+                            );
+                            await load();
+                          } catch (error) {
+                            setMessage((error as Error).message);
+                          }
+                        }}
+                      />
+                    </div>
+
+                    <div className="pw-stock-cell" role="cell" data-label="موجودی کل">
+                      <strong className={`pw-stock-num ${stock === 0 ? 'is-out' : ''}`.trim()}>
+                        {formatPersianNumber(stock)}
+                      </strong>
+                      <PwBadge tone={stockBadge.tone} dot>
+                        {stockBadge.label}
+                      </PwBadge>
+                    </div>
+
+                    <div className="pw-actions-cell" role="cell" data-label="عملیات">
+                      <PwButton
+                        variant="secondary"
+                        size="xs"
+                        icon="edit"
+                        onClick={() => openEditor(product.id)}
+                      >
+                        ویرایش
+                      </PwButton>
+                      {items.length > 0 && (
+                        <PwButton
+                          variant="secondary"
+                          size="xs"
+                          icon="clipboard"
+                          aria-label="کارت قلم"
+                          title={
+                            items.length > 1
+                              ? 'کارت قلم — برای قلم‌های دیگر، روی همان ردیف در جدول قلم‌ها کلیک کنید'
+                              : 'کارت قلم — تاریخچه، ورود کالا، انتقال قفسه'
+                          }
+                          onClick={() => openLineCard(product, items[0])}
+                        >
+                          کارت قلم
+                        </PwButton>
+                      )}
+                      <PwButton
+                        variant="secondary"
+                        size="xs"
+                        icon="barcode"
+                        title="ساخت برچسب برای این محصول"
+                        onClick={() => {
+                          window.location.hash = hashForPage('labels', { product: product.id });
+                        }}
+                      >
+                        برچسب
+                      </PwButton>
+                      {canManageCatalog && (
+                        <PwButton
+                          variant="secondary"
+                          size="xs"
+                          icon="send"
+                          aria-label="انتشار در کانال"
+                          title="انتشار آگهی این محصول در کانال‌های تلگرام و بله"
+                          onClick={() => void publishToChannels(product)}
+                        >
+                          انتشار
+                        </PwButton>
+                      )}
+                      <a
+                        className="pw-icon-btn pw-icon-btn--xs"
+                        href={`${publicSiteUrl}/product/${encodeURIComponent(product.slug)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="مشاهده در سایت عمومی"
+                        title="مشاهده در سایت عمومی"
+                      >
+                        <PwIcon name="eye" size={13} />
+                      </a>
+                      {canManageCatalog && (
+                        <PwIconButton
+                          icon="trash"
+                          label={`حذف ${product.name}`}
+                          tone="danger"
+                          size="xs"
+                          onClick={async () => {
+                            if (!window.confirm('محصول حذف نرم شود؟ از سایت پنهان می‌شود.')) return;
+                            try {
+                              await api(`/products/${product.id}`, { method: 'DELETE' });
+                              setMessage('محصول حذف نرم شد.');
+                              await load();
+                            } catch (error) {
+                              setMessage((error as Error).message);
+                            }
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {!collapsed && (
+                    <div
+                      className="pw-subtable"
+                      role="table"
+                      aria-label={`قلم‌های انبارِ ${product.name}`}
+                    >
+                      {items.length ? (
+                        <>
+                          <div className="pw-subhead" role="row">
+                            <span role="columnheader">
+                              <span className="sr-only">انتخاب</span>
+                            </span>
+                            <span role="columnheader">برند و بارکد</span>
+                            <span role="columnheader">قیمت خرید</span>
+                            <span role="columnheader">قیمت فروش</span>
+                            <span role="columnheader">موجودی</span>
+                            <span role="columnheader">محل نگهداری (قفسه و سبد)</span>
+                            <span role="columnheader">عملیات قلم</span>
+                          </div>
+                          {items.map((entry) => {
+                            const buy = Number(entry.purchasePrice ?? 0);
+                            const sale = Number(entry.salePrice ?? 0);
+                            const marginPct =
+                              buy > 0 && sale > buy ? Math.round(((sale - buy) / buy) * 100) : null;
+                            const isLineSelected = selectedItemIds.has(entry.id);
+                            return (
+                              <div
+                                className={`pw-subrow${isLineSelected ? ' is-selected' : ''}`}
+                                role="row"
+                                key={entry.id}
+                                onClick={() => openLineCard(product, entry)}
+                              >
+                                <div
+                                  className="pw-cell pw-cell-center"
+                                  role="cell"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="pw-check"
+                                    checked={isLineSelected}
+                                    onChange={() => toggleSelectItem(product.id, entry.id)}
+                                    aria-label={`انتخاب قلم ${entry.brand?.name ?? 'بدون برند'} ${product.name}`}
+                                  />
+                                </div>
+                                <div className="pw-subrow-brand" role="cell" data-label="برند و بارکد">
+                                  <b>{entry.brand?.name ?? 'بدون برند'}</b>
+                                  {entry.barcode ? (
+                                    <code>{entry.barcode}</code>
+                                  ) : (
+                                    <small className="pw-place-none">بدون بارکد</small>
+                                  )}
+                                  {entry.supplier?.name && (
+                                    <div>
+                                      <PwBadge tone="neutral">{entry.supplier.name}</PwBadge>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="pw-price-cell" role="cell" data-label="قیمت خرید">
+                                  <strong>{formatRial(buy)}</strong>
+                                  <small>خرید</small>
+                                </div>
+                                <div className="pw-price-cell" role="cell" data-label="قیمت فروش">
+                                  <strong className="is-sale">{formatRial(sale)}</strong>
+                                  <small>
+                                    {marginPct != null
+                                      ? `حاشیه سود ${formatPersianNumber(marginPct)}٪`
+                                      : 'فروش'}
+                                  </small>
+                                </div>
+                                <div
+                                  className="pw-qty-cell"
+                                  role="cell"
+                                  data-label="موجودی"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  <StockStepper
+                                    itemId={entry.id}
+                                    quantity={entry.quantity}
+                                    onMessage={setMessage}
+                                    onSaved={() => void load()}
+                                  />
+                                  {entry.minStock != null && entry.quantity <= entry.minStock ? (
+                                    <PwBadge tone="warn">
+                                      حداقل {formatPersianNumber(entry.minStock)}
+                                    </PwBadge>
+                                  ) : null}
+                                </div>
+                                <div className="pw-place-cell" role="cell" data-label="محل نگهداری">
+                                  {entry.location ? (
+                                    <PwBadge
+                                      tone="neutral"
+                                      icon="box"
+                                      title={locationLabel(entry.location)}
+                                    >
+                                      {locationChip(entry.location)}
+                                    </PwBadge>
+                                  ) : (
+                                    <span className="pw-place-none">بدون قفسه</span>
+                                  )}
+                                  {entry.basket && (
+                                    <PwBadge tone="brand" icon="basket">
+                                      {basketLabel(entry.basket)}
+                                    </PwBadge>
+                                  )}
+                                </div>
+                                <div
+                                  className="pw-sub-actions"
+                                  role="cell"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  <PwButton
+                                    variant="secondary"
+                                    size="xs"
+                                    icon="clipboard"
+                                    aria-label={`کارت قلم ${entry.brand?.name ?? 'بدون برند'}`}
+                                    onClick={() => openLineCard(product, entry)}
+                                  >
+                                    جزئیات قلم
+                                  </PwButton>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </>
+                      ) : (
+                        <p className="pw-sub-empty">
+                          برای این محصول قلم انباری ثبت نشده — از دکمهٔ «ویرایش»، بخش «اقلام انبار و
+                          قیمت» را تکمیل کنید.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {!visible.length && (
+              <div className="pw-empty">
+                <span className="pw-empty-icon">
+                  <PwIcon name="search" size={22} />
+                </span>
+                <strong>محصولی با این فیلتر یافت نشد</strong>
+                <p>عبارت جست‌وجو یا فیلترهای انتخاب‌شده را تغییر دهید.</p>
+                {hasActiveFilters && (
+                  <PwButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setFilter('');
+                      setCategoryFilter('');
+                      setBrandFilter('');
+                      setVehicleFilter('');
+                      setStatusFilter('');
+                      setLowOnly(false);
+                    }}
+                  >
+                    پاک کردن فیلترها
+                  </PwButton>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      <BulkPriceModal
+        open={bulkPriceOpen}
+        onClose={() => setBulkPriceOpen(false)}
+        onApplied={(summary) => {
+          setMessage(summary);
+          clearSelection();
+          void load();
+        }}
+        categories={categories}
+        brands={brands}
+        suppliers={suppliers}
+        selectedProductIds={[...selectedProductIds]}
+        selectedItemIds={[...selectedItemIds]}
+        filteredProductIds={visible.map((p) => p.id)}
+        totalProductCount={products.length}
+        activePageFilters={{
+          search: filter,
+          categoryId: categories.find((c) => c.name === categoryFilter)?.id ?? '',
+          brandId: brands.find((b) => b.name === brandFilter)?.id ?? '',
+          lowStockOnly: lowOnly,
+          status: statusFilter || 'all',
+        }}
+      />
+
+      {excelModalOpen && (
+        <InventoryExcelModal
+          onClose={() => setExcelModalOpen(false)}
+          onApplied={() => {
+            setMessage('تغییرات فایل اکسل با موفقیت اعمال و موجودی به‌روزرسانی شد.');
+            void load();
+          }}
+          currentFilterQuery={filter}
+          currentBrandId={brands.find((b) => b.name === brandFilter)?.id}
+        />
+      )}
+
+      {reorderModalOpen && (
+        <ReorderSuggestionsPanel
+          asModal
+          sourceEndpoint="/inventory/reorder-suggestions"
+          onClose={() => setReorderModalOpen(false)}
+        />
+      )}
 
       <InventoryItemSheet
         item={sheetItem}
@@ -1380,7 +1887,7 @@ function ProductEditor({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <div className="modal-backdrop pw-modal-backdrop" role="presentation" onClick={onClose}>
       <div
         className="editor"
         role="dialog"
@@ -1393,18 +1900,18 @@ function ProductEditor({
             {product.name} <code dir="ltr">{product.code}</code>
           </h2>
           <div className="editor-head-actions">
-            <button
-              type="button"
-              className="button-primary editor-save"
+            <PwButton
+              variant="primary"
+              size="sm"
+              icon="check"
+              className="editor-save"
               disabled={busy}
               title={footerLabel[tab]}
               onClick={() => void saveAndClose()}
             >
-              {busy ? 'در حال ذخیره…' : '✓ ذخیره'}
-            </button>
-            <button className="close" onClick={onClose} aria-label="بستن">
-              ✕
-            </button>
+              {busy ? 'در حال ذخیره…' : 'ذخیره'}
+            </PwButton>
+            <PwIconButton icon="x" label="بستن" onClick={onClose} />
           </div>
         </div>
         {notice && (

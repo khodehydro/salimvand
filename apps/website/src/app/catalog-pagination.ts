@@ -2,7 +2,14 @@ import type { CardProduct } from './ProductCard';
 
 export const CATALOG_PAGE_SIZE = 28;
 export type CatalogPage = { items: CardProduct[]; page: number; total: number; totalPages: number };
-const FILTER_KEYS = ['q', 'categoryId', 'vehicleModelId', 'vehicleTrimId', 'brandId'] as const;
+const FILTER_KEYS = [
+  'q',
+  'categoryId',
+  'categorySlug',
+  'vehicleModelId',
+  'vehicleTrimId',
+  'brandId',
+] as const;
 
 export function catalogPageNumber(value: string | null | undefined): number {
   const page = Number(value);

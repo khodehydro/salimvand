@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import '../products-workspace.css';
+import './dashboard-workspace.css';
 import { formatPersianNumber } from '@salimvand/shared';
 import { locationChip } from '../lib/location-label';
 import { api, downloadFile } from '../lib/api';
@@ -10,7 +12,20 @@ import {
   debtReminderMessage,
   totalDebt,
 } from '../lib/dashboard-metrics';
+import { FaNumberInput } from '../components/FaNumberInput';
+import {
+  PwBadge,
+  PwButton,
+  PwIcon,
+  PwIconButton,
+  PwKpiCard,
+  PwModalBackdrop,
+  PwSegmented,
+  type PwIconName,
+  type PwTone,
+} from '../components/products-ui';
 import type { ProfitTrend } from './DashboardCharts';
+
 const DashboardCharts = {
   SalesChart: lazy(() =>
     import('./DashboardCharts').then((module) => ({ default: module.SalesChart })),
@@ -51,7 +66,20 @@ type Summary = {
   todaySales?: string;
   todayReceived?: string;
   todayInvoiceCount?: number;
-  dueChecks?: Array<{ id: string; checkNumber?: string | null; bank?: string | null; amount: string; dueDate: string; invoice: { id: string; number: string; customerName?: string | null; customerMobile?: string | null }; customerMobile?: string | null }>;
+  dueChecks?: Array<{
+    id: string;
+    checkNumber?: string | null;
+    bank?: string | null;
+    amount: string;
+    dueDate: string;
+    invoice: {
+      id: string;
+      number: string;
+      customerName?: string | null;
+      customerMobile?: string | null;
+    };
+    customerMobile?: string | null;
+  }>;
   recentTransactions: Array<{
     id: string;
     type: string;
@@ -75,10 +103,16 @@ type SystemStats = {
   disk: { total: number; used: number; free: number } | null;
   uptimeSeconds: number;
 };
+
 const channelLabels: Record<string, string> = {
   sms: 'پیامک فاکتور',
   telegram: 'ربات تلگرام',
   bale: 'بله',
+};
+const channelIcons: Record<string, PwIconName> = {
+  sms: 'sms',
+  telegram: 'send',
+  bale: 'megaphone',
 };
 type InventoryTrend = { date: string; inbound: number; outbound: number; returns: number };
 const transactionLabels: Record<string, string> = {
@@ -105,45 +139,6 @@ const PERIODS: Array<{ days: 1 | 7 | 30 | 90; label: string }> = [
   { days: 30, label: '۳۰ روز' },
   { days: 90, label: '۹۰ روز' },
 ];
-
-function Ic({ name }: { name: 'money' | 'file' | 'users' | 'alert' | 'refresh' }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      {name === 'money' && (
-        <>
-          <path d="M12 2v20" />
-          <path d="M17 6.5H9.75a3.75 3.75 0 0 0 0 7.5h4.5a3.75 3.75 0 0 1 0 7.5H6" />
-        </>
-      )}
-      {name === 'file' && (
-        <>
-          <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z" />
-          <path d="M14 2v5h5" />
-          <path d="M9 13h6M9 17h4" />
-        </>
-      )}
-      {name === 'users' && (
-        <>
-          <path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2" />
-          <circle cx="9.5" cy="7" r="4" />
-          <path d="M21 21v-2a4 4 0 0 0-3-3.87M16.5 3.13a4 4 0 0 1 0 7.75" />
-        </>
-      )}
-      {name === 'alert' && (
-        <>
-          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-          <path d="M12 9v4M12 17h.01" />
-        </>
-      )}
-      {name === 'refresh' && (
-        <>
-          <path d="M21 12a9 9 0 1 1-2.6-6.4" />
-          <path d="M21 3v6h-6" />
-        </>
-      )}
-    </svg>
-  );
-}
 
 export function DashboardPage({
   canViewSales = true,
@@ -176,6 +171,7 @@ export function DashboardPage({
   const [payingDebtor, setPayingDebtor] = useState<Debtor | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
+  const [payBusy, setPayBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -183,21 +179,40 @@ export function DashboardPage({
   const [backupProgress, setBackupProgress] = useState(0);
   const [backupDone, setBackupDone] = useState(false);
   const [backupError, setBackupError] = useState('');
+
   const startBackup = async () => {
-    setBackupOpen(true); setBackupDone(false); setBackupError(''); setBackupProgress(5);
+    setBackupOpen(true);
+    setBackupDone(false);
+    setBackupError('');
+    setBackupProgress(5);
     try {
       await api('/settings/backup/run', { method: 'PUT' });
       const timer = window.setInterval(async () => {
         try {
-          const result = await api<{ data: { status: string; progress?: number } | null }>('/settings/backup/status');
+          const result = await api<{ data: { status: string; progress?: number } | null }>(
+            '/settings/backup/status',
+          );
           if (result.data?.progress) setBackupProgress(result.data.progress);
-          if (result.data?.status === 'success') { window.clearInterval(timer); setBackupProgress(100); setBackupDone(true); }
-          else if (result.data?.status === 'failed') { window.clearInterval(timer); setBackupError('پشتیبان‌گیری ناموفق بود'); }
-          else setBackupProgress((value) => Math.min(value + 8, 92));
-        } catch { window.clearInterval(timer); setBackupError('دریافت وضعیت پشتیبان‌گیری ناموفق بود'); }
+          if (result.data?.status === 'success') {
+            window.clearInterval(timer);
+            setBackupProgress(100);
+            setBackupDone(true);
+          } else if (result.data?.status === 'failed') {
+            window.clearInterval(timer);
+            setBackupError('پشتیبان‌گیری ناموفق بود');
+          } else {
+            setBackupProgress((value) => Math.min(value + 8, 92));
+          }
+        } catch {
+          window.clearInterval(timer);
+          setBackupError('دریافت وضعیت پشتیبان‌گیری ناموفق بود');
+        }
       }, 1500);
-    } catch (e) { setBackupError((e as Error).message); }
+    } catch (e) {
+      setBackupError((e as Error).message);
+    }
   };
+
   const query = useMemo(() => {
     const to = new Date();
     const from = new Date(to.getTime() - (periodDays - 1) * 86_400_000);
@@ -205,6 +220,7 @@ export function DashboardPage({
     return `?from=${iso(from)}&to=${iso(to)}`;
   }, [periodDays]);
   const periodLabel = PERIODS.find((p) => p.days === periodDays)?.label ?? '۳۰ روز';
+
   const load = async () => {
     setLoading(true);
     setError('');
@@ -247,10 +263,40 @@ export function DashboardPage({
       setLoading(false);
     }
   };
+
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+
+  const submitDebtorPayment = async () => {
+    if (!payingDebtor) return;
+    const amountNum = Number(payAmount);
+    const debtNum = Number(payingDebtor.debt);
+    if (!Number.isInteger(amountNum) || amountNum <= 0 || amountNum > debtNum) {
+      setNotice('مبلغ پرداخت معتبر و کمتر یا مساوی بدهی فعلی است.');
+      return;
+    }
+    setPayBusy(true);
+    try {
+      const res = await api<{ data: { remainingDebt?: string | number } }>(
+        `/customers/${payingDebtor.id}/payments`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ amount: String(amountNum), method: payMethod }),
+        },
+      );
+      const remaining = money(Number(res.data?.remainingDebt ?? 0));
+      setPayingDebtor(null);
+      setPayAmount('');
+      setNotice(`پرداخت ${payingDebtor.name} با موفقیت ثبت شد · ماندهٔ جدید: ${remaining}`);
+      await load();
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setPayBusy(false);
+    }
+  };
 
   // KPI deltas: compare the latest day of the trend with the day before.
   const last = trend.at(-1);
@@ -275,599 +321,1085 @@ export function DashboardPage({
   const timeLabel = (iso: string) =>
     new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
+  const todayStr = new Date().toDateString();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = tomorrow.toDateString();
+  const todayChecks =
+    summary?.dueChecks?.filter((c) => new Date(c.dueDate).toDateString() === todayStr) ?? [];
+  const tomorrowChecks =
+    summary?.dueChecks?.filter((c) => new Date(c.dueDate).toDateString() === tomorrowStr) ?? [];
+  const overdueChecks =
+    summary?.dueChecks?.filter((c) => new Date(c.dueDate) < new Date(new Date().setHours(0, 0, 0, 0))) ??
+    [];
+  const todayAmount = todayChecks.reduce((sum, c) => sum + Number(c.amount), 0);
+  const tomorrowAmount = tomorrowChecks.reduce((sum, c) => sum + Number(c.amount), 0);
+  const overdueAmount = overdueChecks.reduce((sum, c) => sum + Number(c.amount), 0);
+
+  const dailyTasks: Array<{
+    label: string;
+    count: number;
+    page: AdminPage;
+    tone: 'warn' | 'danger' | 'neutral' | 'ok';
+    detail?: string;
+  }> = [
+    { label: 'اقلام زیر حداقل موجودی', count: summary?.lowStock ?? 0, page: 'inventory', tone: 'warn' },
+    { label: 'فاکتور پرداخت‌نشده', count: summary?.unpaidInvoices ?? 0, page: 'invoices', tone: 'danger' },
+    {
+      label: 'چک امروز',
+      count: todayChecks.length,
+      page: 'reports',
+      tone: 'danger',
+      detail: todayAmount ? money(todayAmount) : undefined,
+    },
+    {
+      label: 'چک فردا (یادآور ۱ روز مانده)',
+      count: tomorrowChecks.length,
+      page: 'reports',
+      tone: 'warn',
+      detail: tomorrowAmount ? money(tomorrowAmount) : undefined,
+    },
+    {
+      label: 'چک معوق',
+      count: overdueChecks.length,
+      page: 'reports',
+      tone: 'danger',
+      detail: overdueAmount ? money(overdueAmount) : undefined,
+    },
+    { label: 'ارسال پیام ناموفق', count: failedNotifications.length, page: 'messaging', tone: 'danger' },
+    {
+      label: 'محصول بدون تصویر',
+      count: summary?.productsWithoutImages ?? 0,
+      page: 'products',
+      tone: 'neutral',
+    },
+    {
+      label: 'قلم بدون قفسه',
+      count: summary?.inventoryWithoutLocation ?? 0,
+      page: 'inventory',
+      tone: 'neutral',
+    },
+    {
+      label: 'خرید نیازمند پیگیری',
+      count: summary?.pendingPurchases ?? 0,
+      page: 'purchases',
+      tone: 'neutral',
+    },
+  ];
+  const activeTasks = dailyTasks.filter((t) => t.count > 0);
+
   return (
-    <section className="dash-page">
-      <div className="page-h">
-        <div>
-          <h2>داشبورد</h2>
-          <div className="crumb">
+    <section className="dashboard-workspace dash-workspace">
+      {/* 1) Workspace Header */}
+      <header className="pw-header">
+        <div className="pw-header-main">
+          <span className="dw-eyebrow">
+            <PwIcon name="grid" size={14} />
             <span>خانه</span>
-            <i>·</i>
+            <span className="dw-eyebrow-sep">·</span>
             <span>امروز، {todayLabel}</span>
-          </div>
+          </span>
+          <h1>داشبورد</h1>
+          <p className="pw-header-sub">
+            نمای یکپارچهٔ فروش روزانه، نقدینگی، چک‌های سررسید، موجودی انبار و سلامت سیستم
+          </p>
         </div>
-        <div className="page-h-tools">
-          <div className="seg" role="tablist" aria-label="بازهٔ گزارش">
-            {PERIODS.map((p) => (
-              <button
-                key={p.days}
-                className={periodDays === p.days ? 'on' : ''}
-                onClick={() => setPeriodDays(p.days)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          {canBackup && <button className="btn primary" onClick={startBackup}>پشتیبان‌گیری</button>}
-          <button className="icon-btn" title="به‌روزرسانی" onClick={load} disabled={loading}>
-            <Ic name="refresh" />
-          </button>
+
+        <div className="pw-header-actions">
+          <PwSegmented
+            value={String(periodDays) as '1' | '7' | '30' | '90'}
+            onChange={(next) => setPeriodDays(Number(next) as 1 | 7 | 30 | 90)}
+            ariaLabel="بازهٔ گزارش"
+            size="sm"
+            options={PERIODS.map((p) => ({ value: String(p.days) as '1' | '7' | '30' | '90', label: p.label }))}
+          />
+          {onNavigate && (
+            <PwButton variant="secondary" size="md" icon="wallet" onClick={() => onNavigate('cashbox')}>
+              صندوق و هزینه‌ها
+            </PwButton>
+          )}
+          {onNavigate && canViewInventory && (
+            <PwButton
+              variant="secondary"
+              size="md"
+              icon="truck"
+              onClick={() => {
+                window.location.hash = '#/purchases?tab=reorder';
+                onNavigate('purchases');
+              }}
+            >
+              پیشنهاد خرید
+            </PwButton>
+          )}
+          {canBackup && (
+            <PwButton variant="primary" size="md" icon="database" onClick={() => void startBackup()}>
+              پشتیبان‌گیری
+            </PwButton>
+          )}
+          <PwIconButton
+            icon="refresh"
+            label="به‌روزرسانی"
+            disabled={loading}
+            onClick={() => void load()}
+          />
         </div>
+      </header>
+
+      {error && (
+        <div className="notice is-danger" role="alert">
+          <span className="pw-notice-body">
+            <PwIcon name="alert" size={16} />
+            <span>{error}</span>
+          </span>
+        </div>
+      )}
+      {loading && !summary && (
+        <div className="notice is-info" role="status">
+          <span className="pw-notice-body">
+            <PwIcon name="refresh" size={16} />
+            <span>در حال دریافت اطلاعات داشبورد...</span>
+          </span>
+        </div>
+      )}
+      {notice && (
+        <div className="notice is-ok" role="status">
+          <span className="pw-notice-body">
+            <PwIcon name="check-circle" size={16} />
+            <span>{notice}</span>
+          </span>
+          <PwIconButton icon="x" size="xs" label="بستن پیام" onClick={() => setNotice('')} />
+        </div>
+      )}
+
+      {/* 2) Operational Today Strip */}
+      <section className="pw-kpis" aria-label="خلاصهٔ عملیاتی امروز">
+        <PwKpiCard
+          icon="cash"
+          tone="brand"
+          label="فروش امروز"
+          value={money(summary?.todaySales ?? 0)}
+          hint={`${faNum(summary?.todayInvoiceCount ?? 0)} فاکتور صادرشده`}
+        />
+        <PwKpiCard
+          icon="wallet"
+          tone="ok"
+          label="دریافت‌شده امروز"
+          value={money(summary?.todayReceived ?? 0)}
+          hint="پرداخت‌های ثبت‌شده امروز"
+        />
+        <PwKpiCard
+          icon="receipt"
+          tone="warn"
+          label="فاکتورهای باز"
+          value={faNum(summary?.unpaidInvoices ?? 0)}
+          hint="نیازمند پیگیری پرداخت"
+          alert={(summary?.unpaidInvoices ?? 0) > 0}
+          onClick={onNavigate ? () => onNavigate('invoices') : undefined}
+        />
+        <PwKpiCard
+          icon="calendar"
+          tone="danger"
+          label="چک‌های امروز"
+          value={faNum(todayChecks.length)}
+          hint={todayAmount ? money(todayAmount) : 'سررسید امروز'}
+          alert={todayChecks.length > 0}
+        />
+        {tomorrowChecks.length > 0 && (
+          <PwKpiCard
+            icon="clock"
+            tone="warn"
+            label="چک‌های فردا (۱ روز مانده)"
+            value={faNum(tomorrowChecks.length)}
+            hint={money(tomorrowAmount)}
+          />
+        )}
+        {overdueChecks.length > 0 && (
+          <PwKpiCard
+            icon="alert"
+            tone="danger"
+            label="چک‌های معوق"
+            value={faNum(overdueChecks.length)}
+            hint={money(overdueAmount)}
+            alert
+          />
+        )}
+      </section>
+
+      {/* 3) Core KPI Strip */}
+      <div className="pw-kpis">
+        {canViewSales ? (
+          <PwKpiCard
+            icon="trend-up"
+            tone="brand"
+            label="فروش امروز"
+            value={revenueToday ? moneyCompact(revenueToday) : '—'}
+            hint={
+              revenueDelta === null ? (
+                'بدون مرجع مقایسه'
+              ) : (
+                <span className={revenueDelta >= 0 ? 'dw-num-ok' : 'dw-num-danger'}>
+                  {revenueDelta >= 0 ? '▲' : '▼'} {faNum(Math.abs(revenueDelta))}٪ نسبت به دیروز
+                </span>
+              )
+            }
+          />
+        ) : (
+          <PwKpiCard
+            icon="package"
+            tone="brand"
+            label="محصولات فعال"
+            value={summary ? faNum(summary.products) : '—'}
+            hint="کالای قابل فروش"
+          />
+        )}
+
+        {canViewSales ? (
+          <PwKpiCard
+            icon="file-text"
+            tone="ok"
+            label="فاکتورهای امروز"
+            value={`${faNum(invoiceToday)} فاکتور`}
+            hint={
+              invoiceDelta === null ? (
+                'بدون مرجع مقایسه'
+              ) : invoiceDelta === 0 ? (
+                'مثل دیروز'
+              ) : (
+                <span className={invoiceDelta > 0 ? 'dw-num-ok' : 'dw-num-danger'}>
+                  {faNum(Math.abs(invoiceDelta))} فاکتور {invoiceDelta > 0 ? 'بیشتر' : 'کمتر'}
+                </span>
+              )
+            }
+          />
+        ) : (
+          <PwKpiCard
+            icon="warehouse"
+            tone="ok"
+            label="اقلام موجودی"
+            value={summary ? faNum(summary.inventoryItems) : '—'}
+            hint="اقلام فعال انبار"
+          />
+        )}
+
+        {canViewDebtors && (
+          <PwKpiCard
+            icon="user"
+            tone="warn"
+            label="مشتریان بدهکار"
+            value={`${faNum(debtors.length)} مشتری`}
+            hint={`مجموع بدهی: ${moneyCompact(totalDebt(debtors))}`}
+          />
+        )}
+
+        <PwKpiCard
+          icon="alert"
+          tone="danger"
+          label="هشدار کمبود موجودی"
+          value={`${summary ? faNum(summary.lowStock) : '—'} قلم`}
+          hint="بر اساس حداقل موجودی"
+          alert={(summary?.lowStock ?? 0) > 0}
+        />
       </div>
-      {error && <div className="notice">{error}</div>}
-      {loading && !summary && <div className="notice">در حال دریافت اطلاعات داشبورد...</div>}
-      {backupOpen && <div className="backup-modal-backdrop" role="dialog" aria-modal="true"><div className="backup-modal-card"><div className="backup-modal-icon">▣</div><h3>پشتیبان‌گیری کامل</h3><p className="backup-modal-description">{backupError || (backupDone ? 'فایل پشتیبان با موفقیت آماده شد.' : 'در حال آماده‌سازی دیتابیس و فایل‌های رسانه‌ای هستیم.')}</p><div className="backup-progress-track"><span style={{ width: `${backupProgress}%` }} /></div><div className="backup-progress-meta"><strong>{faNum(backupProgress)}٪</strong><span>{backupDone ? 'تکمیل شد' : 'لطفاً پنجره را نبندید'}</span></div>{backupDone && <div className="backup-modal-actions"><button className="btn primary" onClick={() => void downloadFile('/settings/backup/download', 'salimvand-backup.tar.gz')}>دانلود فایل پشتیبان</button><button className="btn backup-drive-btn" onClick={async () => { try { const result = await api<{ data: { webViewLink?: string } }>('/settings/backup/google-drive', { method: 'PUT' }); if (result.data.webViewLink) window.open(result.data.webViewLink, '_blank', 'noopener,noreferrer'); } catch (error) { setBackupError((error as Error).message); } }}>ارسال به Google Drive</button></div>}{(backupDone || backupError) && <button className="backup-close-btn" onClick={() => setBackupOpen(false)}>بستن</button>}</div></div>}
 
-      {(() => {
-        const todayStr = new Date().toDateString();
-        const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-        const tomorrowStr = tomorrow.toDateString();
-        const todayChecks = summary?.dueChecks?.filter((c) => new Date(c.dueDate).toDateString() === todayStr) ?? [];
-        const tomorrowChecks = summary?.dueChecks?.filter((c) => new Date(c.dueDate).toDateString() === tomorrowStr) ?? [];
-        const overdueChecks = summary?.dueChecks?.filter((c) => new Date(c.dueDate) < new Date(new Date().setHours(0,0,0,0))) ?? [];
-        const todayAmount = todayChecks.reduce((sum, c) => sum + Number(c.amount), 0);
-        const tomorrowAmount = tomorrowChecks.reduce((sum, c) => sum + Number(c.amount), 0);
-        const overdueAmount = overdueChecks.reduce((sum, c) => sum + Number(c.amount), 0);
-        return (
-          <>
-            <section className="ops-today-grid" aria-label="خلاصهٔ عملیاتی امروز">
-              <article className="ops-today-card primary"><small>فروش امروز</small><strong>{money(summary?.todaySales ?? 0)}</strong><span>{faNum(summary?.todayInvoiceCount ?? 0)} فاکتور صادرشده</span></article>
-              <article className="ops-today-card success"><small>دریافت‌شده امروز</small><strong>{money(summary?.todayReceived ?? 0)}</strong><span>پرداخت‌های ثبت‌شده امروز</span></article>
-              <article className="ops-today-card warn"><small>فاکتورهای باز</small><strong>{faNum(summary?.unpaidInvoices ?? 0)}</strong><span>نیازمند پیگیری پرداخت</span></article>
-              <article className="ops-today-card danger"><small>چک‌های امروز</small><strong>{faNum(todayChecks.length)}</strong><span>{todayAmount ? money(todayAmount) : 'سررسید امروز'}</span></article>
-              {tomorrowChecks.length > 0 && (
-                <article className="ops-today-card warn"><small>چک‌های فردا (۱ روز مانده)</small><strong>{faNum(tomorrowChecks.length)}</strong><span>{money(tomorrowAmount)}</span></article>
-              )}
-              {overdueChecks.length > 0 && (
-                <article className="ops-today-card danger"><small>چک‌های معوق</small><strong>{faNum(overdueChecks.length)}</strong><span>{money(overdueAmount)}</span></article>
-              )}
-            </section>
-
-            <section className="daily-work" aria-labelledby="daily-work-title">
-              <div className="daily-work-heading">
-                <div>
-                  <h3 id="daily-work-title">کارهای امروز</h3>
-                  <p>مواردی که بهتر است قبل از پایان روز بررسی شوند.</p>
-                </div>
-                <span className="daily-work-count">{faNum([
-                  summary?.lowStock ?? 0,
-                  summary?.unpaidInvoices ?? 0,
-                  failedNotifications.length,
-                  summary?.productsWithoutImages ?? 0,
-                  summary?.inventoryWithoutLocation ?? 0,
-                  summary?.pendingPurchases ?? 0,
-                  todayChecks.length,
-                  tomorrowChecks.length,
-                  overdueChecks.length,
-                ].filter((count) => count > 0).length)} مورد</span>
-              </div>
-              <div className="daily-work-list">
-                {[
-                  { label: 'اقلام زیر حداقل موجودی', count: summary?.lowStock ?? 0, page: 'inventory' as AdminPage, tone: 'warn' },
-                  { label: 'فاکتور پرداخت‌نشده', count: summary?.unpaidInvoices ?? 0, page: 'invoices' as AdminPage, tone: 'danger' },
-                  { label: 'چک امروز', count: todayChecks.length, page: 'reports' as AdminPage, tone: 'danger', detail: todayAmount ? money(todayAmount) : undefined },
-                  { label: 'چک فردا (یادآور ۱ روز مانده)', count: tomorrowChecks.length, page: 'reports' as AdminPage, tone: 'warn', detail: tomorrowAmount ? money(tomorrowAmount) : undefined },
-                  { label: 'چک معوق', count: overdueChecks.length, page: 'reports' as AdminPage, tone: 'danger', detail: overdueAmount ? money(overdueAmount) : undefined },
-                  { label: 'ارسال پیام ناموفق', count: failedNotifications.length, page: 'messaging' as AdminPage, tone: 'danger' },
-                  { label: 'محصول بدون تصویر', count: summary?.productsWithoutImages ?? 0, page: 'products' as AdminPage, tone: 'neutral' },
-                  { label: 'قلم بدون قفسه', count: summary?.inventoryWithoutLocation ?? 0, page: 'inventory' as AdminPage, tone: 'neutral' },
-                  { label: 'خرید نیازمند پیگیری', count: summary?.pendingPurchases ?? 0, page: 'purchases' as AdminPage, tone: 'neutral' },
-                ].filter((t) => t.count > 0).map((task) => (
-                  <button className={`daily-work-item ${task.tone}`} key={task.label} onClick={() => onNavigate?.(task.page)}>
-                    <span className="daily-work-dot" />
-                    <span className="daily-work-label">{task.label} {task.detail ? `· ${task.detail}` : ''}</span>
-                    <b>{faNum(task.count)}</b>
-                    <span className="daily-work-arrow">←</span>
-                  </button>
-                ))}
-              </div>
-
-              {(todayChecks.length > 0 || tomorrowChecks.length > 0 || overdueChecks.length > 0) && (
-                <div className="daily-checks-detail">
-                  <h4>جزئیات چک‌ها</h4>
-                  {overdueChecks.length > 0 && (
-                    <div className="daily-checks-group">
-                      <b className="daily-checks-group-title danger">معوق ({faNum(overdueChecks.length)})</b>
-                      {overdueChecks.map((check) => (
-                        <div className="daily-checks-row" key={check.id}>
-                          <span>{check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} · {check.bank ?? 'بانک'} · {money(check.amount)}</span>
-                          <div className="daily-checks-actions">
-                            {check.customerMobile || check.invoice.customerMobile ? (
-                              <a className="row-action" href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}>تماس</a>
-                            ) : null}
-                            <a className="row-action" href={`#/invoices?invoice=${check.invoice.id}`}>فاکتور</a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {todayChecks.length > 0 && (
-                    <div className="daily-checks-group">
-                      <b className="daily-checks-group-title">امروز ({faNum(todayChecks.length)} · {money(todayAmount)})</b>
-                      {todayChecks.map((check) => (
-                        <div className="daily-checks-row" key={check.id}>
-                          <span>{check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} · {check.bank ?? 'بانک'} · {money(check.amount)}</span>
-                          <div className="daily-checks-actions">
-                            {check.customerMobile || check.invoice.customerMobile ? (
-                              <a className="row-action" href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}>تماس</a>
-                            ) : null}
-                            <a className="row-action" href={`#/invoices?invoice=${check.invoice.id}`}>فاکتور</a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {tomorrowChecks.length > 0 && (
-                    <div className="daily-checks-group">
-                      <b className="daily-checks-group-title warn">فردا - ۱ روز مانده ({faNum(tomorrowChecks.length)} · {money(tomorrowAmount)})</b>
-                      {tomorrowChecks.map((check) => (
-                        <div className="daily-checks-row" key={check.id}>
-                          <span>{check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} · {check.bank ?? 'بانک'} · {money(check.amount)}</span>
-                          <div className="daily-checks-actions">
-                            {check.customerMobile || check.invoice.customerMobile ? (
-                              <a className="row-action" href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}>تماس</a>
-                            ) : null}
-                            <a className="row-action" href={`#/invoices?invoice=${check.invoice.id}`}>فاکتور</a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-          </>
-        );
-      })()}
-
-      <section className="data-quality-panel" aria-labelledby="data-quality-title">
-        <div className="daily-work-heading">
-          <div><h3 id="data-quality-title">کنترل کیفیت داده‌های محصولات</h3><p>موارد ناقص را تکمیل کنید تا جست‌وجو و نمایش سایت دقیق‌تر شود.</p></div>
+      {/* 4) Daily Tasks & Due Checks */}
+      <section className="dw-panel" aria-labelledby="daily-work-title">
+        <div className="dw-panel-head">
+          <div className="dw-panel-head-title">
+            <span className="dw-panel-icon is-warn">
+              <PwIcon name="check-square" size={17} />
+            </span>
+            <div className="dw-panel-head-text">
+              <h2 id="daily-work-title">
+                کارهای امروز
+                <PwBadge tone={activeTasks.length > 0 ? 'warn' : 'ok'}>
+                  {faNum(activeTasks.length)} مورد نیازمند بررسی
+                </PwBadge>
+              </h2>
+              <p>مواردی که بهتر است قبل از پایان روز بررسی و پیگیری شوند.</p>
+            </div>
+          </div>
         </div>
-        <div className="data-quality-list">
-          {[
-            ['بدون تصویر', summary?.productsWithoutImages ?? 0],
-            ['بدون شماره فنی', summary?.productsWithoutPartNumber ?? 0],
-            ['بدون خودروی سازگار', summary?.productsWithoutVehicles ?? 0],
-            ['بدون برند', summary?.productsWithoutBrand ?? 0],
-            ['بدون قفسه', summary?.inventoryWithoutLocation ?? 0],
-            ['بدون قیمت فروش', summary?.productsWithoutSalePrice ?? 0],
-          ].map(([label, count]) => (
-            <button className="data-quality-item" key={label} onClick={() => onNavigate?.('products')}>
-              <span>{label}</span><b>{faNum(Number(count))}</b><i>ویرایش ←</i>
-            </button>
-          ))}
+
+        <div className="dw-panel-body">
+          {activeTasks.length > 0 ? (
+            <div className="dw-task-list">
+              {activeTasks.map((task) => (
+                <button
+                  type="button"
+                  className={`dw-task-btn is-${task.tone}`}
+                  key={task.label}
+                  onClick={() => onNavigate?.(task.page)}
+                >
+                  <span className="dw-task-dot" />
+                  <span className="dw-task-label">
+                    {task.label}
+                    {task.detail ? ` · ${task.detail}` : ''}
+                  </span>
+                  <span className="dw-task-count">{faNum(task.count)}</span>
+                  <span className="dw-task-arrow">←</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="dw-empty">همهٔ کارهای فوری امروز در وضعیت مطلوب قرار دارند.</p>
+          )}
+
+          {(todayChecks.length > 0 || tomorrowChecks.length > 0 || overdueChecks.length > 0) && (
+            <div className="dw-checks-wrap">
+              <strong style={{ fontSize: 13.5, color: 'var(--sv-text)' }}>جزئیات چک‌های سررسید</strong>
+              {overdueChecks.length > 0 && (
+                <div className="dw-checks-group">
+                  <b className="dw-checks-group-title is-danger">
+                    معوق ({faNum(overdueChecks.length)} · {money(overdueAmount)})
+                  </b>
+                  {overdueChecks.map((check) => (
+                    <div className="dw-check-row" key={check.id}>
+                      <span>
+                        {check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} ·{' '}
+                        {check.bank ?? 'بانک'} · <b>{money(check.amount)}</b>
+                      </span>
+                      <div className="dw-check-actions">
+                        {check.customerMobile || check.invoice.customerMobile ? (
+                          <a
+                            className="dw-mini-link"
+                            href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}
+                          >
+                            <PwIcon name="phone-call" size={13} />
+                            تماس
+                          </a>
+                        ) : null}
+                        <a className="dw-mini-link" href={`#/invoices?invoice=${check.invoice.id}`}>
+                          فاکتور
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {todayChecks.length > 0 && (
+                <div className="dw-checks-group">
+                  <b className="dw-checks-group-title">
+                    امروز ({faNum(todayChecks.length)} · {money(todayAmount)})
+                  </b>
+                  {todayChecks.map((check) => (
+                    <div className="dw-check-row" key={check.id}>
+                      <span>
+                        {check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} ·{' '}
+                        {check.bank ?? 'بانک'} · <b>{money(check.amount)}</b>
+                      </span>
+                      <div className="dw-check-actions">
+                        {check.customerMobile || check.invoice.customerMobile ? (
+                          <a
+                            className="dw-mini-link"
+                            href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}
+                          >
+                            <PwIcon name="phone-call" size={13} />
+                            تماس
+                          </a>
+                        ) : null}
+                        <a className="dw-mini-link" href={`#/invoices?invoice=${check.invoice.id}`}>
+                          فاکتور
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {tomorrowChecks.length > 0 && (
+                <div className="dw-checks-group">
+                  <b className="dw-checks-group-title is-warn">
+                    فردا - ۱ روز مانده ({faNum(tomorrowChecks.length)} · {money(tomorrowAmount)})
+                  </b>
+                  {tomorrowChecks.map((check) => (
+                    <div className="dw-check-row" key={check.id}>
+                      <span>
+                        {check.invoice.customerName ?? 'مشتری'} · فاکتور {check.invoice.number} ·{' '}
+                        {check.bank ?? 'بانک'} · <b>{money(check.amount)}</b>
+                      </span>
+                      <div className="dw-check-actions">
+                        {check.customerMobile || check.invoice.customerMobile ? (
+                          <a
+                            className="dw-mini-link"
+                            href={`tel:${check.customerMobile ?? check.invoice.customerMobile}`}
+                          >
+                            <PwIcon name="phone-call" size={13} />
+                            تماس
+                          </a>
+                        ) : null}
+                        <a className="dw-mini-link" href={`#/invoices?invoice=${check.invoice.id}`}>
+                          فاکتور
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
-      <div className="kpis">
-        {canViewSales ? (
-          <article className="kpi" title={money(revenueToday)}>
-            <div className="hd">
-              <span className="ic">
-                <Ic name="money" />
-              </span>
-              <small>فروش امروز</small>
-            </div>
-            <div className="v">{revenueToday ? moneyCompact(revenueToday) : '—'}</div>
-            <div className="f">
-              {revenueDelta === null ? (
-                <span className="fl">بدون مرجع مقایسه</span>
-              ) : (
-                <span className={revenueDelta >= 0 ? 'up' : 'dn'}>
-                  {revenueDelta >= 0 ? '▲' : '▼'} {faNum(Math.abs(revenueDelta))}٪ نسبت به دیروز
-                </span>
-              )}
-            </div>
-          </article>
-        ) : (
-          <article className="kpi">
-            <div className="hd">
-              <span className="ic">
-                <Ic name="file" />
-              </span>
-              <small>محصولات فعال</small>
-            </div>
-            <div className="v">{summary ? faNum(summary.products) : '—'}</div>
-            <div className="f">
-              <span className="fl">کالای قابل فروش</span>
-            </div>
-          </article>
-        )}
-        {canViewSales ? (
-          <article className="kpi">
-            <div className="hd">
-              <span className="ic">
-                <Ic name="file" />
-              </span>
-              <small>فاکتورهای امروز</small>
-            </div>
-            <div className="v">
-              {faNum(invoiceToday)} <small className="unit">فاکتور</small>
-            </div>
-            <div className="f">
-              {invoiceDelta === null ? (
-                <span className="fl">بدون مرجع مقایسه</span>
-              ) : invoiceDelta === 0 ? (
-                <span className="fl">مثل دیروز</span>
-              ) : (
-                <span className={invoiceDelta > 0 ? 'up' : 'dn'}>
-                  {faNum(Math.abs(invoiceDelta))} فاکتور {invoiceDelta > 0 ? 'بیشتر' : 'کمتر'}
-                </span>
-              )}
-            </div>
-          </article>
-        ) : (
-          <article className="kpi">
-            <div className="hd">
-              <span className="ic">
-                <Ic name="file" />
-              </span>
-              <small>اقلام موجودی</small>
-            </div>
-            <div className="v">{summary ? faNum(summary.inventoryItems) : '—'}</div>
-            <div className="f">
-              <span className="fl">اقلام فعال انبار</span>
-            </div>
-          </article>
-        )}
-        {canViewDebtors && (
-          <article className="kpi">
-            <div className="hd">
-              <span className="ic">
-                <Ic name="users" />
-              </span>
-              <small>مشتریان بدهکار</small>
-            </div>
-            <div className="v">
-              {faNum(debtors.length)} <small className="unit">مشتری</small>
-            </div>
-            <div className="f">
-              <span className="fl">مجموع بدهی: {moneyCompact(totalDebt(debtors))}</span>
-            </div>
-          </article>
-        )}
-        <article className="kpi alert">
-          <div className="hd">
-            <span className="ic">
-              <Ic name="alert" />
+      {/* 5) Data Quality Control */}
+      <section className="dw-panel" aria-labelledby="data-quality-title">
+        <div className="dw-panel-head">
+          <div className="dw-panel-head-title">
+            <span className="dw-panel-icon">
+              <PwIcon name="shield" size={17} />
             </span>
-            <small>هشدار کمبود موجودی</small>
+            <div className="dw-panel-head-text">
+              <h2 id="data-quality-title">کنترل کیفیت داده‌های محصولات</h2>
+              <p>موارد ناقص را تکمیل کنید تا جست‌وجو و نمایش سایت فروشگاه دقیق‌تر شود.</p>
+            </div>
           </div>
-          <div className="v">
-            {summary ? faNum(summary.lowStock) : '—'} <small className="unit">قلم</small>
+          {onNavigate && (
+            <PwButton variant="ghost" size="xs" icon="edit" onClick={() => onNavigate('products')}>
+              مدیریت محصولات
+            </PwButton>
+          )}
+        </div>
+        <div className="dw-panel-body">
+          <div className="dw-quality-grid">
+            {(
+              [
+                ['بدون تصویر', summary?.productsWithoutImages ?? 0],
+                ['بدون شماره فنی', summary?.productsWithoutPartNumber ?? 0],
+                ['بدون خودروی سازگار', summary?.productsWithoutVehicles ?? 0],
+                ['بدون برند', summary?.productsWithoutBrand ?? 0],
+                ['بدون قفسه', summary?.inventoryWithoutLocation ?? 0],
+                ['بدون قیمت فروش', summary?.productsWithoutSalePrice ?? 0],
+              ] as Array<[string, number]>
+            ).map(([label, count]) => (
+              <button
+                type="button"
+                className="dw-quality-btn"
+                key={label}
+                onClick={() => onNavigate?.('products')}
+              >
+                <span className="dw-quality-label">{label}</span>
+                <span className="dw-quality-foot">
+                  <b className="dw-quality-num">{faNum(count)}</b>
+                  <i className="dw-quality-cta">ویرایش ←</i>
+                </span>
+              </button>
+            ))}
           </div>
-          <div className="f">
-            <span className="dn">بر اساس حداقل موجودی</span>
-          </div>
-        </article>
-      </div>
+        </div>
+      </section>
 
-      <Suspense
-        fallback={<div className="dashboard-chart-loading">در حال آماده‌سازی نمودارها...</div>}
-      >
-        <div className="cols-2">
+      {/* 6) Lazy Charts + Due Checks */}
+      <Suspense fallback={<div className="dashboard-chart-loading">در حال آماده‌سازی نمودارها...</div>}>
+        <div className="dw-grid-2">
           {canViewSales && (
-            <article className="card">
-              <header className="card-h">
-                <h3>روند فروش — {periodLabel} گذشته</h3>
-                <small className="muted">فروش روزانه (میلیون ریال)</small>
-              </header>
-              <DashboardCharts.SalesChart data={trend} />
+            <article className="dw-panel">
+              <div className="dw-panel-head">
+                <div className="dw-panel-head-title">
+                  <span className="dw-panel-icon">
+                    <PwIcon name="chart" size={17} />
+                  </span>
+                  <div className="dw-panel-head-text">
+                    <h3>روند فروش — {periodLabel} گذشته</h3>
+                    <small>فروش روزانه (میلیون ریال)</small>
+                  </div>
+                </div>
+              </div>
+              <div className="dw-panel-body">
+                <DashboardCharts.SalesChart data={trend} />
+              </div>
             </article>
           )}
-          <article className="card">
-            <header className="card-h">
-              <h3>ترکیب موجودی بر اساس دسته</h3>
-              <small className="muted">سهم هر دسته از کل موجودی انبار</small>
-            </header>
-            <DonutChart data={donutFallback} />
+
+          <article className="dw-panel">
+            <div className="dw-panel-head">
+              <div className="dw-panel-head-title">
+                <span className="dw-panel-icon">
+                  <PwIcon name="pie-chart" size={17} />
+                </span>
+                <div className="dw-panel-head-text">
+                  <h3>ترکیب موجودی بر اساس دسته</h3>
+                  <small>سهم هر دسته از کل موجودی انبار</small>
+                </div>
+              </div>
+            </div>
+            <div className="dw-panel-body">
+              <DonutChart data={donutFallback} />
+            </div>
           </article>
-          <article className="card check-due-card">
-            <header className="card-h"><h3>سررسید چک‌ها {summary?.dueChecks?.length ? <span className="badge b-warn">{faNum(summary.dueChecks.length)} مورد</span> : null}</h3><a className="card-more" href="#/invoices">فاکتورها ›</a></header>
-            {summary?.dueChecks?.length ? <div className="list-rows">{summary.dueChecks.map((check) => <div className="list-row" key={check.id}><span className="thumb">چک</span><span className="grow"><b>فاکتور {check.invoice.number}</b><small>{check.invoice.customerName ?? 'مشتری حضوری'} · {check.bank ?? 'بانک نامشخص'}</small></span><span className="badge b-danger">{money(check.amount)}</span></div>)}</div> : <p className="muted empty-line">چک با سررسید نزدیک وجود ندارد.</p>}
+
+          <article className="dw-panel check-due-card">
+            <div className="dw-panel-head">
+              <div className="dw-panel-head-title">
+                <span className="dw-panel-icon is-warn">
+                  <PwIcon name="credit-card" size={17} />
+                </span>
+                <div className="dw-panel-head-text">
+                  <h3>
+                    سررسید چک‌ها
+                    {summary?.dueChecks?.length ? (
+                      <PwBadge tone="warn">{faNum(summary.dueChecks.length)} مورد</PwBadge>
+                    ) : null}
+                  </h3>
+                </div>
+              </div>
+              <a className="dw-mini-link" href="#/invoices">
+                فاکتورها ›
+              </a>
+            </div>
+            <div className="dw-panel-body dw-panel-body--flush">
+              {summary?.dueChecks?.length ? (
+                <div className="dw-list">
+                  {summary.dueChecks.map((check) => (
+                    <div className="dw-list-row" key={check.id}>
+                      <span className="dw-thumb">
+                        <PwIcon name="credit-card" size={15} />
+                      </span>
+                      <span className="dw-row-main">
+                        <b>فاکتور {check.invoice.number}</b>
+                        <small>
+                          {check.invoice.customerName ?? 'مشتری حضوری'} ·{' '}
+                          {check.bank ?? 'بانک نامشخص'}
+                        </small>
+                      </span>
+                      <PwBadge tone="danger">{money(check.amount)}</PwBadge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="dw-empty">چک با سررسید نزدیک وجود ندارد.</p>
+              )}
+            </div>
           </article>
         </div>
 
-        <div className="cols-2">
+        {/* 7) Debtors & Low Stock */}
+        <div className="dw-grid-2">
           {canViewDebtors && (
-            <article className="card">
-              <header className="card-h">
-                <h3>
-                  مشتریان بدهکار
-                  <span className="badge b-danger">{faNum(debtors.length)} مورد</span>
-                </h3>
-                <a className="card-more" href="#/customers">
+            <article className="dw-panel">
+              <div className="dw-panel-head">
+                <div className="dw-panel-head-title">
+                  <span className="dw-panel-icon is-danger">
+                    <PwIcon name="user" size={17} />
+                  </span>
+                  <div className="dw-panel-head-text">
+                    <h3>
+                      مشتریان بدهکار
+                      <PwBadge tone="danger">{faNum(debtors.length)} مورد</PwBadge>
+                    </h3>
+                  </div>
+                </div>
+                <a className="dw-mini-link" href="#/customers">
                   همهٔ مشتریان ›
                 </a>
-              </header>
-              {debtors.length ? (
-                <div className="dash-tbl">
-                  <div className="thead">
-                    <span>مشتری</span>
-                    <span>موبایل</span>
-                    <span>بدهی</span>
-                    <span>یادآوری</span>
+              </div>
+              <div className="dw-panel-body dw-panel-body--flush">
+                {debtors.length ? (
+                  <div className="pw-table-wrap">
+                    <table className="pw-table">
+                      <thead>
+                        <tr>
+                          <th>مشتری</th>
+                          <th>موبایل</th>
+                          <th>بدهی</th>
+                          <th>یادآوری</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {debtors.slice(0, 6).map((debtor) => (
+                          <tr key={debtor.id}>
+                            <td>
+                              <b>{debtor.name}</b>
+                            </td>
+                            <td>
+                              <code dir="ltr">{formatPersianNumber(debtor.mobile)}</code>
+                            </td>
+                            <td className="dw-num-danger">{money(debtor.debt)}</td>
+                            <td>
+                              <div className="dw-quick-actions">
+                                <PwButton
+                                  variant="primary"
+                                  size="xs"
+                                  icon="wallet"
+                                  className="invoice-quick-pay"
+                                  title="دریافت بدهی سریع - ۳۰ ثانیه"
+                                  onClick={() => {
+                                    setPayingDebtor(debtor);
+                                    setPayAmount(String(debtor.debt));
+                                    setPayMethod('cash');
+                                  }}
+                                >
+                                  دریافت بدهی
+                                </PwButton>
+                                {canNotify ? (
+                                  <PwButton
+                                    variant="secondary"
+                                    size="xs"
+                                    icon="sms"
+                                    onClick={async () => {
+                                      try {
+                                        await api('/notifications/test', {
+                                          method: 'POST',
+                                          body: JSON.stringify({
+                                            channel: 'sms',
+                                            mobile: debtor.mobile,
+                                            message: debtReminderMessage(
+                                              debtor.name,
+                                              Number(debtor.debt),
+                                            ),
+                                          }),
+                                        });
+                                        setNotice(
+                                          `یادآوری بدهی برای ${debtor.name} در صف پیامک قرار گرفت.`,
+                                        );
+                                      } catch (e) {
+                                        setNotice((e as Error).message);
+                                      }
+                                    }}
+                                  >
+                                    پیامک
+                                  </PwButton>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  {debtors.slice(0, 6).map((debtor) => (
-                    <div className="trow" key={debtor.id}>
-                      <b>{debtor.name}</b>
-                      <code dir="ltr">{formatPersianNumber(debtor.mobile)}</code>
-                      <b className="num danger">{money(debtor.debt)}</b>
-                      <span className="row-actions" style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          className="row-action invoice-quick-pay"
-                          title="دریافت بدهی سریع - ۳۰ ثانیه"
-                          onClick={() => {
-                            setPayingDebtor(debtor);
-                            setPayAmount(String(debtor.debt));
-                            setPayMethod('cash');
-                          }}
-                        >
-                          دریافت بدهی
-                        </button>
-                        {canNotify ? (
-                          <button
-                            className="row-action"
-                            onClick={async () => {
-                              try {
-                                await api('/notifications/test', {
-                                  method: 'POST',
-                                  body: JSON.stringify({
-                                    channel: 'sms',
-                                    mobile: debtor.mobile,
-                                    message: debtReminderMessage(debtor.name, Number(debtor.debt)),
-                                  }),
-                                });
-                                setNotice(
-                                  `یادآوری بدهی برای ${debtor.name} در صف پیامک قرار گرفت.`,
-                                );
-                              } catch (e) {
-                                setNotice((e as Error).message);
-                              }
-                            }}
-                          >
-                            پیامک
-                          </button>
-                        ) : null}
+                ) : (
+                  <p className="dw-empty">مشتری بدهکاری وجود ندارد.</p>
+                )}
+              </div>
+            </article>
+          )}
+
+          <article className="dw-panel">
+            <div className="dw-panel-head">
+              <div className="dw-panel-head-title">
+                <span className="dw-panel-icon is-warn">
+                  <PwIcon name="alert" size={17} />
+                </span>
+                <div className="dw-panel-head-text">
+                  <h3>
+                    کمبود موجودی
+                    {summary && summary.lowStock > 0 && (
+                      <PwBadge tone="danger">{faNum(summary.lowStock)} قلم</PwBadge>
+                    )}
+                  </h3>
+                </div>
+              </div>
+              <div className="dw-quick-actions">
+                <a className="dw-mini-link" href="#/purchases?tab=reorder">
+                  پیشنهاد خرید ›
+                </a>
+                {canViewInventory && (
+                  <a className="dw-mini-link" href="#/inventory">
+                    انبار ›
+                  </a>
+                )}
+              </div>
+            </div>
+            <div className="dw-panel-body dw-panel-body--flush">
+              {summary?.lowStockItems.length ? (
+                <div className="dw-list">
+                  {summary.lowStockItems.slice(0, 5).map((row) => {
+                    const min = row.minStock ?? 0;
+                    const ratio = min > 0 ? Math.min(1, row.quantity / min) : 0;
+                    const barClass = row.quantity <= 0 ? '' : ratio <= 0.5 ? 'is-mid' : 'is-ok';
+                    return (
+                      <div className="dw-list-row" key={row.id}>
+                        <span className="dw-thumb">{row.product.name.slice(0, 2)}</span>
+                        <span className="dw-row-main">
+                          <b>{row.product.name}</b>
+                          <small>
+                            {row.brand?.name ?? 'بدون برند'}
+                            {row.location ? ` · ${locationChip(row.location)}` : ''}
+                          </small>
+                          <i className={`dw-stockbar ${barClass}`.trim()}>
+                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </i>
+                        </span>
+                        <PwBadge tone={row.quantity <= 0 ? 'danger' : 'warn'}>
+                          {faNum(row.quantity)} از {faNum(min || 0)}
+                        </PwBadge>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="dw-empty">همهٔ اقلام بالاتر از حداقل موجودی هستند.</p>
+              )}
+            </div>
+          </article>
+        </div>
+
+        {/* 8) Recent Inventory Transactions & System Health */}
+        <div className="dw-grid-2b">
+          <article className="dw-panel">
+            <div className="dw-panel-head">
+              <div className="dw-panel-head-title">
+                <span className="dw-panel-icon">
+                  <PwIcon name="history" size={17} />
+                </span>
+                <div className="dw-panel-head-text">
+                  <h3>آخرین تراکنش‌های انبار</h3>
+                  <small>دفتر کل — غیرقابل تغییر</small>
+                </div>
+              </div>
+            </div>
+            <div className="dw-panel-body dw-panel-body--flush">
+              {summary?.recentTransactions.length ? (
+                <div className="dw-timeline">
+                  {summary.recentTransactions.map((row) => (
+                    <div className="dw-tl-item" key={String(row.id)}>
+                      <span className="dw-tl-main">
+                        <b>
+                          {transactionLabels[row.type] ?? row.type} —{' '}
+                          {row.item?.product?.name ?? 'قلم موجودی'}
+                        </b>
+                        <small>
+                          {row.item?.brand?.name ?? ''}
+                          {row.item?.brand?.name ? ' · ' : ''}
+                          {timeLabel(row.createdAt)}
+                          {row.quantityAfter !== undefined
+                            ? ` · موجودی بعد: ${faNum(row.quantityAfter)}`
+                            : ''}
+                        </small>
+                      </span>
+                      <span className={`dw-delta ${row.quantityChange < 0 ? 'is-neg' : 'is-pos'}`}>
+                        {row.quantityChange > 0 ? '+' : ''}
+                        {faNum(row.quantityChange)}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="muted empty-line">مشتری بدهکاری وجود ندارد.</p>
+                <p className="dw-empty">تراکنشی ثبت نشده است.</p>
               )}
-            </article>
-          )}
-          <article className="card">
-            <header className="card-h">
-              <h3>
-                کمبود موجودی
-                {summary && summary.lowStock > 0 && (
-                  <span className="badge b-danger">{faNum(summary.lowStock)} قلم</span>
-                )}
-              </h3>
-              {canViewInventory && (
-                <a className="card-more" href="#/inventory">
-                  انبار ›
-                </a>
-              )}
-            </header>
-            {summary?.lowStockItems.length ? (
-              <div className="list-rows">
-                {summary.lowStockItems.slice(0, 5).map((row) => {
-                  const min = row.minStock ?? 0;
-                  const ratio = min > 0 ? Math.min(1, row.quantity / min) : 0;
-                  const barClass = row.quantity <= 0 ? '' : ratio <= 0.5 ? 'mid' : 'ok';
-                  return (
-                    <div className="list-row" key={row.id}>
-                      <span className="thumb">{row.product.name.slice(0, 2)}</span>
-                      <span className="grow">
-                        <b>{row.product.name}</b>
-                        <small>
-                          {row.brand?.name ?? 'بدون برند'}
-                          {row.location ? ` · ${locationChip(row.location)}` : ''}
-                        </small>
-                        <i className={`stockbar ${barClass}`}>
-                          <i style={{ width: `${Math.round(ratio * 100)}%` }} />
-                        </i>
-                      </span>
-                      <span className="badge b-warn">
-                        {faNum(row.quantity)} از {faNum(min || 0)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="muted empty-line">همهٔ اقلام بالاتر از حداقل موجودی هستند.</p>
-            )}
+            </div>
           </article>
-        </div>
 
-        <div className="cols-2b">
-          <article className="card">
-            <header className="card-h">
-              <h3>آخرین تراکنش‌های انبار</h3>
-              <small className="muted">دفتر کل — غیرقابل تغییر</small>
-            </header>
-            {summary?.recentTransactions.length ? (
-              <div className="tl">
-                {summary.recentTransactions.map((row) => (
-                  <div
-                    className={`tl-item ${row.quantityChange < 0 ? 'neg' : 'pos'}`}
-                    key={String(row.id)}
-                  >
-                    <b>
-                      {transactionLabels[row.type] ?? row.type} —{' '}
-                      {row.item?.product?.name ?? 'قلم موجودی'}
-                    </b>
-                    <small>
-                      {row.item?.brand?.name ?? ''}
-                      {row.item?.brand?.name ? ' · ' : ''}
-                      {timeLabel(row.createdAt)}
-                      {row.quantityAfter !== undefined
-                        ? ` · موجودی بعد: ${faNum(row.quantityAfter)}`
-                        : ''}
-                    </small>
-                    <span className={`num ${row.quantityChange < 0 ? 'danger' : 'ok'}`}>
-                      {row.quantityChange > 0 ? '+' : ''}
-                      {faNum(row.quantityChange)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted empty-line">تراکنشی ثبت نشده است.</p>
-            )}
-          </article>
           {canViewHealth && (
-            <article className="card">
-              <header className="card-h">
-                <h3>یکپارچه‌سازی‌ها و سلامت سیستم</h3>
-                <span className="badge b-line">
+            <article className="dw-panel">
+              <div className="dw-panel-head">
+                <div className="dw-panel-head-title">
+                  <span className="dw-panel-icon is-ok">
+                    <PwIcon name="server" size={17} />
+                  </span>
+                  <div className="dw-panel-head-text">
+                    <h3>یکپارچه‌سازی‌ها و سلامت سیستم</h3>
+                  </div>
+                </div>
+                <PwBadge tone="neutral">
                   صف:{' '}
                   {health && Object.keys(health.queue).length
                     ? Object.entries(health.queue)
                         .map(([state, count]) => `${state} ${faNum(count)}`)
                         .join(' · ')
                     : 'خالی'}
-                </span>
-              </header>
-              <div className="list-rows">
-                {health
-                  ? Object.entries(health.channels).map(([channel, state]) => (
-                      <div className="list-row" key={channel}>
-                        <span className="thumb ic-thumb">
-                          <Ic name="file" />
-                        </span>
-                        <span className="grow">
-                          <b>{channelLabels[channel] ?? channel}</b>
-                          <small>{state.configured ? 'کانال فعال' : 'پیکربندی نشده'}</small>
-                        </span>
-                        <span className={`badge ${state.configured ? 'b-ok' : 'b-danger'}`}>
-                          {state.configured
-                            ? `فعال · ${state.provider ?? 'پیکربندی‌شده'}`
-                            : 'غیرفعال'}
-                        </span>
-                      </div>
-                    ))
-                  : null}
-                {canViewHealth && (
-                  <div className="list-row">
-                    <span className="thumb ic-thumb">
-                      <Ic name="refresh" />
+                </PwBadge>
+              </div>
+              <div className="dw-panel-body dw-panel-body--flush">
+                <div className="dw-list">
+                  {health
+                    ? Object.entries(health.channels).map(([channel, state]) => (
+                        <div className="dw-list-row" key={channel}>
+                          <span className="dw-thumb">
+                            <PwIcon name={channelIcons[channel] ?? 'send'} size={15} />
+                          </span>
+                          <span className="dw-row-main">
+                            <b>{channelLabels[channel] ?? channel}</b>
+                            <small>{state.configured ? 'کانال فعال' : 'پیکربندی نشده'}</small>
+                          </span>
+                          <PwBadge tone={state.configured ? 'ok' : 'danger'}>
+                            {state.configured
+                              ? `فعال · ${state.provider ?? 'پیکربندی‌شده'}`
+                              : 'غیرفعال'}
+                          </PwBadge>
+                        </div>
+                      ))
+                    : null}
+                  <div className="dw-list-row">
+                    <span className="dw-thumb">
+                      <PwIcon name="refresh" size={15} />
                     </span>
-                    <span className="grow">
+                    <span className="dw-row-main">
                       <b>صف پیامک</b>
                       <small>پیام‌های در انتظار ارسال</small>
                     </span>
-                    <span className="badge b-ok">پایش‌شده</span>
+                    <PwBadge tone="ok">پایش‌شده</PwBadge>
                   </div>
-                )}
-                {system && (
-                  <div className="list-row">
-                    <span className="thumb ic-thumb">
-                      <Ic name="alert" />
-                    </span>
-                    <span className="grow">
-                      <b>حافظهٔ سرور</b>
-                      <small>
-                        {gigabytes(system.memory.used)} از {gigabytes(system.memory.total)} گیگابایت
-                        مصرف‌شده
-                      </small>
-                      <i
-                        className={`stockbar ${system.memory.total ? (system.memory.used / system.memory.total > 0.85 ? '' : system.memory.used / system.memory.total > 0.6 ? 'mid' : 'ok') : ''}`}
-                      >
+                  {system && (
+                    <div className="dw-list-row">
+                      <span className="dw-thumb">
+                        <PwIcon name="server" size={15} />
+                      </span>
+                      <span className="dw-row-main">
+                        <b>حافظهٔ سرور</b>
+                        <small>
+                          {gigabytes(system.memory.used)} از {gigabytes(system.memory.total)} گیگابایت
+                          مصرف‌شده
+                        </small>
                         <i
-                          style={{
-                            width: `${Math.min(100, Math.round((system.memory.used / (system.memory.total || 1)) * 100))}%`,
-                          }}
-                        />
-                      </i>
-                    </span>
-                    <span className="badge b-line">
-                      {faNum(
-                        Math.min(
-                          100,
-                          Math.round((system.memory.used / (system.memory.total || 1)) * 100),
-                        ),
-                      )}
-                      ٪
-                    </span>
-                  </div>
-                )}
-                {system?.disk && (
-                  <div className="list-row">
-                    <span className="thumb ic-thumb">
-                      <Ic name="file" />
-                    </span>
-                    <span className="grow">
-                      <b>فضای دیسک</b>
-                      <small>
-                        {gigabytes(system.disk.used)} از {gigabytes(system.disk.total)} گیگابایت
-                        اشغال‌شده
-                      </small>
-                      <i
-                        className={`stockbar ${system.disk.total ? (system.disk.used / system.disk.total > 0.85 ? '' : system.disk.used / system.disk.total > 0.6 ? 'mid' : 'ok') : ''}`}
-                      >
+                          className={`dw-stockbar ${
+                            system.memory.total
+                              ? system.memory.used / system.memory.total > 0.85
+                                ? ''
+                                : system.memory.used / system.memory.total > 0.6
+                                  ? 'is-mid'
+                                  : 'is-ok'
+                              : ''
+                          }`.trim()}
+                        >
+                          <i
+                            style={{
+                              width: `${Math.min(100, Math.round((system.memory.used / (system.memory.total || 1)) * 100))}%`,
+                            }}
+                          />
+                        </i>
+                      </span>
+                      <PwBadge tone="neutral">
+                        {faNum(
+                          Math.min(
+                            100,
+                            Math.round((system.memory.used / (system.memory.total || 1)) * 100),
+                          ),
+                        )}
+                        ٪
+                      </PwBadge>
+                    </div>
+                  )}
+                  {system?.disk && (
+                    <div className="dw-list-row">
+                      <span className="dw-thumb">
+                        <PwIcon name="database" size={15} />
+                      </span>
+                      <span className="dw-row-main">
+                        <b>فضای دیسک</b>
+                        <small>
+                          {gigabytes(system.disk.used)} از {gigabytes(system.disk.total)} گیگابایت
+                          اشغال‌شده
+                        </small>
                         <i
-                          style={{
-                            width: `${Math.min(100, Math.round((system.disk.used / (system.disk.total || 1)) * 100))}%`,
-                          }}
-                        />
-                      </i>
-                    </span>
-                    <span className="badge b-line">
-                      {faNum(
-                        Math.min(
-                          100,
-                          Math.round((system.disk.used / (system.disk.total || 1)) * 100),
-                        ),
-                      )}
-                      ٪
-                    </span>
-                  </div>
-                )}
+                          className={`dw-stockbar ${
+                            system.disk.total
+                              ? system.disk.used / system.disk.total > 0.85
+                                ? ''
+                                : system.disk.used / system.disk.total > 0.6
+                                  ? 'is-mid'
+                                  : 'is-ok'
+                              : ''
+                          }`.trim()}
+                        >
+                          <i
+                            style={{
+                              width: `${Math.min(100, Math.round((system.disk.used / (system.disk.total || 1)) * 100))}%`,
+                            }}
+                          />
+                        </i>
+                      </span>
+                      <PwBadge tone="neutral">
+                        {faNum(
+                          Math.min(
+                            100,
+                            Math.round((system.disk.used / (system.disk.total || 1)) * 100),
+                          ),
+                        )}
+                        ٪
+                      </PwBadge>
+                    </div>
+                  )}
+                </div>
               </div>
             </article>
           )}
         </div>
 
+        {/* 9) Inventory & Profit Lazy Charts */}
         {(canViewInventory || canViewProfit) && (
-          <div className="cols-2b">
+          <div className="dw-grid-2b">
             {canViewInventory && (
-              <article className="card">
-                <header className="card-h">
-                  <h3>گردش موجودی</h3>
-                  <small className="muted">ورود، خروج و مرجوعی روزانه</small>
-                </header>
-                <DashboardCharts.InventoryChart data={inventoryTrend} />
+              <article className="dw-panel">
+                <div className="dw-panel-head">
+                  <div className="dw-panel-head-title">
+                    <span className="dw-panel-icon">
+                      <PwIcon name="warehouse" size={17} />
+                    </span>
+                    <div className="dw-panel-head-text">
+                      <h3>گردش موجودی</h3>
+                      <small>ورود، خروج و مرجوعی روزانه</small>
+                    </div>
+                  </div>
+                </div>
+                <div className="dw-panel-body">
+                  <DashboardCharts.InventoryChart data={inventoryTrend} />
+                </div>
               </article>
             )}
             {canViewProfit && (
-              <article className="card">
-                <header className="card-h">
-                  <h3>روند سود ناخالص</h3>
-                  <small className="muted">فروش، هزینهٔ خرید و سود روزانه</small>
-                </header>
-                <DashboardCharts.ProfitChart data={profitTrend} />
+              <article className="dw-panel">
+                <div className="dw-panel-head">
+                  <div className="dw-panel-head-title">
+                    <span className="dw-panel-icon is-ok">
+                      <PwIcon name="trend-up" size={17} />
+                    </span>
+                    <div className="dw-panel-head-text">
+                      <h3>روند سود ناخالص</h3>
+                      <small>فروش، هزینهٔ خرید و سود روزانه</small>
+                    </div>
+                  </div>
+                </div>
+                <div className="dw-panel-body">
+                  <DashboardCharts.ProfitChart data={profitTrend} />
+                </div>
               </article>
             )}
           </div>
         )}
       </Suspense>
-      {notice && <div className="notice">{notice}</div>}
+
+      {/* 10) Backup Progress Modal */}
+      {backupOpen && (
+        <PwModalBackdrop onClose={() => setBackupOpen(false)}>
+          <div
+            className="pw-modal pw-modal--sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="پشتیبان‌گیری کامل"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pw-modal-head">
+              <div className="pw-modal-head-main">
+                <span className="pw-modal-head-icon">
+                  <PwIcon name="database" size={18} />
+                </span>
+                <div>
+                  <h2>پشتیبان‌گیری کامل</h2>
+                  <p>
+                    {backupError ||
+                      (backupDone
+                        ? 'فایل پشتیبان با موفقیت آماده شد.'
+                        : 'در حال آماده‌سازی دیتابیس و فایل‌های رسانه‌ای هستیم.')}
+                  </p>
+                </div>
+              </div>
+              <PwIconButton icon="x" label="بستن" onClick={() => setBackupOpen(false)} />
+            </div>
+            <div className="pw-modal-body">
+              <div className="dw-backup-track">
+                <span style={{ width: `${backupProgress}%` }} />
+              </div>
+              <div className="dw-backup-meta">
+                <strong>{faNum(backupProgress)}٪</strong>
+                <span>{backupDone ? 'تکمیل شد' : 'لطفاً پنجره را نبندید'}</span>
+              </div>
+            </div>
+            <div className="pw-modal-foot">
+              {backupDone && (
+                <>
+                  <PwButton
+                    variant="primary"
+                    icon="download"
+                    onClick={() =>
+                      void downloadFile('/settings/backup/download', 'salimvand-backup.tar.gz')
+                    }
+                  >
+                    دانلود فایل پشتیبان
+                  </PwButton>
+                  <PwButton
+                    variant="secondary"
+                    icon="external-link"
+                    onClick={async () => {
+                      try {
+                        const result = await api<{ data: { webViewLink?: string } }>(
+                          '/settings/backup/google-drive',
+                          { method: 'PUT' },
+                        );
+                        if (result.data.webViewLink) {
+                          window.open(result.data.webViewLink, '_blank', 'noopener,noreferrer');
+                        }
+                      } catch (error) {
+                        setBackupError((error as Error).message);
+                      }
+                    }}
+                  >
+                    ارسال به Google Drive
+                  </PwButton>
+                </>
+              )}
+              {(backupDone || backupError) && (
+                <PwButton variant="ghost" onClick={() => setBackupOpen(false)}>
+                  بستن
+                </PwButton>
+              )}
+            </div>
+          </div>
+        </PwModalBackdrop>
+      )}
+
+      {/* 11) Quick Debtor Payment Modal */}
+      {payingDebtor && (
+        <PwModalBackdrop onClose={() => setPayingDebtor(null)} closeDisabled={payBusy}>
+          <div
+            className="pw-modal pw-modal--sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`دریافت بدهی ${payingDebtor.name}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pw-modal-head">
+              <div className="pw-modal-head-main">
+                <span className="pw-modal-head-icon">
+                  <PwIcon name="wallet" size={18} />
+                </span>
+                <div>
+                  <h2>دریافت بدهی سریع</h2>
+                  <p>
+                    {payingDebtor.name} · مانده فعلی: {money(payingDebtor.debt)}
+                  </p>
+                </div>
+              </div>
+              <PwIconButton
+                icon="x"
+                label="بستن"
+                disabled={payBusy}
+                onClick={() => setPayingDebtor(null)}
+              />
+            </div>
+            <div className="pw-modal-body">
+              <div className="pw-field-grid">
+                <label className="pw-field">
+                  <span>مبلغ دریافتی (ریال)</span>
+                  <FaNumberInput
+                    aria-label="مبلغ دریافت بدهی"
+                    value={payAmount}
+                    onChange={setPayAmount}
+                  />
+                </label>
+                <label className="pw-field">
+                  <span>روش پرداخت</span>
+                  <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <option value="cash">نقدی (صندوق)</option>
+                    <option value="card">کارت‌خوان</option>
+                    <option value="transfer">انتقال بانکی</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div className="pw-modal-foot">
+              <PwButton variant="ghost" disabled={payBusy} onClick={() => setPayingDebtor(null)}>
+                انصراف
+              </PwButton>
+              <PwButton
+                variant="primary"
+                icon="check-circle"
+                disabled={payBusy}
+                onClick={() => void submitDebtorPayment()}
+              >
+                {payBusy ? 'در حال ثبت…' : 'ثبت دریافت بدهی'}
+              </PwButton>
+            </div>
+          </div>
+        </PwModalBackdrop>
+      )}
     </section>
   );
 }

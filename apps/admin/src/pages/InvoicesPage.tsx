@@ -1,122 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import '../products-workspace.css';
+import '../invoices-workspace.css';
+import { formatPersianNumber } from '@salimvand/shared';
 import {
   discountedUnitPrice,
   invoiceTotals,
   isValidIranMobile,
   lineRemaining,
-  money,
-  netInvoiceAmount,
   paymentTotal as sumPayments,
   persianNumber,
-  remainingDebt as debtLeft,
   type PaymentRow,
 } from '../lib/invoice-math';
 import { api, downloadFile, fetchAllPages } from '../lib/api';
-import { publicSiteUrl } from '../lib/public-site';
 import { paramsFromHash } from '../lib/admin-route';
-import { formatPersianNumber } from '@salimvand/shared';
-import { FaNumberInput } from '../components/FaNumberInput';
-import { JalaliDateInput } from '../components/JalaliDateInput';
-
-type Invoice = {
-  id: string;
-  number: string;
-  customerName?: string | null;
-  customerMobile?: string | null;
-  storeAddress?: string | null;
-  storePhone?: string | null;
-  customerAddress?: string | null;
-  subtotal: string;
-  discount: string;
-  discountPercent?: number;
-  total: string;
-  /** Sum of every return's refundAmount (serialized BigInt). */
-  returnedTotal?: string;
-  /** total - returnedTotal: what the customer effectively owes. */
-  netTotal?: string;
-  paidAmount: string;
-  paymentStatus: string;
-  status: string;
-  issuedAt: string;
-  /** Staff member who issued the invoice (summary rows carry their name). */
-  issuedBy?: { name: string } | null;
-  /** Archive rows are paginated summaries — line data only arrives with the
-   * detail view (fetchInvoiceDetail). */
-  items?: InvoiceItemRow[];
-  /** Line count on summary rows; avoids loading every line of every invoice. */
-  itemCount?: number;
-  returns?: ReturnRow[];
-  payments?: Array<{ amount: string; method: string; receivedAt?: string; paidAt?: string }>;
-};
-type StockOption = {
-  id: string;
-  barcode: string;
-  quantity: number;
-  salePrice: string;
-  location?: { code: string; name: string } | null;
-  product: { name: string; code: string };
-  /** brandId is nullable in the DB — legacy items can exist without a brand. */
-  brand: { name: string } | null;
-};
-type CustomerOption = {
-  id: string;
-  name: string;
-  mobile: string;
-  address?: string | null;
-  debt?: string | number;
-  invoiceCount?: number;
-};
-type InvoiceItemRow = {
-  id: string;
-  productName: string;
-  quantity: number;
-  returnedQuantity?: number;
-  unitPrice: string;
-  lineTotal: string;
-  inventoryItem?: { brand: { name: string } | null } | null;
-};
-type ReturnRow = {
-  id: string;
-  invoiceItemId: string;
-  quantity: number;
-  refundAmount: string;
-  reason: string;
-  restock: boolean;
-  createdAt: string;
-};
-type DraftLine = {
-  item: StockOption;
-  quantity: number;
-  lineDiscount: number;
-  /** Editable unit price — starts at the stock option's sale price. */
-  price: number;
-};
-type CreatedInvoice = {
-  id: string;
-  number: string;
-  publicToken: string;
-  publicShortCode: string;
-  total: number;
-  paid: number;
-  itemCount: number;
-  qrDataUrl?: string;
-};
-
-const methods = [
-  { value: 'cash', label: 'نقدی' },
-  { value: 'card', label: 'کارت‌خوان' },
-  { value: 'transfer', label: 'واریز بانکی' },
-  { value: 'credit', label: 'نسیه / چک' },
-];
-const labels: Record<string, string> = {
-  paid: 'پرداخت کامل',
-  partial: 'پرداخت بخشی',
-  unpaid: 'پرداخت‌نشده',
-  issued: 'صادرشده',
-  voided: 'باطل‌شده',
-};
-const shortLink = (code: string) => `${publicSiteUrl}/i/${code}`;
+import { PwButton, PwIcon, PwIconButton } from '../components/products-ui';
+import { ThermalReceiptModal } from '../components/ThermalReceiptModal';
+import type { ThermalInvoiceData } from '../lib/thermal-receipt';
+import {
+  InvoiceArchivePanel,
+} from './invoices/InvoiceArchivePanel';
+import { InvoiceExportStudioModal } from './invoices/InvoiceExportStudioModal';
+import {
+  InvoiceIssuePanel,
+} from './invoices/InvoiceIssuePanel';
+import {
+  InvoiceCreatedModal,
+  InvoiceDetailModal,
+  InvoiceLinkModal,
+  InvoicePayModal,
+  InvoiceReturnModal,
+  printReturnReceiptHtml,
+} from './invoices/InvoiceModals';
+import {
+  emptyCheckDraft,
+  invoiceNetAmount,
+  invoiceRemainingDebt,
+  shortInvoiceLink,
+  type CheckDraft,
+  type CreatedInvoice,
+  type CustomerOption,
+  type DraftLine,
+  type Invoice,
+  type InvoiceItemRow,
+  type InvoiceTab,
+  type NoticeTone,
+  type PaymentStatusFilter,
+  type StockOption,
+} from './invoices/InvoiceShared';
 
 export function InvoicesPage({
   canCreate = true,
@@ -130,28 +60,29 @@ export function InvoicesPage({
   canVoid?: boolean;
 }) {
   const [rows, setRows] = useState<Invoice[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
   const [options, setOptions] = useState<StockOption[]>([]);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [search, setSearch] = useState('');
-  /** The customer picked from the lookup — drives the customer bar chip. */
+  /** The customer picked from the lookup — drives the customer card chip. */
   const [pickedCustomer, setPickedCustomer] = useState<CustomerOption | null>(null);
   const [customerQuery, setCustomerQuery] = useState('');
-  // Inline customer registration (issue tab): the operator should never have
-  // to leave the invoice draft to file a new customer.
   const [customerBusy, setCustomerBusy] = useState(false);
-  /** True once the debounced lookup finished with zero matches — drives the
-   * "will be issued as a walk-in" hint under the name/mobile inputs. */
+  /** True once the debounced lookup finished with zero matches. */
   const [noCustomerMatch, setNoCustomerMatch] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [mobile, setMobile] = useState('');
   const [discount, setDiscount] = useState('');
   const [payments, setPayments] = useState<PaymentRow[]>([{ method: 'cash', amount: '' }]);
-  const [checksDraft, setChecksDraft] = useState([
-    { checkNumber: '', bank: '', branch: '', dueDate: '', amount: '' },
-  ]);
+  const [checksDraft, setChecksDraft] = useState<CheckDraft[]>([emptyCheckDraft()]);
+  const [issuingBusy, setIssuingBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
+
   const [paying, setPaying] = useState<Invoice | null>(null);
   const [viewing, setViewing] = useState<Invoice | null>(null);
+  const [viewingLoading, setViewingLoading] = useState(false);
+
   // Public-link dialog: shows the short tokenized link for one invoice.
   const [linkFor, setLinkFor] = useState<Invoice | null>(null);
   const [linkInfo, setLinkInfo] = useState<{
@@ -161,27 +92,30 @@ export function InvoicesPage({
     qrDataUrl?: string;
   } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'partial' | 'unpaid'>('all');
-  // Jalali date-range filter — JalaliDateInput hands back Gregorian yyyy-mm-dd.
+  const [exportStudioOpen, setExportStudioOpen] = useState(false);
+  const [thermalInvoice, setThermalInvoice] = useState<ThermalInvoiceData | null>(null);
+
+  const [statusFilter, setStatusFilter] = useState<PaymentStatusFilter>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  // Issuer filter: names come from the loaded archive rows, no extra endpoint.
   const [issuerFilter, setIssuerFilter] = useState('');
   const [invoiceQuery, setInvoiceQuery] = useState('');
   const [created, setCreated] = useState<CreatedInvoice | null>(null);
-  // Two tabs: issuing lives apart from the issued-invoices register so sellers
-  // can work the POS flow and the archive independently.
-  const [tab, setTab] = useState<'issue' | 'list'>(canCreate ? 'issue' : 'list');
-  // Addresses on the invoice (store snapshot + customer), editable later.
-  // Read-only store contact block from settings (issue-form hint).
+
+  const initialHashInvoice = paramsFromHash(window.location.hash).invoice;
+  const [tab, setTab] = useState<InvoiceTab>(
+    initialHashInvoice ? 'list' : canCreate ? 'issue' : 'list',
+  );
+
+  // Store contact block from settings (issue-form hint & header logo).
   const [storeAddress, setStoreAddress] = useState('');
   const [storePhone, setStorePhone] = useState('');
   const [storeLogoUrl, setStoreLogoUrl] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [addressDraft, setAddressDraft] = useState({ store: '', phone: '', customer: '' });
   const [addressBusy, setAddressBusy] = useState(false);
-  // Partial return dialog: one invoice line, qty 1..remaining, reason and a
-  // restock switch (damaged goods stay out of sellable stock).
+
+  // Partial return dialog: one invoice line, qty 1..remaining, reason + restock switch.
   const [returnLine, setReturnLine] = useState<{ invoice: Invoice; item: InvoiceItemRow } | null>(
     null,
   );
@@ -189,27 +123,29 @@ export function InvoicesPage({
   const [returnReason, setReturnReason] = useState('');
   const [returnRestock, setReturnRestock] = useState(true);
   const [returnBusy, setReturnBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const searchRef = useRef<HTMLInputElement | null>(null);
 
-  const load = () =>
-    // The archive endpoint is cursor-paginated (summaries only); drain the
-    // pages so client-side search across the whole history keeps working.
-    fetchAllPages<Invoice>('/invoices', { limit: 200 })
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null!);
+
+  const notify = (text: string, tone: NoticeTone = 'info') => {
+    setNotice(text ? { text, tone } : null);
+  };
+
+  const load = () => {
+    setArchiveLoading(true);
+    return fetchAllPages<Invoice>('/invoices', { limit: 200 })
       .then((data) => {
         setRows(data);
         return data;
       })
       .catch((error: Error) => {
-        setMessage(error.message);
+        notify(error.message, 'danger');
         return [] as Invoice[];
-      });
+      })
+      .finally(() => setArchiveLoading(false));
+  };
 
-  // The public link is stored hashed and is short + random — the invoice
-  // number never appears in it, so no customer can reach another invoice by
-  // editing the code. Issuing a new link invalidates the previous one and it
-  // stays valid for 30 days.
   const issueLink = async (invoice: Invoice) => {
     setLinkBusy(true);
     setLinkInfo(null);
@@ -228,31 +164,79 @@ export function InvoicesPage({
         );
         setLinkInfo({ ...info, qrDataUrl: qr.data.dataUrl });
       } catch {
-        setLinkInfo(info); // QR is a bonus; the link works without it.
+        setLinkInfo(info);
       }
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
       setLinkFor(null);
     } finally {
       setLinkBusy(false);
     }
   };
 
-  const copyInvoiceLink = () => {
-    if (!linkInfo) return;
-    void navigator.clipboard?.writeText(shortLink(linkInfo.shortCode));
-    setMessage('لینک فاکتور کپی شد');
+  const copyInvoiceLinkText = (code: string) => {
+    void navigator.clipboard?.writeText(shortInvoiceLink(code));
+    notify('لینک فاکتور کپی شد.', 'ok');
   };
 
   const downloadInvoicePdf = (invoice: Invoice) =>
     downloadFile(`/invoices/${invoice.id}/pdf`, `invoice-${invoice.number}.pdf`).catch(
-      (error: Error) => setMessage(error.message),
+      (error: Error) => notify(error.message, 'danger'),
     );
-  // Deep link from the global palette (#/invoices?invoice=<id>) opens the details.
+
+  const fetchInvoiceDetail = (invoice: Invoice): Promise<Invoice | null> =>
+    api<{ data: Invoice }>(`/invoices/${invoice.id}`)
+      .then((result) => {
+        const detail = result.data;
+        const returnedPerLine = new Map<string, number>();
+        let returnedTotal = 0;
+        for (const record of detail.returns ?? []) {
+          returnedPerLine.set(
+            record.invoiceItemId,
+            (returnedPerLine.get(record.invoiceItemId) ?? 0) + record.quantity,
+          );
+          returnedTotal += Number(record.refundAmount);
+        }
+        return {
+          ...detail,
+          itemCount: detail.items?.length ?? 0,
+          returnedTotal: String(returnedTotal),
+          netTotal: String(Number(detail.total) - returnedTotal),
+          items: (detail.items ?? []).map((item) => ({
+            ...item,
+            returnedQuantity: returnedPerLine.get(item.id) ?? 0,
+          })),
+        };
+      })
+      .catch(() => null);
+
+  const openViewing = (invoice: Invoice) => {
+    setViewing(invoice);
+    setViewingLoading(true);
+    setAddressDraft({
+      store: invoice.storeAddress ?? '',
+      phone: invoice.storePhone ?? '',
+      customer: invoice.customerAddress ?? '',
+    });
+    void fetchInvoiceDetail(invoice).then((detail) => {
+      setViewingLoading(false);
+      if (detail) {
+        setViewing((current) => (current && current.id === invoice.id ? detail : current));
+        setAddressDraft({
+          store: detail.storeAddress ?? '',
+          phone: detail.storePhone ?? '',
+          customer: detail.customerAddress ?? '',
+        });
+      }
+    });
+  };
+
+  // Deep link from the global palette or notifications (#/invoices?invoice=<id>).
   useEffect(() => {
     const openFromHash = () => {
       const invoiceId = paramsFromHash(window.location.hash).invoice;
       if (!invoiceId) return;
+      setTab('list');
       const match = rows.find((row) => row.id === invoiceId);
       if (match) openViewing(match);
       else
@@ -281,18 +265,14 @@ export function InvoicesPage({
       }>('/invoices/options')
         .then((result) => {
           setOptions(result.data);
-          // Store contact block from settings — shown read-only in the issue
-          // form; the server snapshots it onto the invoice automatically.
           if (result.storeAddress) setStoreAddress(result.storeAddress);
           if (result.storePhone) setStorePhone(result.storePhone);
           if (result.storeLogoUrl) setStoreLogoUrl(result.storeLogoUrl);
         })
-        .catch((error: Error) => setMessage(error.message));
+        .catch((error: Error) => notify(error.message, 'danger'));
   }, [canCreate]);
 
-  // Customer lookup is debounced: typing a mobile must not fire a request per key.
-  // The query comes from the NAME/MOBILE inputs themselves — typing there
-  // suggests existing customers; no separate search box is needed.
+  // Debounced customer lookup from the NAME/MOBILE inputs themselves.
   useEffect(() => {
     const query = customerQuery.trim();
     if (!canCreate || query.length < 2) {
@@ -314,55 +294,6 @@ export function InvoicesPage({
     return () => window.clearTimeout(handle);
   }, [canCreate, customerQuery]);
 
-  /** Files the typed-in customer right here in the issue tab. If the mobile
-   *  already belongs to a saved customer, that profile is picked instead of
-   *  creating a duplicate — and is never overwritten from the invoice draft. */
-  const registerCustomer = async () => {
-    const name = customerName.trim();
-    if (!name) return setMessage('نام مشتری را وارد کنید.');
-    if (!isValidIranMobile(mobile))
-      return setMessage('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.');
-    setCustomerBusy(true);
-    try {
-      const found = await api<{ data: CustomerOption[] }>(
-        `/customers?search=${encodeURIComponent(mobile)}`,
-      );
-      const exact = found.data.find((entry) => entry.mobile === mobile);
-      if (exact) {
-        pickCustomer(exact);
-        setMessage('این شماره قبلاً ثبت شده بود؛ همان پروندهٔ مشتری انتخاب شد.');
-        return;
-      }
-      const created = await api<{
-        data: { id: string; name: string; mobile: string; address?: string | null };
-      }>('/customers', {
-        method: 'POST',
-        body: JSON.stringify({ name, mobile, address: customerAddress.trim() || undefined }),
-      });
-      pickCustomer({ ...created.data, debt: '0', invoiceCount: 0 });
-      setMessage(`مشتری «${name}» ثبت شد و به فاکتور متصل گردید.`);
-    } catch (error) {
-      // A duplicate race (someone else saved this mobile a moment ago): pick
-      // the existing profile instead of failing the draft.
-      try {
-        const again = await api<{ data: CustomerOption[] }>(
-          `/customers?search=${encodeURIComponent(mobile)}`,
-        );
-        const exact = again.data.find((entry) => entry.mobile === mobile);
-        if (exact) {
-          pickCustomer(exact);
-          setMessage('این شماره هم‌اکنون ثبت شد؛ پروندهٔ مشتری انتخاب گردید.');
-          return;
-        }
-      } catch {
-        /* fall through to the original error */
-      }
-      setMessage((error as Error).message);
-    } finally {
-      setCustomerBusy(false);
-    }
-  };
-
   const pickCustomer = (customer: CustomerOption) => {
     setPickedCustomer(customer);
     setCustomerName(customer.name);
@@ -373,41 +304,59 @@ export function InvoicesPage({
     setNoCustomerMatch(false);
   };
 
-  const candidates = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    return options
-      .filter(
-        (item) =>
-          item.quantity > 0 &&
-          !lines.some((line) => line.item.id === item.id) &&
-          (!query ||
-            `${item.product.name} ${item.product.code} ${item.barcode} ${item.brand?.name ?? ''}`
-              .toLocaleLowerCase()
-              .includes(query)),
-      )
-      .slice(0, 12);
-  }, [options, search, lines]);
+  const clearPickedCustomer = () => {
+    setPickedCustomer(null);
+    setCustomerName('');
+    setMobile('');
+    setCustomerQuery('');
+    setCustomerAddress('');
+    setNoCustomerMatch(false);
+  };
 
-  /** Scan results grouped per product; each brand under it is a pickable row. */
-  const candidateGroups = useMemo(() => {
-    const groups: Array<{ key: string; name: string; code: string; brands: StockOption[] }> = [];
-    for (const option of candidates) {
-      const key = `${option.product.code}::${option.product.name}`;
-      const group = groups.find((entry) => entry.key === key);
-      if (group) group.brands.push(option);
-      else
-        groups.push({
-          key,
-          name: option.product.name,
-          code: option.product.code,
-          brands: [option],
-        });
+  const registerCustomer = async () => {
+    const name = customerName.trim();
+    if (!name) return notify('نام مشتری را وارد کنید.', 'warn');
+    if (!isValidIranMobile(mobile))
+      return notify('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.', 'warn');
+    setCustomerBusy(true);
+    try {
+      const found = await api<{ data: CustomerOption[] }>(
+        `/customers?search=${encodeURIComponent(mobile)}`,
+      );
+      const exact = found.data.find((entry) => entry.mobile === mobile);
+      if (exact) {
+        pickCustomer(exact);
+        notify('این شماره قبلاً ثبت شده بود؛ همان پروندهٔ مشتری انتخاب شد.', 'info');
+        return;
+      }
+      const createdRes = await api<{
+        data: { id: string; name: string; mobile: string; address?: string | null };
+      }>('/customers', {
+        method: 'POST',
+        body: JSON.stringify({ name, mobile, address: customerAddress.trim() || undefined }),
+      });
+      pickCustomer({ ...createdRes.data, debt: '0', invoiceCount: 0 });
+      notify(`مشتری «${name}» ثبت شد و به فاکتور متصل گردید.`, 'ok');
+    } catch (error) {
+      try {
+        const again = await api<{ data: CustomerOption[] }>(
+          `/customers?search=${encodeURIComponent(mobile)}`,
+        );
+        const exact = again.data.find((entry) => entry.mobile === mobile);
+        if (exact) {
+          pickCustomer(exact);
+          notify('این شماره هم‌اکنون ثبت شد؛ پروندهٔ مشتری انتخاب گردید.', 'info');
+          return;
+        }
+      } catch {
+        /* fall through to original error */
+      }
+      notify((error as Error).message, 'danger');
+    } finally {
+      setCustomerBusy(false);
     }
-    return groups;
-  }, [candidates]);
+  };
 
-  const lineTotal = (line: DraftLine) =>
-    invoiceTotals([{ salePrice: line.price, quantity: line.quantity, lineDiscount: 0 }], 0).total;
   const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
   const grossSubtotal = lines.reduce(
     (sum, line) => sum + Math.max(0, line.price) * Math.max(1, line.quantity),
@@ -423,15 +372,15 @@ export function InvoicesPage({
     discountAmount,
   );
   const paymentTotal = sumPayments(payments);
-  const remainingDebt = debtLeft(total, payments);
 
   const addLine = (item: StockOption, qty = 1) => {
-    if (!Number.isInteger(qty) || qty <= 0) return setMessage('تعداد باید عدد صحیح مثبت باشد');
+    if (!Number.isInteger(qty) || qty <= 0) return notify('تعداد باید عدد صحیح مثبت باشد', 'warn');
     const existing = lines.find((line) => line.item.id === item.id);
     const nextQty = (existing?.quantity ?? 0) + qty;
     if (nextQty > item.quantity)
-      return setMessage(
-        `موجودی ${item.product.name} فقط ${formatPersianNumber(item.quantity)} عدد است`,
+      return notify(
+        `موجودی ${item.product.name} فقط ${formatPersianNumber(item.quantity)} عدد است.`,
+        'warn',
       );
     setLines((current) =>
       existing
@@ -439,15 +388,17 @@ export function InvoicesPage({
         : [...current, { item, quantity: qty, lineDiscount: 0, price: Number(item.salePrice) }],
     );
     setSearch('');
-    setMessage('');
+    setNotice(null);
   };
 
-  const setLine = (id: string, patch: Partial<DraftLine>) =>
+  const patchLine = (id: string, patch: Partial<DraftLine>) =>
     setLines((current) =>
       current.map((line) => (line.item.id === id ? { ...line, ...patch } : line)),
     );
 
-  /** «پاک کردن» — wipes the whole draft (customer, lines, payments). */
+  const removeLine = (id: string) =>
+    setLines((current) => current.filter((entry) => entry.item.id !== id));
+
   const resetForm = () => {
     setLines([]);
     setSearch('');
@@ -456,41 +407,38 @@ export function InvoicesPage({
     setMobile('');
     setCustomerQuery('');
     setCustomerAddress('');
+    setNoCustomerMatch(false);
     setDiscount('');
     setPayments([{ method: 'cash', amount: '' }]);
-    setMessage('');
+    setChecksDraft([emptyCheckDraft()]);
+    setScanning(false);
+    setNotice(null);
     searchRef.current?.focus();
   };
 
-  // A barcode gun types the code and then sends Enter: resolve it without a click.
-  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    const exact = options.find((item) => item.barcode === search.trim());
-    if (exact) return addLine(exact, 1);
-    if (candidates.length === 1) return addLine(candidates[0], 1);
-    setMessage(
-      candidates.length
-        ? 'چند قلم پیدا شد؛ یکی را انتخاب کنید.'
-        : 'قلمی با این نام یا بارکد پیدا نشد.',
+  const onSearchEnterMiss = (hasCandidates: boolean) => {
+    notify(
+      hasCandidates ? 'چند قلم پیدا شد؛ یکی را از لیست انتخاب کنید.' : 'قلمی با این نام یا بارکد پیدا نشد.',
+      'warn',
     );
   };
 
-  const onScanned = async (code: string) => {
+  const onScannedCode = (code: string) => {
     setScanning(false);
     const exact = options.find((item) => item.barcode === code.trim());
-    if (!exact) return setMessage(`بارکد ${code} در موجودی ثبت نشده است`);
+    if (!exact) return notify(`بارکد ${code} در موجودی ثبت نشده است.`, 'warn');
     addLine(exact, 1);
   };
 
-  const create = async () => {
-    if (!lines.length) return setMessage('حداقل یک قلم برای فاکتور انتخاب کنید');
+  const createInvoice = async () => {
+    if (!lines.length) return notify('حداقل یک قلم برای فاکتور انتخاب کنید.', 'warn');
     if (lines.some((line) => !Number.isFinite(line.price) || line.price <= 0))
-      return setMessage('قیمت واحد همهٔ اقلام باید بیشتر از صفر باشد');
-    if (discountValue > subtotal) return setMessage('تخفیف نمی‌تواند از جمع اقلام بیشتر باشد');
-    if (paymentTotal > total) return setMessage('مجموع دریافتی از مبلغ فاکتور بیشتر است');
+      return notify('قیمت واحد همهٔ اقلام باید بیشتر از صفر باشد.', 'warn');
+    if (discountValue > subtotal) return notify('تخفیف نمی‌تواند از جمع اقلام بیشتر باشد.', 'warn');
+    if (paymentTotal > total) return notify('مجموع دریافتی از مبلغ فاکتور بیشتر است.', 'warn');
     if (mobile && !isValidIranMobile(mobile))
-      return setMessage('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد');
+      return notify('شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.', 'warn');
+    setIssuingBusy(true);
     try {
       const response = await api<{
         data: { id: string; number: string; publicToken: string; publicShortCode: string };
@@ -499,16 +447,12 @@ export function InvoicesPage({
         body: JSON.stringify({
           customerName: customerName || undefined,
           customerMobile: mobile || undefined,
-          // Store address/phone are NOT sent: the server snapshots them from
-          // the settings store profile on its own.
           customerAddress: customerAddress.trim() || undefined,
           discount: discountValue,
           discountPercent,
           items: lines.map((line) => ({
             inventoryItemId: line.item.id,
             quantity: line.quantity,
-            // Per-line price edits and discounts are folded into the unit
-            // price, the only money field the API accepts.
             unitPrice: discountedUnitPrice(line.price, line.quantity, line.lineDiscount),
           })),
         }),
@@ -545,23 +489,46 @@ export function InvoicesPage({
         itemCount: lines.length,
         qrDataUrl: qr.data.dataUrl,
       });
-      setMessage('فاکتور صادر شد و موجودی به‌صورت اتمیک در Ledger ثبت شد.');
+      notify('فاکتور صادر شد و موجودی به‌صورت اتمیک در Ledger ثبت شد.', 'ok');
       setLines([]);
       setPickedCustomer(null);
       setCustomerName('');
       setMobile('');
       setCustomerQuery('');
       setCustomerAddress('');
+      setNoCustomerMatch(false);
       setDiscount('');
       setPayments([{ method: 'cash', amount: '' }]);
+      setChecksDraft([emptyCheckDraft()]);
+      setScanning(false);
       await load();
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
+    } finally {
+      setIssuingBusy(false);
     }
   };
 
-  const pay = async () => {
-    if (!paying || !payAmountValid()) return;
+  const openQuickPay = (invoice: Invoice) => {
+    setPaying(invoice);
+    setPayments([
+      {
+        method: 'cash',
+        amount: String(Math.max(0, invoiceNetAmount(invoice) - Number(invoice.paidAmount || 0))),
+      },
+    ]);
+    setChecksDraft([emptyCheckDraft()]);
+  };
+
+  const closePayModal = () => {
+    setPaying(null);
+    setPayments([{ method: 'cash', amount: '' }]);
+    setChecksDraft([emptyCheckDraft()]);
+  };
+
+  const submitPay = async () => {
+    if (!paying || !payments.some((row) => Number(row.amount) > 0)) return;
+    setPayBusy(true);
     try {
       for (const row of payments) {
         const amount = Math.round(Number(row.amount) || 0);
@@ -582,59 +549,16 @@ export function InvoicesPage({
           }),
         });
       }
-      setMessage('پرداخت ثبت و در Audit Log نوشته شد.');
-      setPaying(null);
-      setPayments([{ method: 'cash', amount: '' }]);
+      notify('پرداخت ثبت و در تاریخچه ثبت شد.', 'ok');
+      closePayModal();
       await load();
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
+    } finally {
+      setPayBusy(false);
     }
   };
-  const payAmountValid = () => payments.some((row) => Number(row.amount) > 0);
 
-  /** Opens the invoice detail modal with a fresh address draft. */
-  /** Archive rows are summaries; the detail view (lines + returns + per-line
-   * returnedQuantity) is fetched on demand and cached onto the row. */
-  const fetchInvoiceDetail = (invoice: Invoice): Promise<Invoice | null> =>
-    api<{ data: Invoice }>(`/invoices/${invoice.id}`)
-      .then((result) => {
-        const detail = result.data;
-        const returnedPerLine = new Map<string, number>();
-        let returnedTotal = 0;
-        for (const record of detail.returns ?? []) {
-          returnedPerLine.set(
-            record.invoiceItemId,
-            (returnedPerLine.get(record.invoiceItemId) ?? 0) + record.quantity,
-          );
-          returnedTotal += Number(record.refundAmount);
-        }
-        return {
-          ...detail,
-          itemCount: detail.items?.length ?? 0,
-          returnedTotal: String(returnedTotal),
-          netTotal: String(Number(detail.total) - returnedTotal),
-          items: (detail.items ?? []).map((item) => ({
-            ...item,
-            returnedQuantity: returnedPerLine.get(item.id) ?? 0,
-          })),
-        };
-      })
-      .catch(() => null);
-
-  const openViewing = (invoice: Invoice) => {
-    setViewing(invoice);
-    setAddressDraft({
-      store: invoice.storeAddress ?? '',
-      phone: invoice.storePhone ?? '',
-      customer: invoice.customerAddress ?? '',
-    });
-    void fetchInvoiceDetail(invoice).then((detail) => {
-      // Only upgrade the modal if the user is still on this invoice.
-      setViewing((current) => (current && current.id === invoice.id && detail ? detail : current));
-    });
-  };
-
-  /** Addresses stay editable after issue (store snapshot / customer address). */
   const saveAddresses = async () => {
     if (!viewing) return;
     setAddressBusy(true);
@@ -647,45 +571,25 @@ export function InvoicesPage({
           customerAddress: addressDraft.customer,
         }),
       });
-      setMessage(`آدرس‌های فاکتور ${formatPersianNumber(viewing.number)} ذخیره شد.`);
+      notify(`آدرس‌های فاکتور ${formatPersianNumber(viewing.number)} ذخیره شد.`, 'ok');
       await load();
-      // The archive row is a summary — refresh the open modal from the detail.
       const detail = await fetchInvoiceDetail(viewing);
       if (detail) setViewing(detail);
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
     } finally {
       setAddressBusy(false);
     }
   };
 
-  /** Partial return of ONE line: 1 of 3 brake pads can go back while 2 stay. */
   const openReturn = (invoice: Invoice, item: InvoiceItemRow) => {
     const remaining = lineRemaining(item.quantity, item.returnedQuantity);
-    if (invoice.status === 'voided') return setMessage('فاکتور باطل‌شده قابل مرجوعی نیست');
-    if (remaining <= 0) return setMessage('این قلم کاملاً برگشت خورده است');
+    if (invoice.status === 'voided') return notify('فاکتور باطل‌شده قابل مرجوعی نیست.', 'warn');
+    if (remaining <= 0) return notify('این قلم کاملاً برگشت خورده است.', 'warn');
     setReturnLine({ invoice, item });
     setReturnQty('1');
     setReturnReason('');
     setReturnRestock(true);
-  };
-
-  const printReturnReceipt = (
-    invoice: Invoice,
-    item: InvoiceItemRow,
-    quantity: number,
-    reason: string,
-    restock: boolean,
-  ) => {
-    const win = window.open('', '_blank', 'width=800,height=700');
-    if (!win) return;
-    const date = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full', timeStyle: 'short' }).format(
-      new Date(),
-    );
-    win.document.write(
-      `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>رسید مرجوعی ${invoice.number}</title><style>body{font-family:Vazirmatn,Tahoma,sans-serif;color:#17243b;padding:28px;max-width:760px;margin:auto}.head{display:flex;justify-content:space-between;border-bottom:3px solid #173b63;padding-bottom:14px}.brand{font-size:21px;font-weight:800;color:#173b63}h1{font-size:19px;margin:28px 0 8px}.meta{color:#64748b;font-size:11px;margin-bottom:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccd5df;padding:10px;text-align:right}th{background:#edf2f7}.note{margin-top:20px;padding:12px;background:#f5f8fb;border-radius:8px;font-size:12px}.sign{display:flex;justify-content:space-between;margin-top:70px;font-size:11px;color:#64748b}@media print{body{padding:0}}</style></head><body><div class="head"><span class="brand">فروشگاه سلیم وند</span><span>رسید مرجوعی کالا</span></div><h1>رسید مرجوعی فاکتور ${invoice.number}</h1><div class="meta">مشتری: ${invoice.customerName ?? 'حضوری'} · تاریخ ثبت: ${date}</div><table><thead><tr><th>محصول</th><th>تعداد</th><th>مبلغ برگشت</th><th>مقصد کالا</th></tr></thead><tbody><tr><td>${item.productName}</td><td>${quantity}</td><td>${money(Number(item.unitPrice) * quantity)}</td><td>${restock ? 'بازگشت به انبار' : 'ضایعات'}</td></tr></tbody></table><div class="note"><b>دلیل مرجوعی:</b> ${reason}</div><div class="sign"><span>امضای مشتری</span><span>امضای فروشگاه</span></div><script>window.onload=()=>setTimeout(()=>window.print(),250)</script></body></html>`,
-    );
-    win.document.close();
   };
 
   const submitReturn = async () => {
@@ -694,8 +598,8 @@ export function InvoicesPage({
     const qty = Number(returnQty);
     const reason = returnReason.trim();
     if (!Number.isInteger(qty) || qty <= 0 || qty > remaining)
-      return setMessage(`تعداد برگشت باید بین ۱ تا ${formatPersianNumber(remaining)} باشد`);
-    if (!reason) return setMessage('دلیل مرجوعی الزامی است');
+      return notify(`تعداد برگشت باید بین ۱ تا ${formatPersianNumber(remaining)} باشد.`, 'warn');
+    if (!reason) return notify('دلیل مرجوعی الزامی است.', 'warn');
     setReturnBusy(true);
     try {
       await api(`/invoices/${returnLine.invoice.id}/returns`, {
@@ -707,14 +611,12 @@ export function InvoicesPage({
           restock: returnRestock,
         }),
       });
-      printReturnReceipt(returnLine.invoice, returnLine.item, qty, reason, returnRestock);
-      setMessage(
-        `${qty} عدد «${returnLine.item.productName}» برگشت خورده شد؛ مبلغ فاکتور کم شد${
-          returnRestock ? ' و قطعه به دارایی انبار برگشت' : ' (خراب — به انبار برنگشت)'
-        }.`,
+      printReturnReceiptHtml(returnLine.invoice, returnLine.item, qty, reason, returnRestock);
+      notify(
+        `${formatPersianNumber(qty)} عدد «${returnLine.item.productName}» برگشت خورده شد؛ مبلغ فاکتور کم شد${returnRestock ? ' و قطعه به دارایی انبار برگشت.' : ' (خراب — به انبار برنگشت).'}`,
+        'ok',
       );
       const updated = await load();
-      // Refresh the open modal with fresh line data (the list row is a summary).
       const refreshed = updated.find((row) => row.id === returnLine.invoice.id);
       if (viewing && refreshed) {
         const detail = await fetchInvoiceDetail(refreshed);
@@ -722,38 +624,52 @@ export function InvoicesPage({
       }
       setReturnLine(null);
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
     } finally {
       setReturnBusy(false);
     }
   };
 
-  // Resending rotates the short link, so the operator gets the new URL to hand over.
-  const resend = async (invoice: Invoice) => {
-    const mobile = window.prompt('شمارهٔ موبایل گیرنده (خالی = شمارهٔ ثبت‌شدهٔ فاکتور)') ?? '';
+  const resendSms = async (invoice: Invoice) => {
+    const targetMobile =
+      window.prompt('شمارهٔ موبایل گیرنده (خالی = شمارهٔ ثبت‌شدهٔ فاکتور)') ?? '';
     try {
       const result = await api<{ data: { publicShortCode: string } }>(
         `/invoices/${invoice.id}/resend-sms`,
-        { method: 'POST', body: JSON.stringify(mobile ? { mobile } : {}) },
+        { method: 'POST', body: JSON.stringify(targetMobile ? { mobile: targetMobile } : {}) },
       );
-      const link = shortLink(result.data.publicShortCode);
-      setMessage(
+      const link = shortInvoiceLink(result.data.publicShortCode);
+      notify(
         `پیامک فاکتور ${formatPersianNumber(invoice.number)} در صف ارسال قرار گرفت. لینک جدید: ${link}`,
+        'ok',
       );
       void navigator.clipboard?.writeText(link);
     } catch (error) {
-      setMessage((error as Error).message);
+      notify((error as Error).message, 'danger');
     }
   };
 
-  // The archive is searchable the moment you type — number, name or mobile —
-  // and narrows by a Jalali date range (whole days, inclusive).
+  const voidInvoice = async (invoice: Invoice) => {
+    if (!window.confirm('فاکتور باطل شود و اقلام به موجودی انبار برگردند؟')) return;
+    try {
+      await api(`/invoices/${invoice.id}/void`, { method: 'POST' });
+      notify('فاکتور باطل و موجودی اقلام به انبار برگشت داده شد.', 'ok');
+      await load();
+    } catch (error) {
+      notify((error as Error).message, 'danger');
+    }
+  };
+
   const filteredRows = useMemo(() => {
     const query = invoiceQuery.trim().toLocaleLowerCase();
     const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
     const toTime = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
     return rows
-      .filter((invoice) => statusFilter === 'all' || invoice.paymentStatus === statusFilter)
+      .filter((invoice) => {
+        if (statusFilter === 'all') return true;
+        if (invoice.status === 'voided') return false;
+        return invoice.paymentStatus === statusFilter;
+      })
       .filter((invoice) => !issuerFilter || (invoice.issuedBy?.name ?? '') === issuerFilter)
       .filter((invoice) => {
         if (fromTime == null && toTime == null) return true;
@@ -769,8 +685,6 @@ export function InvoicesPage({
       );
   }, [rows, statusFilter, invoiceQuery, dateFrom, dateTo, issuerFilter]);
 
-  // Unique issuer names across the whole loaded archive (not the filtered
-  // subset, so picking a filter never shrinks the option list).
   const issuers = useMemo(
     () =>
       Array.from(
@@ -781,1619 +695,397 @@ export function InvoicesPage({
     [rows],
   );
 
-  const net = (invoice: Invoice) => netInvoiceAmount(invoice.total, invoice.netTotal);
-  const returnedOf = (invoice: Invoice) => Number(invoice.returnedTotal ?? 0);
+  const clearArchiveFilters = () => {
+    setInvoiceQuery('');
+    setStatusFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setIssuerFilter('');
+  };
 
-  /** Shamsi date + HH:mm for the list column — Persian digits via fa-IR. */
-  const jalaliDateTime = (iso: string) => {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return { date: '—', time: '' };
-    return {
-      date: date.toLocaleDateString('fa-IR'),
-      time: date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
-    };
+  const startNewInvoice = () => {
+    if (!canCreate) return;
+    setTab('issue');
+    window.setTimeout(() => searchRef.current?.focus(), 20);
+  };
+
+  const openThermalForInvoice = async (invoice: Invoice) => {
+    try {
+      const detail = invoice.items?.length ? invoice : (await fetchInvoiceDetail(invoice)) ?? invoice;
+      setThermalInvoice({
+        id: detail.id,
+        number: detail.number,
+        issuedAt: detail.issuedAt,
+        customerName: detail.customerName,
+        customerMobile: detail.customerMobile,
+        storeAddress: detail.storeAddress || storeAddress || null,
+        storePhone: detail.storePhone || storePhone || null,
+        subtotal: detail.subtotal,
+        discount: detail.discount,
+        discountPercent: detail.discountPercent,
+        total: detail.total,
+        paidAmount: detail.paidAmount,
+        returnedTotal: detail.returnedTotal ?? '0',
+        issuedByName: detail.issuedBy?.name ?? null,
+        items: detail.items?.map((item) => ({
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+        })),
+        payments: detail.payments,
+      });
+    } catch (error) {
+      notify((error as Error).message, 'danger');
+    }
+  };
+
+  const openThermalForCreated = (createdInv: CreatedInvoice) => {
+    setThermalInvoice({
+      id: createdInv.id,
+      number: createdInv.number,
+      issuedAt: new Date().toISOString(),
+      customerName: customerName.trim() || pickedCustomer?.name || 'مشتری حضوری',
+      customerMobile: mobile.trim() || pickedCustomer?.mobile || null,
+      storeAddress: storeAddress || null,
+      storePhone: storePhone || null,
+      total: createdInv.total,
+      paidAmount: createdInv.paid,
+      publicShortCode: createdInv.publicShortCode,
+      qrDataUrl: createdInv.qrDataUrl ?? null,
+      items: lines.map((line) => {
+        const unit = discountedUnitPrice(line.price, line.quantity, line.lineDiscount);
+        return {
+          productName: line.item.product.name,
+          quantity: line.quantity,
+          unitPrice: String(unit),
+          lineTotal: String(Math.round(Number(unit) * line.quantity)),
+        };
+      }),
+      payments: payments
+        .filter((p) => Number(p.amount) > 0)
+        .map((p) => ({ method: p.method, amount: p.amount })),
+    });
   };
 
   return (
-    <section className="invoices-page">
-      <div className="page-title">
-        <div>
-          <h1 className="invoice-page-heading">
-            {storeLogoUrl && <img src={storeLogoUrl} alt="فروشگاه سلیم‌وند" />}فروش و فاکتورها
-          </h1>
-          <p className="muted">
-            {tab === 'issue'
-              ? 'صدور فاکتور چندقلمی با اسکنر، مصرف اتمیک موجودی و پرداخت چندروشه'
-              : 'جست‌وجوی فاکتور، مشاهده، لینک امن و ثبت برگشت جزیی اقلام'}
-          </p>
+    <section className="invoices-page invoices-workspace">
+      {/* 1) Unified Workspace Header — identical rhythm to «محصولات و انبار» */}
+      <header className="pw-header">
+        <div className="pw-header-title">
+          <span className={`pw-header-emblem ${storeLogoUrl ? 'has-logo' : ''}`.trim()}>
+            {storeLogoUrl ? (
+              <img src={storeLogoUrl} alt="فروشگاه سلیم‌وند" />
+            ) : (
+              <PwIcon name="receipt" size={20} />
+            )}
+          </span>
+          <div className="pw-header-text">
+            <h1>فروش و فاکتورها</h1>
+            <div className="pw-header-sub">
+              <span>صدور فاکتور، پرداخت چندروشه، مرجوعی و آرشیو فروش</span>
+              <span className="pw-header-dot">·</span>
+              <span>
+                <b>{persianNumber(rows.length)}</b> فاکتور
+              </span>
+            </div>
+          </div>
         </div>
-        <span className="count">{persianNumber(rows.length)} فاکتور</span>
-      </div>
 
-      <nav className="settings-tabs seg-tabs" aria-label="بخش‌های فروش">
-        {canCreate && (
+        <div className="pw-header-actions">
+          {canCreate && (
+            <PwButton variant="primary" size="md" icon="plus" onClick={startNewInvoice}>
+              صدور فاکتور جدید
+            </PwButton>
+          )}
+          <PwButton
+            variant="secondary"
+            size="md"
+            icon="share"
+            onClick={() => setExportStudioOpen(true)}
+          >
+            خروجی و گزارش
+          </PwButton>
+          <PwButton
+            variant="secondary"
+            size="md"
+            icon="refresh"
+            disabled={archiveLoading}
+            onClick={() => void load()}
+          >
+            {archiveLoading ? 'در حال بارگذاری…' : 'بروزرسانی آرشیو'}
+          </PwButton>
+        </div>
+      </header>
+
+      {/* 2) Unified Tab Switcher — identical to «محصولات و انبار» */}
+      <div className="pw-nav-bar">
+        <div className="pw-nav-tabs" role="tablist" aria-label="بخش‌های فروش و فاکتورها">
+          {canCreate && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'issue'}
+              className={`pw-nav-tab ${tab === 'issue' ? 'is-active' : ''}`.trim()}
+              onClick={() => setTab('issue')}
+            >
+              <PwIcon name="receipt" size={15} />
+              <span>صدور فاکتور</span>
+              {lines.length > 0 && (
+                <span className="pw-nav-count">{persianNumber(lines.length)} قلم</span>
+              )}
+            </button>
+          )}
           <button
             type="button"
-            className={tab === 'issue' ? 'active' : ''}
-            onClick={() => setTab('issue')}
-            aria-current={tab === 'issue' ? 'true' : undefined}
+            role="tab"
+            aria-selected={tab === 'list'}
+            className={`pw-nav-tab ${tab === 'list' ? 'is-active' : ''}`.trim()}
+            onClick={() => setTab('list')}
           >
-            <b>صدور فاکتور</b>
-            <small>ثبت فروش جدید با بارکدخوان و پرداخت چندروشه</small>
+            <PwIcon name="history" size={15} />
+            <span>فاکتورهای صادر شده</span>
+            <span className="pw-nav-count">{persianNumber(rows.length)}</span>
           </button>
-        )}
-        <button
-          type="button"
-          className={tab === 'list' ? 'active' : ''}
-          onClick={() => setTab('list')}
-          aria-current={tab === 'list' ? 'true' : undefined}
+        </div>
+
+        <div className="pw-nav-meta">
+          {tab === 'issue' && lines.length > 0 ? (
+            <span>
+              پیش‌نویس فعال: <b>{persianNumber(lines.length)}</b> قلم · جمع{' '}
+              <b>{new Intl.NumberFormat('fa-IR').format(Math.round(total))} ریال</b>
+            </span>
+          ) : tab === 'list' && statusFilter !== 'all' ? (
+            <span>
+              فیلتر فعال: <b>{persianNumber(filteredRows.length)}</b> فاکتور
+            </span>
+          ) : (
+            <span>
+              {tab === 'issue'
+                ? 'ثبت سریع فروش با بارکدخوان و پرداخت چندروشه'
+                : 'جست‌وجو، پیگیری بدهی، برگشت جزیی و لینک امن مشتری'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* 3) Dismissible Semantic Notice Banner */}
+      {notice && (
+        <div
+          className={`notice is-${notice.tone}`}
+          role={notice.tone === 'danger' ? 'alert' : 'status'}
         >
-          <b>فاکتورهای صادر شده</b>
-          <small>آرشیو، جست‌وجو، برگشت جزیی اقلام و لینک امن</small>
-        </button>
-      </nav>
-
-      {message && <div className="notice">{message}</div>}
-
-      {created && (
-        <div className="modal-mask" role="dialog" aria-modal="true" aria-label="فاکتور صادر شد">
-          <div className="modal-mask-panel success-modal">
-            <div className="success-box">
-              <span className="ok">✓</span>
-              <h2>فاکتور صادر شد</h2>
-              <p className="muted">
-                شمارهٔ فاکتور <b className="mono">{formatPersianNumber(created.number)}</b>
-              </p>
-              <div className="kv">
-                <span className="k">مبلغ</span>
-                <span className="v">{money(created.total)}</span>
-              </div>
-              <div className="kv">
-                <span className="k">دریافتی</span>
-                <span className="v">{money(created.paid)}</span>
-              </div>
-              {created.total - created.paid > 0 && (
-                <div className="kv">
-                  <span className="k">باقی‌مانده (بدهی)</span>
-                  <span className="v warn-text">{money(created.total - created.paid)}</span>
-                </div>
-              )}
-              <div className="kv">
-                <span className="k">کسر از انبار</span>
-                <span className="v">
-                  {persianNumber(created.itemCount)} ردیف · ثبت در دفتر تراکنش‌ها ✓
-                </span>
-              </div>
-              {created.qrDataUrl ? (
-                <img className="success-qr" src={created.qrDataUrl} alt="QR فاکتور" />
-              ) : null}
-              <input
-                className="success-link"
-                readOnly
-                dir="ltr"
-                value={shortLink(created.publicShortCode)}
-                onFocus={(event) => event.currentTarget.select()}
-              />
-            </div>
-            <div className="success-actions">
-              <button
-                className="button-primary"
-                onClick={() => {
-                  setCreated(null);
-                  searchRef.current?.focus();
-                }}
-              >
-                فاکتور بعدی
-              </button>
-              <button
-                className="outline"
-                onClick={() =>
-                  downloadFile(
-                    `/invoices/${created.id}/pdf`,
-                    `invoice-${created.number}.pdf`,
-                  ).catch((error: Error) => setMessage(error.message))
-                }
-              >
-                دانلود PDF
-              </button>
-              <button
-                className="outline"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(shortLink(created.publicShortCode))
-                }
-              >
-                کپی لینک
-              </button>
-              <a
-                className="outline"
-                target="_blank"
-                rel="noreferrer"
-                href={shortLink(created.publicShortCode)}
-              >
-                مشاهده
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'issue' && canCreate && (
-        <div className="inv-issue">
-          {/* Customer bar: picked-customer chip or inline walk-in fields */}
-          <div className="cust-bar">
-            <span className="lab">مشتری</span>
-            {pickedCustomer ? (
-              <div className="cust">
-                <span className="av">{pickedCustomer.name.slice(0, 2)}</span>
-                <div className="wrap">
-                  <div className="nm">{pickedCustomer.name}</div>
-                  <div className="sub">
-                    <span className="mono" dir="ltr">
-                      {pickedCustomer.mobile}
-                    </span>
-                    {Number(pickedCustomer.debt ?? 0) > 0 && (
-                      <span className="danger-text">بدهی: {money(pickedCustomer.debt ?? 0)}</span>
-                    )}
-                    {typeof pickedCustomer.invoiceCount === 'number' &&
-                      pickedCustomer.invoiceCount > 0 && (
-                        <span>{persianNumber(pickedCustomer.invoiceCount)} فاکتور قبلی</span>
-                      )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn-ghost-sm"
-                  title="جداسازی مشتری"
-                  onClick={() => {
-                    setPickedCustomer(null);
-                    setCustomerName('');
-                    setMobile('');
-                    setCustomerQuery('');
-                    setCustomerAddress('');
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <div className="cust-empty-wrap">
-                <div className="cust-empty">
-                  <input
-                    aria-label="نام مشتری"
-                    placeholder="نام مشتری (انتخاب از لیست یا تایپ جدید)…"
-                    autoComplete="off"
-                    value={customerName}
-                    onChange={(event) => {
-                      setCustomerName(event.target.value);
-                      setCustomerQuery(event.target.value);
-                    }}
-                  />
-                  <input
-                    aria-label="موبایل مشتری"
-                    dir="ltr"
-                    placeholder="09xxxxxxxxx"
-                    autoComplete="off"
-                    value={mobile}
-                    onChange={(event) => {
-                      setMobile(event.target.value);
-                      setCustomerQuery(event.target.value);
-                    }}
-                  />
-                </div>
-                {!pickedCustomer && customerQuery.trim().length >= 2 && customers.length > 0 && (
-                  <div className="invoice-candidates cust-candidates">
-                    {customers.map((customer) => (
-                      <button
-                        type="button"
-                        key={customer.id}
-                        onClick={() => pickCustomer(customer)}
-                      >
-                        <b>{customer.name}</b>
-                        <span>
-                          <span dir="ltr">{formatPersianNumber(customer.mobile)}</span> · بدهی{' '}
-                          {money(customer.debt ?? 0)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {!pickedCustomer && noCustomerMatch && (
-                  <small className="walkin-hint">
-                    مشتری جدید است؟ با دکمهٔ «ثبت مشتری جدید» همین‌جا (بدون خروج از صفحه) پرونده‌اش
-                    ساخته می‌شود. اگر موبایل را وارد کنید ولی ثبت نکنید، هنگام صدور فاکتور خودکار
-                    ثبت می‌شود؛ بدون موبایل، فاکتور حضوری صادر می‌شود.
-                  </small>
-                )}
-              </div>
-            )}
-            <input
-              className="cust-addr-in"
-              aria-label="آدرس مشتری"
-              placeholder="آدرس مشتری (اختیاری)…"
-              title="با انتخاب مشتری از پرونده‌اش پر می‌شود؛ تغییرش فقط روی همین فاکتور اعمال می‌شود"
-              autoComplete="off"
-              value={customerAddress}
-              onChange={(event) => setCustomerAddress(event.target.value)}
+          <span className="pw-notice-body">
+            <PwIcon
+              name={
+                notice.tone === 'ok'
+                  ? 'check-circle'
+                  : notice.tone === 'danger' || notice.tone === 'warn'
+                    ? 'alert'
+                    : 'info'
+              }
+              size={16}
             />
-            {!pickedCustomer ? (
-              <button
-                type="button"
-                className="btn-soft-sm"
-                disabled={customerBusy}
-                title="ساخت پروندهٔ مشتری بدون خروج از صفحهٔ صدور فاکتور"
-                onClick={() => void registerCustomer()}
-              >
-                {customerBusy ? 'در حال ثبت…' : '+ ثبت مشتری جدید'}
-              </button>
-            ) : (
-              <a className="btn-ghost-sm" href="#/customers" title="مدیریت مشتری‌ها">
-                پروندهٔ مشتری‌ها ↗
-              </a>
-            )}
-          </div>
-
-          {/* Store contact (auto from settings) + customer address */}
-          <div className="cust-extra">
-            <div className="plc-chips">
-              {storeAddress && <span className="chip">{storeAddress}</span>}
-              {storePhone && (
-                <span className="chip" dir="ltr">
-                  {storePhone}
-                </span>
-              )}
-              {!storeAddress && !storePhone && (
-                <span className="muted">
-                  آدرس و تماس فروشگاه از تنظیمات («پروفایل فروشگاه») روی فاکتور درج می‌شود.
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="inv-grid">
-            <div className="inv-grid-main">
-              {/* Scanner box: type/scan + brand-level results */}
-              <div className={`scan-box${search || scanning ? ' has-res' : ''}`}>
-                <div className="scan-in">
-                  <div className="search-field scan-field">
-                    <span className="search-icon">⌕</span>
-                    <input
-                      ref={searchRef}
-                      aria-label="جست‌وجو یا اسکن قلم"
-                      placeholder="جست‌وجوی قطعه یا اسکن بارکد (Enter = اسکن)…"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      onKeyDown={onSearchKeyDown}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-o-sm"
-                    onClick={() => setScanning((current) => !current)}
-                    title="اسکن با دوربین"
-                  >
-                    اسکن
-                  </button>
-                  <span className="badge b-line">بارکدخوان آماده</span>
-                </div>
-                {scanning && <BarcodeHost onCode={(code) => void onScanned(code)} />}
-                {search && !scanning && (
-                  <div className="scan-res">
-                    {candidateGroups.length ? (
-                      candidateGroups.map((group) => (
-                        <div className="sr-group" key={group.key}>
-                          <div
-                            className={`sr-head${group.brands.length === 1 ? ' sr-pick' : ''}`}
-                            title={
-                              group.brands.length === 1
-                                ? 'افزودن به فاکتور (کلیک روی همین ردیف)'
-                                : undefined
-                            }
-                            onClick={
-                              group.brands.length === 1 ? () => addLine(group.brands[0]) : undefined
-                            }
-                          >
-                            <span className="thumb">{group.name.slice(0, 2)}</span>
-                            <div className="sr-head-info">
-                              <div className="sr-head-title">
-                                <b>{group.name}</b>
-                                <span className="badge b-brand">{group.code}</span>
-                                <span className="badge b-line">{persianNumber(group.brands.length)} برند</span>
-                              </div>
-                              {group.brands.length === 1 && (
-                                <small className="sr-head-sub">{group.brands[0].brand?.name ?? 'بدون برند'} · {group.brands[0].location?.code ?? '—'} {group.brands[0].location?.name ? `· ${group.brands[0].location?.name}` : ''}</small>
-                              )}
-                            </div>
-                            <div className="val">
-                              <span className="badge b-ok">موجود</span>
-                              {group.brands.length === 1 && (
-                                <small className="sr-add-hint">+ افزودن</small>
-                              )}
-                            </div>
-                          </div>
-                          <div className="sr-brands">
-                            {group.brands.map((option) => (
-                              <div className="sr-brand-row" key={option.id}>
-                                <div className="sr-brand-main">
-                                  <b className="sr-brand-name">{option.brand?.name ?? 'بدون برند'}</b>
-                                  <span className="sr-brand-loc">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                                    {option.location?.code ?? '—'}
-                                    {option.location?.name ? ` · ${option.location?.name}` : ''}
-                                    {option.location?.code ? '' : ' · بدون قفسه'}
-                                  </span>
-                                </div>
-                                <div className="sr-brand-meta">
-                                  <span className={`sr-qty ${option.quantity <= 0 ? 'is-zero' : option.quantity <= 5 ? 'is-low' : ''}`}>
-                                    {persianNumber(option.quantity)} عدد
-                                  </span>
-                                  <span className="sr-price">{money(option.salePrice)}</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  className="row-action sr-add"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    addLine(option);
-                                  }}
-                                >
-                                  + افزودن
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="muted scan-empty">قلم موجودی پیدا نشد.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Invoice lines */}
-              <div className="rows">
-                <div className="irow hd">
-                  <div>محصول / قفسه</div>
-                  <div>برند</div>
-                  <div>تعداد</div>
-                  <div className="hd-hide num price-column-title">قیمت واحد (قابل ویرایش)</div>
-                  <div className="num">مبلغ نهایی</div>
-                  <div />
-                </div>
-                {lines.length ? (
-                  lines.map((line) => (
-                    <div className="irow" key={line.item.id}>
-                      <div>
-                        <div className="pn">{line.item.product.name}</div>
-                        <div className="ps">
-                          {line.item.product.code} · {line.item.location?.code ?? '—'}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="badge b-brand">
-                          {line.item.brand?.name ?? 'بدون برند'}
-                        </span>
-                      </div>
-                      <div className="qty">
-                        <button
-                          type="button"
-                          aria-label={`کاهش ${line.item.product.name}`}
-                          onClick={() =>
-                            setLine(line.item.id, {
-                              quantity: Math.max(1, line.quantity - 1),
-                            })
-                          }
-                        >
-                          −
-                        </button>
-                        <span>{persianNumber(line.quantity)}</span>
-                        <button
-                          type="button"
-                          aria-label={`افزایش ${line.item.product.name}`}
-                          disabled={line.quantity >= line.item.quantity}
-                          onClick={() =>
-                            setLine(line.item.id, {
-                              quantity: Math.min(line.item.quantity, line.quantity + 1),
-                            })
-                          }
-                        >
-                          +
-                        </button>
-                      </div>
-                      <FaNumberInput
-                        className="money-in hd-hide invoice-price-input"
-                        aria-label={`قیمت واحد قابل ویرایش ${line.item.product.name}`}
-                        title="قیمت پیش‌فرض از انبار آمده است؛ در صورت نیاز آن را تغییر دهید."
-                        value={String(line.price)}
-                        onChange={(plain) =>
-                          setLine(line.item.id, {
-                            price: Math.max(0, Number(plain) || 0),
-                          })
-                        }
-                      />
-                      <div className="num b">{money(lineTotal(line))}</div>
-                      <button
-                        type="button"
-                        className="btn-icon-danger"
-                        aria-label={`حذف ${line.item.product.name}`}
-                        onClick={() =>
-                          setLines((current) =>
-                            current.filter((entry) => entry.item.id !== line.item.id),
-                          )
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="muted rows-empty">
-                    برای شروع، بارکد را اسکن کنید یا نام قطعه را بالا بنویسید.
-                  </p>
-                )}
-              </div>
-
-              <div className="rows-foot">
-                <span className="mut3">
-                  پس از صدور، موجودی به‌صورت خودکار و با ثبت در دفتر تراکنش‌ها کسر می‌شود.
-                </span>
-                <button type="button" className="btn-ghost-sm" onClick={resetForm}>
-                  پاک کردن فرم
-                </button>
-              </div>
-            </div>
-
-            {/* Totals panel */}
-            <div className="tot-panel">
-              <div className="sec-h2">مبالغ فاکتور</div>
-              <div className="tot-b">
-                <div className="ln">
-                  <span>جمع اقلام ({persianNumber(lines.length)} قلم)</span>
-                  <b>{money(subtotal)}</b>
-                </div>
-                <div className="invoice-discount-field field">
-                  <span className="lab">تخفیف کل فاکتور (درصد)</span>
-                  <div className="percent-input-wrap">
-                    <FaNumberInput
-                      className="money-in"
-                      aria-label="درصد تخفیف کل فاکتور"
-                      value={discount}
-                      placeholder="۰"
-                      onChange={(plain) =>
-                        setDiscount(String(Math.min(100, Math.max(0, Number(plain) || 0))))
-                      }
-                    />
-                    <b>٪</b>
-                  </div>
-                  <small>مبلغ تخفیف: {money(discountValue)}</small>
-                </div>
-                <div className="ln grand">
-                  <span>مبلغ نهایی پس از تخفیف</span>
-                  <b>{money(total)}</b>
-                </div>
-
-                <div className="paybox">
-                  {methods.map((method) => {
-                    const row = payments.find((entry) => entry.method === method.value);
-                    const on = Boolean(row);
-                    return (
-                      <div className="pr" key={method.value}>
-                        <button
-                          type="button"
-                          className={`chk${on ? ' on' : ''}`}
-                          aria-pressed={on}
-                          aria-label={method.label}
-                          onClick={() =>
-                            setPayments((current) =>
-                              on
-                                ? current.filter((entry) => entry.method !== method.value)
-                                : [...current, { method: method.value, amount: '' }],
-                            )
-                          }
-                        >
-                          ✓
-                        </button>
-                        {method.label}
-                        <FaNumberInput
-                          className="money-in"
-                          aria-label={`مبلغ ${method.label}`}
-                          placeholder="۰"
-                          disabled={!on}
-                          value={row?.amount ?? ''}
-                          onChange={(plain) =>
-                            setPayments((current) =>
-                              current.map((entry) =>
-                                entry.method === method.value ? { ...entry, amount: plain } : entry,
-                              ),
-                            )
-                          }
-                        />
-                      </div>
-                    );
-                  })}
-                  {payments.some((entry) => entry.method === 'credit') && (
-                    <div className="check-fields-v2">
-                      <div className="check-fields-v2-head">
-                        <div>
-                          <b>جزئیات چک‌ها</b>
-                          <small>
-                            {checksDraft.length > 1
-                              ? `${persianNumber(checksDraft.length)} چک ثبت شده`
-                              : 'اطلاعات چک را کامل وارد کنید'}
-                          </small>
-                        </div>
-                        <span className="check-fields-v2-icon">🏦</span>
-                      </div>
-                      <div className="check-cards">
-                        {checksDraft.map((check, index) => (
-                          <div className="check-card" key={index}>
-                            <div className="check-card-header">
-                              <strong>چک {persianNumber(index + 1)}</strong>
-                              {checksDraft.length > 1 && (
-                                <button
-                                  type="button"
-                                  className="check-card-remove"
-                                  onClick={() =>
-                                    setChecksDraft((all) => all.filter((_, i) => i !== index))
-                                  }
-                                >
-                                  حذف
-                                </button>
-                              )}
-                            </div>
-                            <div className="check-card-grid">
-                              <label className="check-field">
-                                <span>شماره چک</span>
-                                <input
-                                  placeholder="مثلاً ۱۲۳۴۵۶۷۸۹"
-                                  value={check.checkNumber}
-                                  onChange={(e) =>
-                                    setChecksDraft((all) =>
-                                      all.map((item, i) =>
-                                        i === index
-                                          ? { ...item, checkNumber: e.target.value }
-                                          : item,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </label>
-                              <label className="check-field">
-                                <span>بانک</span>
-                                <input
-                                  placeholder="مثلاً ملی، ملت..."
-                                  value={check.bank}
-                                  onChange={(e) =>
-                                    setChecksDraft((all) =>
-                                      all.map((item, i) =>
-                                        i === index ? { ...item, bank: e.target.value } : item,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </label>
-                              <label className="check-field">
-                                <span>شعبه</span>
-                                <input
-                                  placeholder="نام یا کد شعبه"
-                                  value={check.branch}
-                                  onChange={(e) =>
-                                    setChecksDraft((all) =>
-                                      all.map((item, i) =>
-                                        i === index ? { ...item, branch: e.target.value } : item,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </label>
-                              <label className="check-field">
-                                <span>تاریخ سررسید</span>
-                                <JalaliDateInput
-                                  value={check.dueDate}
-                                  onChange={(value) =>
-                                    setChecksDraft((all) =>
-                                      all.map((item, i) =>
-                                        i === index ? { ...item, dueDate: value } : item,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </label>
-                              <label className="check-field check-field-full">
-                                <span>مبلغ چک (ریال)</span>
-                                <FaNumberInput
-                                  className="money-in"
-                                  placeholder="مبلغ را وارد کنید"
-                                  value={check.amount}
-                                  onChange={(plain) =>
-                                    setChecksDraft((all) =>
-                                      all.map((item, i) =>
-                                        i === index ? { ...item, amount: plain } : item,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </label>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="check-add-btn"
-                        onClick={() =>
-                          setChecksDraft((all) => [
-                            ...all,
-                            { checkNumber: '', bank: '', branch: '', dueDate: '', amount: '' },
-                          ])
-                        }
-                      >
-                        + افزودن چک جدید
-                      </button>
-                    </div>
-                  )}
-                  <div className="hr" />
-                  <div className="pr">
-                    <span className="mut">پرداخت‌شده</span>
-                    <b className="mono">{money(paymentTotal)}</b>
-                  </div>
-                  {total - paymentTotal > 0 && (
-                    <button
-                      type="button"
-                      className="btn-ghost-sm settle"
-                      onClick={() =>
-                        setPayments((current) => {
-                          const first = current[0] ?? { method: 'cash', amount: '' };
-                          return [
-                            {
-                              ...first,
-                              amount: String(Math.max(0, total - paymentTotal)),
-                            },
-                            ...current.slice(1),
-                          ];
-                        })
-                      }
-                    >
-                      تسویه کامل با مانده
-                    </button>
-                  )}
-                </div>
-
-                {remainingDebt > 0 && (
-                  <div className="debt-note">
-                    <span>
-                      باقی‌مانده <b className="mono">{money(remainingDebt)}</b> به‌صورت خودکار به
-                      بدهی مشتری منتقل می‌شود.
-                    </span>
-                  </div>
-                )}
-
-                <button
-                  className="btn-primary-lg"
-                  disabled={!lines.length}
-                  onClick={() => void create()}
-                >
-                  صدور فاکتور
-                </button>
-              </div>
-            </div>
-          </div>
+            <span>{notice.text}</span>
+          </span>
+          <PwIconButton
+            icon="x"
+            size="xs"
+            label="بستن پیام"
+            onClick={() => setNotice(null)}
+          />
         </div>
       )}
 
-      {linkFor && (
-        <div className="modal-backdrop" onClick={() => setLinkFor(null)}>
-          <div
-            className="editor link-dialog"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-label={`لینک فاکتور ${linkFor.number}`}
-          >
-            <div className="editor-head">
-              <div>
-                <span className="eyebrow">لینک امن فاکتور</span>
-                <h2>فاکتور {linkFor.number}</h2>
-              </div>
-              <button className="close" onClick={() => setLinkFor(null)}>
-                بستن
-              </button>
-            </div>
-            <div className="editor-body">
-              {linkBusy && <p className="muted">در حال صدور لینک امن…</p>}
-              {!linkBusy && !linkInfo && <p className="muted">لینکی صادر نشد.</p>}
-              {linkInfo && (
-                <>
-                  <p className="modal-hint">
-                    این لینک کوتاه و تصادفی است؛ شمارهٔ فاکتور در آن نمی‌آید و مشتری نمی‌تواند با
-                    تغییر کد، به فاکتور دیگری برسد. صدور لینک جدید، لینک قبلی را باطل می‌کند.
-                  </p>
-                  <div className="link-box" dir="ltr">
-                    <code>{shortLink(linkInfo.shortCode)}</code>
-                  </div>
-                  <div className="sheet-footer-actions">
-                    <button onClick={copyInvoiceLink}>کپی لینک</button>
-                    <a
-                      className="outline"
-                      href={shortLink(linkInfo.shortCode)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      بازکردن فاکتور آنلاین
-                    </a>
-                    <button
-                      className="outline"
-                      disabled={linkBusy}
-                      onClick={() => void issueLink(linkFor)}
-                    >
-                      لینک جدید (ابطال قبلی)
-                    </button>
-                  </div>
-                  {linkInfo.qrDataUrl && (
-                    <div className="link-qr">
-                      <img src={linkInfo.qrDataUrl} alt={`QR لینک فاکتور ${linkFor.number}`} />
-                      <small className="muted">اسکن با دوربین موبایل مشتری</small>
-                    </div>
-                  )}
-                  <p className="muted">
-                    اعتبار لینک تا:{' '}
-                    <b>
-                      {linkInfo.expiresAt
-                        ? new Date(linkInfo.expiresAt).toLocaleDateString('fa-IR')
-                        : '—'}
-                    </b>{' '}
-                    (۳۰ روز)
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+      {/* 4) Main Tab Content */}
+      {tab === 'issue' && canCreate ? (
+        <InvoiceIssuePanel
+          search={search}
+          onSearchChange={setSearch}
+          searchRef={searchRef}
+          options={options}
+          lines={lines}
+          onAddLine={addLine}
+          onSearchEnterMiss={onSearchEnterMiss}
+          onPatchLine={patchLine}
+          onRemoveLine={removeLine}
+          onResetForm={resetForm}
+          pickedCustomer={pickedCustomer}
+          onPickCustomer={pickCustomer}
+          onClearPickedCustomer={clearPickedCustomer}
+          customerQuery={customerQuery}
+          onCustomerQueryChange={setCustomerQuery}
+          customers={customers}
+          noCustomerMatch={noCustomerMatch}
+          customerName={customerName}
+          onCustomerNameChange={setCustomerName}
+          mobile={mobile}
+          onMobileChange={setMobile}
+          customerAddress={customerAddress}
+          onCustomerAddressChange={setCustomerAddress}
+          customerBusy={customerBusy}
+          onRegisterCustomer={registerCustomer}
+          storeAddress={storeAddress}
+          storePhone={storePhone}
+          discount={discount}
+          onDiscountChange={setDiscount}
+          discountPercent={discountPercent}
+          discountValue={discountValue}
+          subtotal={subtotal}
+          total={total}
+          payments={payments}
+          onPaymentsChange={setPayments}
+          checksDraft={checksDraft}
+          onChecksDraftChange={setChecksDraft}
+          scanning={scanning}
+          onToggleScanning={() => setScanning((current) => !current)}
+          onScannedCode={onScannedCode}
+          issuingBusy={issuingBusy}
+          onSubmitInvoice={createInvoice}
+        />
+      ) : (
+        <InvoiceArchivePanel
+          rows={rows}
+          filteredRows={filteredRows}
+          issuers={issuers}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          dateFrom={dateFrom}
+          onDateFromChange={setDateFrom}
+          dateTo={dateTo}
+          onDateToChange={setDateTo}
+          issuerFilter={issuerFilter}
+          onIssuerFilterChange={setIssuerFilter}
+          invoiceQuery={invoiceQuery}
+          onInvoiceQueryChange={setInvoiceQuery}
+          canCreate={canCreate}
+          canPay={canPay}
+          canResend={canResend}
+          canVoid={canVoid}
+          onClearFilters={clearArchiveFilters}
+          onStartNewInvoice={startNewInvoice}
+          onOpenExportStudio={() => setExportStudioOpen(true)}
+          onOpenViewing={openViewing}
+          onDownloadPdf={(invoice) => void downloadInvoicePdf(invoice)}
+          onPrintThermal={(invoice) => void openThermalForInvoice(invoice)}
+          onOpenLink={(invoice) => {
+            setLinkFor(invoice);
+            void issueLink(invoice);
+          }}
+          onQuickPay={openQuickPay}
+          onResendSms={(invoice) => void resendSms(invoice)}
+          onVoidInvoice={(invoice) => void voidInvoice(invoice)}
+        />
+      )}
+
+      {/* 5) Unified Modals */}
+      {created && (
+        <InvoiceCreatedModal
+          created={created}
+          onClose={() => {
+            setCreated(null);
+            searchRef.current?.focus();
+          }}
+          onCopyLink={() => copyInvoiceLinkText(created.publicShortCode)}
+          onDownloadPdf={() =>
+            downloadFile(`/invoices/${created.id}/pdf`, `invoice-${created.number}.pdf`).catch(
+              (error: Error) => notify(error.message, 'danger'),
+            )
+          }
+          onPrintThermal={() => openThermalForCreated(created)}
+        />
+      )}
+
+      {viewing && (
+        <InvoiceDetailModal
+          viewing={viewing}
+          viewingLoading={viewingLoading}
+          canPay={canPay}
+          canResend={canResend}
+          addressDraft={addressDraft}
+          onAddressDraftChange={setAddressDraft}
+          addressBusy={addressBusy}
+          onSaveAddresses={() => void saveAddresses()}
+          onClose={() => setViewing(null)}
+          onDownloadPdf={(invoice) => void downloadInvoicePdf(invoice)}
+          onPrintThermal={(invoice) => void openThermalForInvoice(invoice)}
+          onOpenLink={(invoice) => {
+            setLinkFor(invoice);
+            void issueLink(invoice);
+          }}
+          onQuickPay={(invoice) => {
+            setViewing(null);
+            openQuickPay(invoice);
+          }}
+          onResendSms={(invoice) => void resendSms(invoice)}
+          onOpenReturn={openReturn}
+        />
       )}
 
       {paying && (
-        <div className="modal-mask" role="dialog" aria-modal="true" aria-label="ثبت پرداخت">
-          <div className="modal-mask-panel pay-modal">
-            <header className="pay-modal-h">
-              <b>ثبت پرداخت فاکتور {formatPersianNumber(paying.number)}</b>
-              <button
-                type="button"
-                className="close"
-                aria-label="بستن"
-                onClick={() => {
-                  setPaying(null);
-                  setPayments([{ method: 'cash', amount: '' }]);
-                }}
-              >
-                ✕
-              </button>
-            </header>
-            <div className="pay-modal-body">
-              <div className="ln">
-                <span>مبلغ فاکتور</span>
-                <b>{money(net(paying))}</b>
-              </div>
-              {Number(paying.returnedTotal ?? 0) > 0 && (
-                <div className="ln">
-                  <span>کسر مرجوعی‌ها</span>
-                  <b>{money(paying.returnedTotal ?? 0)}</b>
-                </div>
-              )}
-              <div className="ln">
-                <span>دریافت‌شده تاکنون</span>
-                <b>{money(paying.paidAmount)}</b>
-              </div>
-              <div className="ln grand">
-                <span>مانده</span>
-                <b>{money(Math.max(0, net(paying) - Number(paying.paidAmount)))}</b>
-              </div>
-              <div className="paybox">
-                {methods.map((method) => {
-                  const row = payments.find((entry) => entry.method === method.value);
-                  const on = Boolean(row);
-                  return (
-                    <div className="pr" key={method.value}>
-                      <button
-                        type="button"
-                        className={`chk${on ? ' on' : ''}`}
-                        aria-pressed={on}
-                        aria-label={method.label}
-                        onClick={() =>
-                          setPayments((current) =>
-                            on
-                              ? current.filter((entry) => entry.method !== method.value)
-                              : [...current, { method: method.value, amount: '' }],
-                          )
-                        }
-                      >
-                        ✓
-                      </button>
-                      {method.label}
-                      <FaNumberInput
-                        className="money-in"
-                        aria-label={`مبلغ ${method.label}`}
-                        placeholder="۰"
-                        disabled={!on}
-                        value={row?.amount ?? ''}
-                        onChange={(plain) =>
-                          setPayments((current) =>
-                            current.map((entry) =>
-                              entry.method === method.value ? { ...entry, amount: plain } : entry,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                  );
-                })}
-                {payments.some((entry) => entry.method === 'credit') && (
-                  <div className="check-fields-v2">
-                    <div className="check-fields-v2-head">
-                      <div>
-                        <b>جزئیات چک‌ها</b>
-                        <small>
-                          {checksDraft.length > 1
-                            ? `${persianNumber(checksDraft.length)} چک ثبت شده`
-                            : 'اطلاعات چک را کامل وارد کنید'}
-                        </small>
-                      </div>
-                      <span className="check-fields-v2-icon">🏦</span>
-                    </div>
-                    <div className="check-cards">
-                      {checksDraft.map((check, index) => (
-                        <div className="check-card" key={index}>
-                          <div className="check-card-header">
-                            <strong>چک {persianNumber(index + 1)}</strong>
-                            {checksDraft.length > 1 && (
-                              <button
-                                type="button"
-                                className="check-card-remove"
-                                onClick={() =>
-                                  setChecksDraft((all) => all.filter((_, i) => i !== index))
-                                }
-                              >
-                                حذف
-                              </button>
-                            )}
-                          </div>
-                          <div className="check-card-grid">
-                            <label className="check-field">
-                              <span>شماره چک</span>
-                              <input
-                                placeholder="مثلاً ۱۲۳۴۵۶۷۸۹"
-                                value={check.checkNumber}
-                                onChange={(e) =>
-                                  setChecksDraft((all) =>
-                                    all.map((item, i) =>
-                                      i === index
-                                        ? { ...item, checkNumber: e.target.value }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                              />
-                            </label>
-                            <label className="check-field">
-                              <span>بانک</span>
-                              <input
-                                placeholder="مثلاً ملی، ملت..."
-                                value={check.bank}
-                                onChange={(e) =>
-                                  setChecksDraft((all) =>
-                                    all.map((item, i) =>
-                                      i === index ? { ...item, bank: e.target.value } : item,
-                                    ),
-                                  )
-                                }
-                              />
-                            </label>
-                            <label className="check-field">
-                              <span>شعبه</span>
-                              <input
-                                placeholder="نام یا کد شعبه"
-                                value={check.branch}
-                                onChange={(e) =>
-                                  setChecksDraft((all) =>
-                                    all.map((item, i) =>
-                                      i === index ? { ...item, branch: e.target.value } : item,
-                                    ),
-                                  )
-                                }
-                              />
-                            </label>
-                            <label className="check-field">
-                              <span>تاریخ سررسید</span>
-                              <JalaliDateInput
-                                value={check.dueDate}
-                                onChange={(value) =>
-                                  setChecksDraft((all) =>
-                                    all.map((item, i) =>
-                                      i === index ? { ...item, dueDate: value } : item,
-                                    ),
-                                  )
-                                }
-                              />
-                            </label>
-                            <label className="check-field check-field-full">
-                              <span>مبلغ چک (ریال)</span>
-                              <FaNumberInput
-                                className="money-in"
-                                placeholder="مبلغ را وارد کنید"
-                                value={check.amount}
-                                onChange={(plain) =>
-                                  setChecksDraft((all) =>
-                                    all.map((item, i) =>
-                                      i === index ? { ...item, amount: plain } : item,
-                                    ),
-                                  )
-                                }
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="check-add-btn"
-                      onClick={() =>
-                        setChecksDraft((all) => [
-                          ...all,
-                          { checkNumber: '', bank: '', branch: '', dueDate: '', amount: '' },
-                        ])
-                      }
-                    >
-                      + افزودن چک جدید
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-            <footer className="pay-modal-f">
-              <button
-                className="button-primary"
-                disabled={!payAmountValid()}
-                onClick={() => void pay()}
-              >
-                ثبت پرداخت
-              </button>
-              <button
-                className="outline"
-                onClick={() => {
-                  setPaying(null);
-                  setPayments([{ method: 'cash', amount: '' }]);
-                }}
-              >
-                انصراف
-              </button>
-            </footer>
-          </div>
-        </div>
+        <InvoicePayModal
+          paying={paying}
+          payments={payments}
+          onPaymentsChange={setPayments}
+          checksDraft={checksDraft}
+          onChecksDraftChange={setChecksDraft}
+          payBusy={payBusy}
+          onClose={closePayModal}
+          onSubmit={() => void submitPay()}
+        />
       )}
 
-      {tab === 'list' && (
-        <>
-          <div className="list-toolbar invoices-toolbar">
-            <div className="search-field">
-              <span className="search-icon">⌕</span>
-              <input
-                placeholder="جست‌وجوی لحظه‌ای شمارهٔ فاکتور، نام یا موبایل مشتری…"
-                value={invoiceQuery}
-                onChange={(event) => setInvoiceQuery(event.target.value)}
-              />
-              {invoiceQuery && (
-                <button
-                  type="button"
-                  className="search-clear"
-                  onClick={() => setInvoiceQuery('')}
-                  aria-label="پاک کردن جست‌وجو"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-            <div className="invoice-filter-row">
-              <div
-                className={`date-range-filters${dateFrom || dateTo ? ' is-active' : ''}`}
-                aria-label="فیلتر بازهٔ تاریخ شمسی"
-              >
-                <span className="drf-lead" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <path d="M16 2v4M8 2v4M3 10h18" />
-                  </svg>
-                </span>
-                <label className="drf-field">
-                  <span className="drf-label">از تاریخ</span>
-                  <JalaliDateInput
-                    value={dateFrom}
-                    onChange={setDateFrom}
-                    aria-label="از تاریخ (شمسی)"
-                    placeholder="۱۴۰۵/۰۱/۰۱"
-                  />
-                  {dateFrom && (
-                    <button
-                      type="button"
-                      className="drf-x"
-                      aria-label="پاک کردن از تاریخ"
-                      onClick={() => setDateFrom('')}
-                    >
-                      ×
-                    </button>
-                  )}
-                </label>
-                <span className="drf-sep" aria-hidden="true" />
-                <label className="drf-field">
-                  <span className="drf-label">تا تاریخ</span>
-                  <JalaliDateInput
-                    value={dateTo}
-                    onChange={setDateTo}
-                    aria-label="تا تاریخ (شمسی)"
-                    placeholder="۱۴۰۵/۰۱/۰۱"
-                  />
-                  {dateTo && (
-                    <button
-                      type="button"
-                      className="drf-x"
-                      aria-label="پاک کردن تا تاریخ"
-                      onClick={() => setDateTo('')}
-                    >
-                      ×
-                    </button>
-                  )}
-                </label>
-              </div>
-              <label
-                className={`issuer-filter${issuerFilter ? ' is-active' : ''}`}
-                aria-label="فیلتر صادرکننده"
-              >
-                <span className="iss-lead" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                </span>
-                <select
-                  value={issuerFilter}
-                  onChange={(event) => setIssuerFilter(event.target.value)}
-                  aria-label="صادرکنندهٔ فاکتور"
-                >
-                  <option value="">همهٔ صادرکنندگان</option>
-                  {issuers.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div
-                className={`status-filter${statusFilter !== 'all' ? ' is-active' : ''}`}
-                aria-label="فیلتر وضعیت پرداخت"
-              >
-                <span className="stf-lead" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="2" y="6" width="20" height="12" rx="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <path d="M6 12h.01M18 12h.01" />
-                  </svg>
-                </span>
-                <div className="stf-options" role="tablist" aria-label="وضعیت پرداخت">
-                  {(
-                    [
-                      { id: 'all', label: 'همه' },
-                      { id: 'unpaid', label: 'پرداخت‌نشده' },
-                      { id: 'partial', label: 'پرداخت بخشی' },
-                      { id: 'paid', label: 'تسویه‌شده' },
-                    ] as const
-                  ).map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={statusFilter === entry.id}
-                      className={statusFilter === entry.id ? 'active' : ''}
-                      onClick={() => setStatusFilter(entry.id)}
-                    >
-                      {entry.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {(dateFrom || dateTo) && (
-                <button
-                  type="button"
-                  className="pill"
-                  onClick={() => {
-                    setDateFrom('');
-                    setDateTo('');
-                  }}
-                >
-                  × پاک کردن بازه
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="product-table">
-            <div className="table-head invoice-head">
-              <span>شماره</span>
-              <span className="inv-when-head">تاریخ و ساعت</span>
-              <span>مشتری</span>
-              <span>صادرکننده</span>
-              <span>اقلام</span>
-              <span>مبلغ</span>
-              <span>پرداخت</span>
-              <span>بدهی</span>
-              <span>عملیات</span>
-            </div>
-            {filteredRows.map((invoice) => {
-              const debt = Math.max(0, net(invoice) - Number(invoice.paidAmount));
-              const returned = returnedOf(invoice);
-              const when = jalaliDateTime(invoice.issuedAt);
-              return (
-                <div className="table-row invoice-row" key={invoice.id}>
-                  <code>{formatPersianNumber(invoice.number)}</code>
-                  <span className="inv-when">
-                    <b>{when.date}</b>
-                    {when.time && <small dir="ltr">{when.time}</small>}
-                  </span>
-                  <span>{invoice.customerName ?? 'مشتری حضوری'}</span>
-                  <span className="inv-issuer" title={invoice.issuedBy?.name ?? undefined}>
-                    {invoice.issuedBy?.name ?? '—'}
-                  </span>
-                  <span>
-                    {persianNumber(invoice.itemCount ?? invoice.items?.length ?? 0)}
-                    {returned > 0 && <small className="chip warn">برگشتی {money(returned)}</small>}
-                  </span>
-                  <strong>{money(net(invoice))}</strong>
-                  <span className={invoice.paymentStatus === 'paid' ? 'status-chip' : 'low-stock'}>
-                    {labels[invoice.paymentStatus] ?? invoice.paymentStatus}
-                    <small> · {money(invoice.paidAmount)}</small>
-                  </span>
-                  {invoice.status === 'voided' || debt === 0 ? (
-                    <span className="muted">—</span>
-                  ) : (
-                    <span className="low-stock">{money(debt)}</span>
-                  )}
-                  <span>
-                    {invoice.status === 'voided' ? (
-                      labels.voided
-                    ) : (
-                      <span className="row-actions">
-                        <button className="row-action" onClick={() => openViewing(invoice)}>
-                          نمایش / برگشت
-                        </button>
-                        <button
-                          className="row-action"
-                          onClick={() => void downloadInvoicePdf(invoice)}
-                          title="دانلود پی‌دی‌اف"
-                        >
-                          PDF
-                        </button>
-                        <button
-                          className="row-action"
-                          onClick={() => {
-                            setLinkFor(invoice);
-                            void issueLink(invoice);
-                          }}
-                          title="لینک کوتاه امن فاکتور برای مشتری"
-                        >
-                          لینک
-                        </button>
-                        {canPay && net(invoice) > Number(invoice.paidAmount) && (
-                          <button
-                            className="row-action invoice-quick-pay"
-                            title="تسویه سریع بدهی این فاکتور - ۳۰ ثانیه"
-                            onClick={() => {
-                              setPaying(invoice);
-                              setPayments([
-                                {
-                                  method: 'cash',
-                                  amount: String(
-                                    Math.max(0, net(invoice) - Number(invoice.paidAmount)),
-                                  ),
-                                },
-                              ]);
-                            }}
-                          >
-                            دریافت بدهی
-                          </button>
-                        )}
-                        {canResend && (
-                          <button className="row-action" onClick={() => void resend(invoice)}>
-                            پیامک مجدد
-                          </button>
-                        )}
-                        {canVoid && (
-                          <button
-                            className="row-action danger-text"
-                            onClick={async () => {
-                              if (!window.confirm('فاکتور باطل شود؟')) return;
-                              try {
-                                await api(`/invoices/${invoice.id}/void`, { method: 'POST' });
-                                setMessage('فاکتور باطل و موجودی برگشت داده شد.');
-                                await load();
-                              } catch (error) {
-                                setMessage((error as Error).message);
-                              }
-                            }}
-                          >
-                            ابطال
-                          </button>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </>
+      {linkFor && (
+        <InvoiceLinkModal
+          invoice={linkFor}
+          linkBusy={linkBusy}
+          linkInfo={linkInfo}
+          onClose={() => setLinkFor(null)}
+          onCopyLink={() => {
+            if (linkInfo) copyInvoiceLinkText(linkInfo.shortCode);
+          }}
+          onRotateLink={() => void issueLink(linkFor)}
+        />
       )}
-                        {viewing && (
-        <div className="modal-backdrop" onClick={() => setViewing(null)}>
-          <div
-            className="editor inv-detail inv-detail-v2"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-label={`جزئیات فاکتور ${formatPersianNumber(viewing.number)}`}
-          >
-            <div className="inv-v2-head">
-              <div className="inv-v2-head-main">
-                <div className="inv-v2-title">
-                  <h2>{formatPersianNumber(viewing.number)}</h2>
-                  <div className="inv-v2-badges">
-                    <span className={`badge ${viewing.status === 'voided' ? 'b-danger' : 'b-line'}`}>
-                      {labels[viewing.status] ?? viewing.status}
-                    </span>
-                    <span className={`badge ${viewing.paymentStatus === 'paid' ? 'b-ok' : viewing.paymentStatus === 'partial' ? 'b-warn' : 'b-danger'}`}>
-                      {labels[viewing.paymentStatus] ?? viewing.paymentStatus}
-                    </span>
-                    {Number(viewing.discountPercent ?? 0) > 0 && (
-                      <span className="badge b-line">تخفیف {persianNumber(viewing.discountPercent ?? 0)}٪</span>
-                    )}
-                  </div>
-                </div>
-                <div className="inv-v2-meta">
-                  <span className="inv-v2-meta-item">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                    {new Date(viewing.issuedAt).toLocaleDateString('fa-IR')} · {new Date(viewing.issuedAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                  {viewing.issuedBy?.name && (
-                    <span className="inv-v2-meta-item">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                      {viewing.issuedBy.name}
-                    </span>
-                  )}
-                  <span className="inv-v2-meta-item">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                    {persianNumber(viewing.itemCount ?? viewing.items?.length ?? 0)} قلم
-                  </span>
-                  {viewing.customerName && (
-                    <span className="inv-v2-meta-item">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                      {viewing.customerName}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="inv-v2-head-actions">
-                <button className="row-action" onClick={() => void downloadInvoicePdf(viewing)}>PDF</button>
-                <button className="close" onClick={() => setViewing(null)}>بستن</button>
-              </div>
-            </div>
-
-            <div className="editor-body inv-v2-body">
-              <div className="inv-v2-kpis">
-                <div className="inv-v2-kpi">
-                  <span>جمع اقلام</span>
-                  <b>{money(viewing.subtotal || viewing.total)}</b>
-                </div>
-                <div className="inv-v2-kpi">
-                  <span>تخفیف {Number(viewing.discountPercent ?? 0) > 0 ? `(${persianNumber(viewing.discountPercent ?? 0)}٪)` : ''}</span>
-                  <b>{Number(viewing.discount) > 0 ? `-${money(viewing.discount)}` : '—'}</b>
-                </div>
-                <div className="inv-v2-kpi">
-                  <span>مبلغ نهایی</span>
-                  <b>{money(viewing.total)}</b>
-                </div>
-                <div className="inv-v2-kpi">
-                  <span>پرداخت / بدهی</span>
-                  <b>{money(viewing.paidAmount)}</b>
-                  <small>
-                    {net(viewing) - Number(viewing.paidAmount) > 0
-                      ? `بدهی ${money(net(viewing) - Number(viewing.paidAmount))}`
-                      : 'تسویه'}
-                  </small>
-                </div>
-              </div>
-
-              <div className="inv-v2-grid">
-                <div className="inv-v2-card">
-                  <div className="inv-v2-card-h">
-                    <span>مشتری</span>
-                    {viewing.customerMobile && <small dir="ltr">{formatPersianNumber(viewing.customerMobile)}</small>}
-                  </div>
-                  <div className="inv-v2-card-b">
-                    <div className="inv-v2-row"><span>نام</span><b>{viewing.customerName ?? 'مشتری حضوری'}</b></div>
-                    <div className="inv-v2-row"><span>آدرس</span><p>{viewing.customerAddress || '—'}</p></div>
-                    <div className="inv-v2-row"><span>وضعیت</span><span className={`badge ${viewing.paymentStatus === 'paid' ? 'b-ok' : viewing.paymentStatus === 'partial' ? 'b-warn' : 'b-danger'}`}>{labels[viewing.paymentStatus] ?? viewing.paymentStatus}</span></div>
-                    {net(viewing) > Number(viewing.paidAmount) && (
-                      <div className="inv-v2-row">
-                        <span>اقدام سریع</span>
-                        <button
-                          className="row-action invoice-quick-pay"
-                          onClick={() => {
-                            setViewing(null);
-                            setPaying(viewing);
-                            setPayments([{ method: 'cash', amount: String(Math.max(0, net(viewing) - Number(viewing.paidAmount))) }]);
-                          }}
-                        >
-                          دریافت بدهی {money(net(viewing) - Number(viewing.paidAmount))}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="inv-v2-card">
-                  <div className="inv-v2-card-h">
-                    <span>فروشگاه</span>
-                    {viewing.storePhone && <small dir="ltr">{formatPersianNumber(viewing.storePhone)}</small>}
-                  </div>
-                  <div className="inv-v2-card-b">
-                    <div className="inv-v2-row"><span>آدرس</span><p>{viewing.storeAddress || '—'}</p></div>
-                    <div className="inv-v2-row"><span>تماس</span><p dir="ltr">{viewing.storePhone || '—'}</p></div>
-                    <div className="inv-v2-row"><span>پرداخت</span><b>{money(viewing.paidAmount)}</b></div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="inv-v2-card">
-                <div className="inv-v2-card-h">
-                  <span>ویرایش آدرس‌ها</span>
-                  <small>پس از صدور قابل ویرایش — در PDF و لینک امن اعمال می‌شود</small>
-                </div>
-                <div className="inv-v2-card-b">
-                  <div className="inv-v2-form">
-                    <label>
-                      <span>آدرس فروشگاه</span>
-                      <textarea rows={2} value={addressDraft.store} onChange={(e) => setAddressDraft({ ...addressDraft, store: e.target.value })} placeholder="آدرس فروشگاه" />
-                    </label>
-                    <label>
-                      <span>شماره تماس فروشگاه</span>
-                      <input dir="ltr" value={addressDraft.phone} onChange={(e) => setAddressDraft({ ...addressDraft, phone: e.target.value })} placeholder="۰۹۱۲..." />
-                    </label>
-                    <label>
-                      <span>آدرس مشتری</span>
-                      <textarea rows={2} value={addressDraft.customer} onChange={(e) => setAddressDraft({ ...addressDraft, customer: e.target.value })} placeholder="آدرس تحویل" />
-                    </label>
-                  </div>
-                  <div className="inv-v2-form-actions">
-                    <button className="button-primary" disabled={addressBusy} onClick={() => void saveAddresses()}>{addressBusy ? 'در حال ذخیره…' : 'ذخیره آدرس‌ها'}</button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="inv-v2-card">
-                <div className="inv-v2-card-h">
-                  <span>اقلام فاکتور</span>
-                  <span className="badge b-line">{persianNumber(viewing.items?.length ?? viewing.itemCount ?? 0)} ردیف</span>
-                </div>
-                <div className="inv-v2-table-wrap">
-                  <table className="inv-v2-tbl">
-                    <thead>
-                      <tr>
-                        <th>شرح کالا</th>
-                        <th>برند</th>
-                        <th className="c">تعداد</th>
-                        <th className="l">فی</th>
-                        <th className="l">مبلغ ردیف</th>
-                        <th className="c">عملیات</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(viewing.items && viewing.items.length > 0) ? viewing.items.map((item) => {
-                        const rq = item.returnedQuantity ?? 0;
-                        const rem = lineRemaining(item.quantity, rq);
-                        return (
-                          <tr key={item.id}>
-                            <td>
-                              <b>{item.productName}</b>
-                              {rq > 0 && <small className="chip warn" style={{ marginRight: 6 }}>{persianNumber(rq)} برگشتی</small>}
-                            </td>
-                            <td><span className="badge b-line">{item.inventoryItem?.brand?.name ?? '—'}</span></td>
-                            <td className="c">{persianNumber(item.quantity)}</td>
-                            <td className="l">{money(item.unitPrice)}</td>
-                            <td className="l"><b>{money(item.lineTotal)}</b></td>
-                            <td className="c">{viewing.status !== 'voided' && rem > 0 ? <button className="row-action" onClick={() => openReturn(viewing, item)}>برگشت</button> : <span className="muted">—</span>}</td>
-                          </tr>
-                        );
-                      }) : (
-                        <tr><td colSpan={6} className="inv-v2-empty">{viewing.items ? 'اقلامی ثبت نشده' : 'در حال بارگذاری اقلام…'}</td></tr>
-                      )}
-                    </tbody>
-                    <tfoot>
-                      <tr><td>جمع اقلام</td><td></td><td></td><td></td><td className="l"><b>{money(viewing.subtotal || viewing.total)}</b></td><td></td></tr>
-                      {Number(viewing.discount) > 0 && (
-                        <tr className="disc"><td>تخفیف {Number(viewing.discountPercent ?? 0) > 0 ? `${persianNumber(viewing.discountPercent ?? 0)}٪` : ''}</td><td className="muted">{Number(viewing.discountPercent ?? 0) > 0 ? `${persianNumber(viewing.discountPercent ?? 0)}٪ از جمع` : 'ثابت'}</td><td></td><td></td><td className="l"><b>-{money(viewing.discount)}</b></td><td></td></tr>
-                      )}
-                      <tr className="grand"><td><b>مبلغ نهایی فاکتور</b></td><td></td><td></td><td></td><td className="l"><b>{money(viewing.total)}</b></td><td></td></tr>
-                      {returnedOf(viewing) > 0 && (
-                        <tr><td>خالص پس از برگشتی</td><td><span className="chip warn">برگشتی {money(returnedOf(viewing))}</span></td><td></td><td></td><td className="l"><b>{money(net(viewing))}</b></td><td></td></tr>
-                      )}
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-
-              <div className="inv-v2-grid">
-                <div className="inv-v2-card">
-                  <div className="inv-v2-card-h">
-                    <span>پرداخت‌ها</span>
-                    <span className="badge b-line">{persianNumber(viewing.payments?.length ?? 0)}</span>
-                  </div>
-                  <div className="inv-v2-card-b">
-                    {viewing.payments?.length ? (
-                      <div className="inv-v2-list">
-                        {viewing.payments.map((p, i) => (
-                          <div className="inv-v2-list-row" key={i}>
-                            <span>{methods.find((m) => m.value === p.method)?.label ?? p.method}</span>
-                            <span>{money(p.amount)}</span>
-                            <small>{p.receivedAt || p.paidAt ? new Date((p.receivedAt ?? p.paidAt) as string).toLocaleDateString('fa-IR') : '—'}</small>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="muted fs12">پرداختی ثبت نشده</p>
-                    )}
-                  </div>
-                </div>
-                <div className="inv-v2-card">
-                  <div className="inv-v2-card-h">
-                    <span>برگشتی‌ها</span>
-                    {returnedOf(viewing) > 0 && <span className="badge b-line">{money(returnedOf(viewing))}</span>}
-                  </div>
-                  <div className="inv-v2-card-b">
-                    {viewing.returns?.length ? (
-                      <div className="inv-v2-list">
-                        {viewing.returns.map((r) => {
-                          const ln = (viewing.items ?? []).find((it) => it.id === r.invoiceItemId);
-                          return (
-                            <div className="inv-v2-list-row" key={r.id}>
-                              <span>{ln?.productName ?? '—'} · {persianNumber(r.quantity)} عدد</span>
-                              <span>{money(r.refundAmount)}</span>
-                              <small>{new Date(r.createdAt).toLocaleDateString('fa-IR')} · {r.restock ? 'به انبار' : 'ضایعات'} · {r.reason}</small>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="muted fs12">برگشتی ندارد</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="editor-footer inv-v2-footer">
-              <button className="outline" onClick={() => setViewing(null)}>بستن</button>
-              <button className="outline" onClick={() => void downloadInvoicePdf(viewing)}>دانلود PDF</button>
-              <button className="button-primary" onClick={() => { setLinkFor(viewing); void issueLink(viewing); }}>لینک امن مشتری</button>
-            </div>
-          </div>
-        </div>
-      )}
-
 
       {returnLine && (
-        <div className="modal-backdrop" onClick={() => setReturnLine(null)}>
-          <div
-            className="editor return-dialog"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-label={`ثبت برگشت ${returnLine.item.productName}`}
-          >
-            <div className="editor-head">
-              <div>
-                <span className="eyebrow">برگشت جزیی قلم</span>
-                <h2>{returnLine.item.productName}</h2>
-              </div>
-              <button className="close" onClick={() => setReturnLine(null)}>
-                بستن
-              </button>
-            </div>
-            <div className="editor-body">
-              <p className="modal-hint">
-                از {persianNumber(returnLine.item.quantity)} عددِ این قلم در فاکتور،{' '}
-                {persianNumber(returnLine.item.returnedQuantity ?? 0)} عدد برگشت خورده است. حداکثر{' '}
-                {persianNumber(returnLine.item.quantity - (returnLine.item.returnedQuantity ?? 0))}{' '}
-                عدد می‌توانید برگشت بزنید؛ باقی در فاکتور می‌ماند.
-              </p>
-              <div className="return-form">
-                <label>
-                  تعداد برگشتی
-                  <FaNumberInput
-                    value={returnQty}
-                    placeholder="۱"
-                    onChange={(plain) => setReturnQty(plain)}
-                  />
-                </label>
-                <label>
-                  دلیل مرجوعی (الزامی)
-                  <input
-                    value={returnReason}
-                    onChange={(event) => setReturnReason(event.target.value)}
-                    placeholder="مثلاً: ناسازگاری با خودرو / خرابی / توافق با مشتری"
-                  />
-                </label>
-                <label className="restock-toggle">
-                  <input
-                    type="checkbox"
-                    checked={returnRestock}
-                    onChange={(event) => setReturnRestock(event.target.checked)}
-                  />
-                  <span>
-                    قطعه سالم است و به دارایی انبار برگردد
-                    <small>
-                      اگر خاموش بماند (قطعهٔ خراب)، موجودی انبار زیاد نمی‌شود و فقط مبلغ فاکتور کم
-                      می‌شود.
-                    </small>
-                  </span>
-                </label>
-                <p className="muted">
-                  مبلغ کسرشده از فاکتور:{' '}
-                  <b>{money(Number(returnLine.item.unitPrice) * (Number(returnQty) || 0))}</b>
-                </p>
-              </div>
-            </div>
-            <div className="editor-footer">
-              <button
-                className="button-primary"
-                disabled={returnBusy}
-                onClick={() => void submitReturn()}
-              >
-                {returnBusy ? 'در حال ثبت…' : 'ثبت برگشت'}
-              </button>
-              <button className="outline" onClick={() => setReturnLine(null)}>
-                انصراف
-              </button>
-            </div>
-          </div>
-        </div>
+        <InvoiceReturnModal
+          returnLine={returnLine}
+          returnQty={returnQty}
+          onReturnQtyChange={setReturnQty}
+          returnReason={returnReason}
+          onReturnReasonChange={setReturnReason}
+          returnRestock={returnRestock}
+          onReturnRestockToggle={() => setReturnRestock((current) => !current)}
+          returnBusy={returnBusy}
+          onClose={() => setReturnLine(null)}
+          onSubmit={() => void submitReturn()}
+        />
+      )}
+
+      {exportStudioOpen && (
+        <InvoiceExportStudioModal
+          initialInvoices={rows}
+          initialStoreBrand={{
+            address: storeAddress,
+            phone: storePhone,
+            logoUrl: storeLogoUrl,
+          }}
+          initialDateFrom={dateFrom}
+          initialDateTo={dateTo}
+          initialPaymentStatus={statusFilter}
+          initialIssuer={issuerFilter}
+          onInvoicesLoaded={setRows}
+          onClose={() => setExportStudioOpen(false)}
+        />
+      )}
+
+      {thermalInvoice && (
+        <ThermalReceiptModal
+          invoice={thermalInvoice}
+          onClose={() => setThermalInvoice(null)}
+        />
       )}
     </section>
   );
-}
-
-// Lazy camera scanner: html5-qrcode only loads when the operator asks for it.
-function BarcodeHost({ onCode }: { onCode: (code: string) => void }) {
-  const [Scanner, setScanner] = useState<
-    null | typeof import('../components/BarcodeScanner').BarcodeScanner
-  >(null);
-  useEffect(() => {
-    import('../components/BarcodeScanner').then((module) =>
-      setScanner(() => module.BarcodeScanner),
-    );
-  }, []);
-  if (!Scanner) return <p className="muted">در حال آماده‌سازی دوربین…</p>;
-  return <Scanner onCode={onCode} />;
 }

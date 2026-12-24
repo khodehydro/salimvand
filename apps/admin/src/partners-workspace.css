@@ -1,0 +1,1538 @@
+/* ============================================================================
+   Unified Customers, Purchases & Suppliers Workspaces
+   («مشتریان» · «خرید و تأمین» · «تأمین‌کنندگان»)
+   Shares the exact visual language, spacing, radii, shadows, icons, badges,
+   and modal rhythm of «محصولات و انبار», «فروش و فاکتورها», and «برچسب محصولات».
+   Strictly driven by --sv-* and --pw-* tokens for full Light & Dark parity.
+   All shared classes use `.pws-*` (NOT `.pt-*`) to prevent any collision with
+   legacy `.pt-card` / `.pt-empty` rules in styles.css.
+   ============================================================================ */
+
+/* Guard against global `section`, `.admin main > section`, `.admin section`
+   and `@media (max-width: 700px) { section { padding: 20px; } }` overrides */
+.admin section.customers-workspace,
+.admin section.purchases-workspace,
+.admin section.suppliers-workspace {
+  --pw-radius-card: 14px;
+  --pw-radius-ctrl: 10px;
+  --pw-radius-btn: 8px;
+  --pw-h-md: 38px;
+  --pw-h-ctrl: 36px;
+  --pw-h-sm: 30px;
+  --pw-h-xs: 26px;
+  --pw-brand-soft: color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface));
+  --pw-brand-border: color-mix(in srgb, var(--sv-primary) 26%, var(--sv-border));
+  --pw-ok-border: color-mix(in srgb, var(--sv-ok) 32%, var(--sv-border));
+  --pw-warn-border: color-mix(in srgb, var(--sv-warn) 36%, var(--sv-border));
+  --pw-danger-border: color-mix(in srgb, var(--sv-danger) 34%, var(--sv-border));
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 32px;
+  max-width: 1480px;
+  width: 100%;
+  margin: 0 auto;
+  min-width: 0;
+  color: var(--sv-text);
+}
+
+/* Guard against global `.admin .notice` (0,2,0) and `.notice` (0,1,0) */
+.admin .customers-workspace .notice,
+.admin .purchases-workspace .notice,
+.admin .suppliers-workspace .notice,
+.pw-modal-backdrop .notice {
+  margin: 0;
+  padding: 11px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--pw-brand-border, var(--sv-border));
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
+  color: var(--sv-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin .customers-workspace .notice.is-ok,
+.admin .purchases-workspace .notice.is-ok,
+.admin .suppliers-workspace .notice.is-ok,
+.pw-modal-backdrop .notice.is-ok {
+  border-color: var(--pw-ok-border, var(--sv-border));
+  background: var(--sv-ok-soft);
+  color: var(--sv-ok);
+}
+
+.admin .customers-workspace .notice.is-warn,
+.admin .purchases-workspace .notice.is-warn,
+.admin .suppliers-workspace .notice.is-warn,
+.pw-modal-backdrop .notice.is-warn {
+  border-color: var(--pw-warn-border, var(--sv-border));
+  background: var(--sv-warn-soft);
+  color: var(--sv-warn);
+}
+
+.admin .customers-workspace .notice.is-danger,
+.admin .purchases-workspace .notice.is-danger,
+.admin .suppliers-workspace .notice.is-danger,
+.pw-modal-backdrop .notice.is-danger {
+  border-color: var(--pw-danger-border, var(--sv-border));
+  background: var(--sv-danger-soft);
+  color: var(--sv-danger);
+}
+
+.admin .customers-workspace .notice.is-info,
+.admin .purchases-workspace .notice.is-info,
+.admin .suppliers-workspace .notice.is-info,
+.pw-modal-backdrop .notice.is-info {
+  border-color: var(--pw-brand-border, var(--sv-border));
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
+  color: var(--sv-link);
+}
+
+/* Store logo emblem in workspace headers (strict 42×42 box — never expands to natural image size) */
+.customers-workspace .pw-header-emblem.has-logo,
+.purchases-workspace .pw-header-emblem.has-logo,
+.suppliers-workspace .pw-header-emblem.has-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.customers-workspace .pw-header-emblem.has-logo img,
+.purchases-workspace .pw-header-emblem.has-logo img,
+.suppliers-workspace .pw-header-emblem.has-logo img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
+}
+
+/* Guard active nav tabs against global `.active { color: var(--sv-on-brand) !important; }`
+   and global `button:hover:not(:disabled)` (0,2,1) */
+.customers-workspace .pw-nav-tab.is-active,
+.customers-workspace .pw-nav-tab.is-active:hover:not(:disabled),
+.purchases-workspace .pw-nav-tab.is-active,
+.purchases-workspace .pw-nav-tab.is-active:hover:not(:disabled),
+.suppliers-workspace .pw-nav-tab.is-active,
+.suppliers-workspace .pw-nav-tab.is-active:hover:not(:disabled) {
+  background: var(--sv-primary);
+  border-color: var(--sv-primary);
+  color: var(--sv-primary-fg) !important;
+  font-weight: 700;
+}
+
+.customers-workspace .pw-nav-tab.is-active .pw-nav-count,
+.purchases-workspace .pw-nav-tab.is-active .pw-nav-count,
+.suppliers-workspace .pw-nav-tab.is-active .pw-nav-count {
+  background: color-mix(in srgb, var(--sv-primary-fg) 22%, transparent);
+  color: var(--sv-primary-fg) !important;
+}
+
+/* Guard interactive KPI buttons against global `button` base padding, weight & line-height */
+.admin .customers-workspace .pw-kpi,
+.admin .purchases-workspace .pw-kpi,
+.admin .suppliers-workspace .pw-kpi {
+  padding: 14px 16px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+/* ── Shared Cards & Section Headers (.pws-*) ────────────────────────────── */
+.pws-card {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+  min-width: 0;
+}
+
+.pws-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sv-border);
+}
+
+.pws-card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pws-card-head-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
+  border: 1px solid var(--pw-brand-border, color-mix(in srgb, var(--sv-primary) 24%, var(--sv-border)));
+  color: var(--sv-link);
+  flex: 0 0 auto;
+}
+
+.pws-card-head-text h2,
+.pws-card-head-text h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  line-height: 1.3;
+}
+
+.pws-card-head-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.pws-card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pws-card-body {
+  padding: 16px;
+}
+
+.pws-muted {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sv-text-3);
+}
+
+/* ── Shared Form Fields & Controls (.pws-*) ─────────────────────────────── */
+.pws-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pws-form-grid--3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pws-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pws-field--full {
+  grid-column: 1 / -1;
+}
+
+.pws-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-text-2);
+}
+
+.pws-field-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sv-text-3);
+}
+
+.pws-input,
+.pws-select,
+.pws-textarea,
+.pws-num-in,
+.pw-modal-backdrop .pws-input,
+.pw-modal-backdrop .pws-select,
+.pw-modal-backdrop .pws-textarea,
+.pw-modal-backdrop .pws-num-in {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font-family: var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  font-size: 13px;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.pws-textarea,
+.pw-modal-backdrop .pws-textarea {
+  min-height: 82px;
+  padding: 10px 12px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.pws-select,
+.pw-modal-backdrop .pws-select {
+  cursor: pointer;
+}
+
+.pws-select option,
+.pw-modal-backdrop .pws-select option {
+  background: var(--sv-surface);
+  color: var(--sv-text);
+}
+
+.pws-num-in,
+.pw-modal-backdrop .pws-num-in {
+  direction: rtl;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pws-input:focus,
+.pws-select:focus,
+.pws-textarea:focus,
+.pws-num-in:focus,
+.pw-modal-backdrop .pws-input:focus,
+.pw-modal-backdrop .pws-select:focus,
+.pw-modal-backdrop .pws-textarea:focus,
+.pw-modal-backdrop .pws-num-in:focus {
+  outline: none;
+  border-color: var(--sv-primary);
+  background: var(--sv-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-primary) 14%, transparent);
+}
+
+.pws-input::placeholder,
+.pws-textarea::placeholder,
+.pws-num-in::placeholder {
+  color: var(--sv-text-3);
+  opacity: 1;
+}
+
+.pws-input.is-invalid,
+.pws-select.is-invalid,
+.pws-textarea.is-invalid,
+.pw-modal-backdrop .pws-input.is-invalid,
+.pw-modal-backdrop .pws-select.is-invalid,
+.pw-modal-backdrop .pws-textarea.is-invalid {
+  border-color: var(--sv-danger);
+  background: color-mix(in srgb, var(--sv-danger-soft) 45%, var(--sv-surface));
+}
+
+.pws-field-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sv-danger);
+}
+
+.pws-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+/* ── Shared Modals, Mini KPIs, Empty States, Links (.pws-*) ─────────────── */
+.pw-modal-backdrop .pws-modal--sm {
+  width: min(480px, 96vw);
+}
+
+.pw-modal-backdrop .pws-modal--md {
+  width: min(620px, 96vw);
+}
+
+.pw-modal-backdrop .pws-modal--lg {
+  width: min(900px, 96vw);
+}
+
+.pws-mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pws-mini-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  min-width: 0;
+}
+
+.pws-mini-kpi small {
+  color: var(--sv-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pws-mini-kpi strong {
+  color: var(--sv-text);
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pws-mini-kpi.is-danger strong {
+  color: var(--sv-danger);
+}
+
+.pws-mini-kpi.is-ok strong {
+  color: var(--sv-ok);
+}
+
+.pws-mini-kpi.is-warn strong {
+  color: var(--sv-warn);
+}
+
+.pws-info-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  font-size: 12.5px;
+}
+
+.pws-info-strip-items {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  color: var(--sv-text-2);
+}
+
+.pws-info-strip-items > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pws-info-strip-items b {
+  color: var(--sv-text);
+  font-weight: 700;
+}
+
+.pws-call-link,
+.pws-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sv-link);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.4;
+}
+
+.customers-workspace .pws-call-link:hover,
+.purchases-workspace .pws-call-link:hover,
+.suppliers-workspace .pws-call-link:hover,
+.pw-modal-backdrop .pws-call-link:hover,
+.customers-workspace .pws-link-btn:hover:not(:disabled),
+.purchases-workspace .pws-link-btn:hover:not(:disabled),
+.suppliers-workspace .pws-link-btn:hover:not(:disabled),
+.pw-modal-backdrop .pws-link-btn:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  color: var(--sv-link);
+  text-decoration: underline;
+}
+
+.pws-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+.pws-subhead h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pws-subhead small {
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.pws-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 36px 18px;
+  text-align: center;
+  color: var(--sv-text-2);
+}
+
+.pws-empty-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text-3);
+}
+
+.pws-empty strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.pws-empty p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sv-text-3);
+  max-width: 360px;
+}
+
+.pws-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
+  border: 1px solid var(--pw-brand-border, color-mix(in srgb, var(--sv-primary) 24%, var(--sv-border)));
+  color: var(--sv-link);
+  font-size: 13px;
+  font-weight: 800;
+  flex: 0 0 auto;
+}
+
+.pws-name-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pws-name-info strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.pws-name-info small {
+  font-size: 11px;
+  color: var(--sv-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pws-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pws-chip em {
+  font-style: normal;
+  color: var(--sv-link);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pws-status-select,
+.pw-modal-backdrop .pws-status-select {
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 8px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font-family: var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pws-status-select:focus,
+.pw-modal-backdrop .pws-status-select:focus {
+  outline: none;
+  border-color: var(--sv-primary);
+  background: var(--sv-surface);
+}
+
+.pws-status-select option {
+  background: var(--sv-surface);
+  color: var(--sv-text);
+}
+
+/* Payment method picker pills */
+.pws-method-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pws-method-btn,
+.pw-modal-backdrop .pws-method-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text-2);
+  font-family: var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.pw-modal-backdrop .pws-method-btn:hover:not(.is-active):not(:disabled) {
+  border-color: var(--sv-primary);
+  color: var(--sv-text);
+  background: var(--sv-surface);
+}
+
+.pw-modal-backdrop .pws-method-btn.is-active,
+.pw-modal-backdrop .pws-method-btn.is-active:hover:not(:disabled) {
+  background: var(--sv-primary);
+  border-color: var(--sv-primary);
+  color: var(--sv-primary-fg) !important;
+}
+
+/* Check details box (Purchases supplier check payment) */
+.pws-check-box {
+  border: 1px solid var(--pw-brand-border, var(--sv-border));
+  border-radius: 12px;
+  background: var(--sv-surface);
+  overflow: hidden;
+}
+
+.pws-check-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 7%, var(--sv-surface)));
+  border-bottom: 1px solid var(--sv-border);
+}
+
+.pws-check-box-head b {
+  display: block;
+  font-size: 12.5px;
+  color: var(--sv-text);
+}
+
+.pws-check-box-head small {
+  display: block;
+  font-size: 11px;
+  color: var(--sv-text-2);
+  margin-top: 1px;
+}
+
+.pws-check-box-body {
+  padding: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Quick fill debt amount banner */
+.pws-debt-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--pw-danger-border, var(--sv-border));
+  background: var(--sv-danger-soft);
+}
+
+.pws-debt-banner span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sv-text);
+}
+
+.pws-debt-banner strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--sv-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PAGE 1 — CUSTOMERS WORKSPACE («مشتریان»)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.cus-table-wrap,
+.pur-table-wrap,
+.sup-table-wrap {
+  overflow-x: auto;
+}
+
+.cus-thead,
+.cus-row {
+  display: grid;
+  grid-template-columns:
+    minmax(170px, 1.55fr)
+    minmax(135px, 1.15fr)
+    minmax(125px, 1.1fr)
+    minmax(95px, 0.85fr)
+    minmax(95px, 0.85fr)
+    minmax(145px, 1.2fr)
+    minmax(185px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px;
+  min-width: 980px;
+}
+
+.cus-thead,
+.pur-thead,
+.sup-thead {
+  background: var(--sv-surface-2);
+  border-bottom: 1px solid var(--sv-border);
+  color: var(--sv-text-3);
+  font-size: 11.5px;
+  font-weight: 700;
+  min-height: 42px;
+}
+
+.cus-row,
+.pur-row,
+.sup-row {
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 13px;
+  color: var(--sv-text);
+  min-height: 60px;
+  transition: background 0.14s ease;
+}
+
+.cus-row:last-child,
+.pur-row:last-child,
+.sup-row:last-child {
+  border-bottom: 0;
+}
+
+.cus-row:hover,
+.pur-row:hover,
+.sup-row:hover {
+  background: var(--sv-surface-2);
+}
+
+.customers-workspace .cus-name-btn,
+.suppliers-workspace .sup-name-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: right;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+  font-family: inherit;
+  box-shadow: none;
+}
+
+.customers-workspace .cus-name-btn:hover:not(:disabled),
+.suppliers-workspace .sup-name-btn:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  box-shadow: none;
+}
+
+.customers-workspace .cus-name-btn:hover:not(:disabled) .pws-name-info strong,
+.suppliers-workspace .sup-name-btn:hover:not(:disabled) .pws-name-info strong {
+  color: var(--sv-link);
+}
+
+.cus-money {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cus-money--danger {
+  color: var(--sv-danger);
+}
+
+.cus-money--ok {
+  color: var(--sv-ok);
+}
+
+.cus-mono-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sv-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cus-actions,
+.pur-actions,
+.sup-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Customer dossier modal details */
+.cus-dossier-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.cus-dossier-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.cus-subcard {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cus-subcard--full {
+  grid-column: 1 / -1;
+}
+
+.cus-vehicle-list,
+.cus-check-list,
+.cus-log-list {
+  display: grid;
+  gap: 8px;
+}
+
+.cus-vehicle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+}
+
+.cus-vehicle-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cus-vehicle-info strong {
+  font-size: 13px;
+  color: var(--sv-text);
+}
+
+.cus-vehicle-info small {
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.cus-vehicle-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 0.7fr);
+  gap: 8px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px dashed var(--sv-border);
+}
+
+.cus-vehicle-add-notes {
+  grid-column: 1 / -1;
+}
+
+.cus-mini-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  background: var(--sv-surface);
+}
+
+.cus-mini-table {
+  display: grid;
+  min-width: 520px;
+}
+
+.cus-mini-thead,
+.cus-mini-row {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.9fr) minmax(95px, 0.95fr) minmax(130px, 1.15fr) minmax(165px, 1.35fr);
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
+.cus-mini-thead {
+  background: var(--sv-surface-2);
+  color: var(--sv-text-3);
+  font-weight: 700;
+  border-bottom: 1px solid var(--sv-border);
+}
+
+.cus-mini-row {
+  border-bottom: 1px solid var(--sv-border);
+  color: var(--sv-text);
+}
+
+.cus-mini-row:last-child {
+  border-bottom: 0;
+}
+
+.cus-check-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  font-size: 12px;
+}
+
+.cus-check-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cus-check-meta strong {
+  color: var(--sv-text);
+  font-size: 12.5px;
+}
+
+.cus-check-meta small {
+  color: var(--sv-text-2);
+}
+
+.cus-sms-item {
+  display: grid;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  font-size: 12px;
+}
+
+.cus-sms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sv-text-3);
+  font-size: 11px;
+}
+
+.cus-sms-msg {
+  color: var(--sv-text);
+  line-height: 1.65;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PAGE 2 — PURCHASES WORKSPACE («خرید و تأمین»)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.pur-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(295px, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.pur-entry-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.75fr) 96px minmax(145px, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.pur-combobox {
+  position: relative;
+}
+
+.pur-combobox-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pur-combobox-input-wrap .pws-input {
+  padding-inline-end: 34px;
+}
+
+.purchases-workspace .pur-combobox-clear {
+  position: absolute;
+  inset-inline-end: 8px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sv-surface-3);
+  color: var(--sv-text-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: none;
+}
+
+.purchases-workspace .pur-combobox-clear:hover:not(:disabled) {
+  background: var(--sv-border-2);
+  border: 0;
+  color: var(--sv-text);
+}
+
+.pur-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  z-index: 45;
+  max-height: 290px;
+  overflow-y: auto;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border-2);
+  border-radius: 12px;
+  box-shadow: var(--sv-shadow-modal, 0 16px 36px rgba(4, 18, 31, 0.24));
+  padding: 6px;
+  display: grid;
+  gap: 3px;
+}
+
+.purchases-workspace .pur-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sv-text);
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.purchases-workspace .pur-option:hover:not(:disabled),
+.purchases-workspace .pur-option:focus-visible {
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
+  border: 0;
+  color: var(--sv-text);
+  outline: none;
+}
+
+.pur-option-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pur-option-main strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.pur-option-main small {
+  font-size: 11px;
+  color: var(--sv-text-3);
+}
+
+.pur-option-meta {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  flex: 0 0 auto;
+}
+
+.pur-option-meta b {
+  font-size: 11.5px;
+  color: var(--sv-link);
+  font-variant-numeric: tabular-nums;
+}
+
+.pur-option-meta small {
+  font-size: 10.5px;
+  color: var(--sv-text-3);
+}
+
+.pur-dropdown-empty,
+.pur-dropdown-more {
+  margin: 0;
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--sv-text-3);
+}
+
+.pur-lines-list {
+  display: grid;
+}
+
+.pur-line-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(145px, 1.15fr) minmax(130px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 13px;
+}
+
+.pur-line-row:last-child {
+  border-bottom: 0;
+}
+
+.pur-line-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pur-line-info strong {
+  font-size: 13px;
+  color: var(--sv-text);
+}
+
+.pur-line-info small {
+  font-size: 11px;
+  color: var(--sv-text-3);
+}
+
+.pur-line-calc {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pur-line-total {
+  font-weight: 800;
+  color: var(--sv-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Summary sidebar card in Purchase Builder */
+.pur-summary-sticky {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+}
+
+.pur-summary-lines {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.pur-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+}
+
+.pur-summary-row strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--sv-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pur-summary-row--debt strong {
+  color: var(--sv-danger);
+}
+
+.pur-summary-row--ok strong {
+  color: var(--sv-ok);
+}
+
+.pur-quick-pay-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Purchase invoices table */
+.pur-thead,
+.pur-row {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1fr)
+    minmax(150px, 1.35fr)
+    minmax(130px, 1.1fr)
+    minmax(125px, 1fr)
+    minmax(140px, 1.15fr)
+    minmax(145px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px;
+  min-width: 920px;
+}
+
+.purchases-workspace .pur-num-btn {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: right;
+  cursor: pointer;
+  color: var(--sv-link);
+  font-family: inherit;
+  box-shadow: none;
+}
+
+.purchases-workspace .pur-num-btn:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  color: var(--sv-link);
+  box-shadow: none;
+}
+
+.pur-num-btn code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--sv-link);
+}
+
+.pur-num-btn small {
+  font-size: 11px;
+  color: var(--sv-text-3);
+}
+
+.purchases-workspace .pur-num-btn:hover:not(:disabled) code {
+  text-decoration: underline;
+}
+
+/* Purchase detail modal rows */
+.pur-detail-list {
+  display: grid;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sv-surface);
+}
+
+.pur-detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) 90px 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 12.5px;
+}
+
+.pur-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.pur-payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 11px 13px;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  background: var(--sv-surface);
+  font-size: 12.5px;
+}
+
+.pur-payment-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PAGE 3 — SUPPLIERS WORKSPACE («تأمین‌کنندگان»)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.sup-thead,
+.sup-row {
+  display: grid;
+  grid-template-columns:
+    minmax(190px, 1.6fr)
+    minmax(145px, 1.15fr)
+    minmax(110px, 0.9fr)
+    minmax(140px, 1.15fr)
+    minmax(215px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px;
+  min-width: 880px;
+}
+
+.sup-contact-cell {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sup-status-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Debtors grid */
+.sup-debtor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.sup-debtor-card {
+  background: var(--sv-surface);
+  border: 1px solid var(--pw-warn-border, var(--sv-border));
+  border-inline-start: 4px solid var(--sv-warn);
+  border-radius: var(--pw-radius-card, 14px);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  box-shadow: var(--sv-shadow-1);
+  min-width: 0;
+}
+
+.sup-debtor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sup-debtor-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sup-debtor-name h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.sup-debtor-name small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.sup-debtor-amount {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-warn-soft);
+}
+
+.sup-debtor-amount small {
+  font-size: 11px;
+  color: var(--sv-text-2);
+  font-weight: 600;
+}
+
+.sup-debtor-amount strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--sv-warn);
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-debtor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Supplier profile modal purchase & payment rows */
+.sup-invoice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(95px, 0.8fr) minmax(115px, 1fr) minmax(125px, 1.1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 12.5px;
+}
+
+.sup-invoice-row:last-child {
+  border-bottom: 0;
+}
+
+.sup-payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 12.5px;
+}
+
+.sup-payment-row:last-child,
+.sup-invoice-row:last-child {
+  border-bottom: 0;
+}
+
+/* ── Responsive Breakpoints ─────────────────────────────────────────────── */
+@media (max-width: 1120px) {
+  .pur-builder-grid {
+    grid-template-columns: 1fr;
+  }
+  .pur-summary-sticky {
+    position: static;
+  }
+  .pur-entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cus-dossier-cols {
+    grid-template-columns: 1fr;
+  }
+  .cus-vehicle-add {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1020px) {
+  .admin section.customers-workspace,
+  .admin section.purchases-workspace,
+  .admin section.suppliers-workspace {
+    padding: 14px 14px 28px;
+  }
+  .pws-form-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .admin section.customers-workspace,
+  .admin section.purchases-workspace,
+  .admin section.suppliers-workspace {
+    padding: 12px 12px 24px;
+  }
+  .pws-form-grid,
+  .pws-form-grid--3,
+  .pws-mini-kpis,
+  .pws-method-grid,
+  .pws-check-box-body,
+  .pur-entry-grid,
+  .cus-vehicle-add {
+    grid-template-columns: 1fr;
+  }
+  .pur-detail-row,
+  .sup-invoice-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pw-modal-body {
+    padding: 14px;
+  }
+}

@@ -1,369 +1,797 @@
-.content-studio {
-  --cs-navy: #0b2036;
-  --cs-accent: #167c64;
+/* ============================================================================
+   Unified Content Studio Workspace («استودیوی محتوا»)
+   Shares the exact visual language, spacing, radii, shadows, icons, badges,
+   controls, and Light/Dark tokens (--sv-*, --pw-*) of «محصولات و انبار»,
+   «فروش و فاکتورها», «برچسب محصولات», «مشتریان», «خرید و تأمین» and «تأمین‌کنندگان».
+   All custom classes use `.css-*` scoped under `.content-studio-workspace` to
+   prevent any collision with global styles in styles.css.
+   ============================================================================ */
+
+/* ── Container guard (0,2,1) against global `section` / `.admin section` ── */
+.admin section.content-studio-workspace {
+  --pw-radius-card: 14px;
+  --pw-radius-ctrl: 10px;
+  --pw-radius-btn: 8px;
+  --pw-h-md: 38px;
+  --pw-h-ctrl: 36px;
+  --pw-h-sm: 30px;
+  --pw-h-xs: 26px;
+  --pw-brand-soft: color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface));
+  --pw-brand-border: color-mix(in srgb, var(--sv-primary) 26%, var(--sv-border));
+  --pw-ok-border: color-mix(in srgb, var(--sv-ok) 32%, var(--sv-border));
+  --pw-warn-border: color-mix(in srgb, var(--sv-warn) 36%, var(--sv-border));
+  --pw-danger-border: color-mix(in srgb, var(--sv-danger) 34%, var(--sv-border));
   display: grid;
-  gap: 22px;
-  max-width: 1640px;
-  margin: auto;
+  gap: 16px;
+  padding: 20px 24px 32px;
+  max-width: 1480px;
+  width: 100%;
+  margin: 0 auto;
+  min-width: 0;
+  color: var(--sv-text);
 }
-.content-studio * {
-  box-sizing: border-box;
-}
-.content-studio .cs-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-  padding: 32px;
-  border-radius: 22px;
-  background: linear-gradient(120deg, #163b58, #0b2036);
-  color: #fff;
-}
-.cs-eyebrow {
-  font-size: 11px;
-  letter-spacing: 2px;
-  font-weight: 700;
-  color: #57ba9a;
-}
-.content-studio .cs-hero h1 {
-  font-size: 26px;
-  color: white;
-  margin: 10px 0;
-  line-height: 1.8;
-}
-.content-studio .cs-hero p {
-  color: #c4d3e1;
+
+/* ── Notice tone guards (0,3,0) against `.admin .notice` ── */
+.admin .content-studio-workspace .notice {
   margin: 0;
+  padding: 11px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--pw-brand-border);
+  background: var(--pw-brand-soft);
+  color: var(--sv-text);
   font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
-.cs-hero-badge {
-  font-size: 12px;
-  white-space: nowrap;
-  border: 1px solid #ffffff30;
-  border-radius: 30px;
-  padding: 10px 16px;
+
+.admin .content-studio-workspace .notice.is-ok {
+  border-color: var(--pw-ok-border);
+  background: var(--sv-ok-soft);
+  color: var(--sv-ok);
 }
-.cs-workspace {
+
+.admin .content-studio-workspace .notice.is-warn {
+  border-color: var(--pw-warn-border);
+  background: var(--sv-warn-soft);
+  color: var(--sv-warn);
+}
+
+.admin .content-studio-workspace .notice.is-danger {
+  border-color: var(--pw-danger-border);
+  background: var(--sv-danger-soft);
+  color: var(--sv-danger);
+}
+
+.admin .content-studio-workspace .notice.is-info {
+  border-color: var(--pw-brand-border);
+  background: var(--pw-brand-soft);
+  color: var(--sv-link);
+}
+
+/* ── Header store logo emblem (42×42 strict containment) ── */
+.content-studio-workspace .pw-header-emblem.has-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
   display: grid;
-  grid-template-columns: minmax(280px, 350px) minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.content-studio-workspace .pw-header-emblem.has-logo img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
+}
+
+/* ── Interactive KPI button guard against global `button` ── */
+.admin .content-studio-workspace .pw-kpi {
+  padding: 14px 16px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+/* ── 2-Column Studio Layout (mirrors .lbl-studio-grid in «برچسب محصولات») ── */
+.content-studio-workspace .css-studio-grid {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
-  gap: 24px;
-}
-.cs-controls,
-.cs-output {
-  display: grid;
-  gap: 20px;
   min-width: 0;
 }
-.content-studio .cs-panel {
+
+.content-studio-workspace .css-controls,
+.content-studio-workspace .css-output {
   display: grid;
   gap: 14px;
-  background: var(--sv-surface, #fff);
-  color: var(--sv-text, #102e4c);
-  border: 1px solid var(--sv-border, #dce5ed);
-  border-radius: 18px;
-  padding: 22px;
-  margin: 0;
   min-width: 0;
 }
-.content-studio .cs-panel legend {
-  font-size: 15px;
-  font-weight: 700;
-  padding: 0 8px;
-}
-.cs-panel legend b {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  background: #e4f1ec;
-  color: #176d58;
-  border-radius: 9px;
-  margin-left: 7px;
-}
-.content-studio label {
-  display: grid;
-  gap: 7px;
-  font-size: 12px;
-}
-.content-studio input:not([type='checkbox']),
-.content-studio select,
-.content-studio textarea {
-  width: 100%;
+
+/* ── Studio Cards (identical rhythm to .lbl-card / .pws-card) ───────────── */
+.content-studio-workspace .css-card {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
   min-width: 0;
-  font: inherit;
-  min-height: 40px;
-  padding: 9px 11px;
-  border: 1px solid var(--sv-border, #d6e0ea);
-  border-radius: 9px;
-  color: inherit;
-  background: var(--sv-surface, #fff);
+  overflow: hidden;
 }
-.content-studio .cs-check,
-.content-studio .cs-price-switch {
+
+.content-studio-workspace .css-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+}
+
+.content-studio-workspace .css-card-head-title {
   display: flex;
   align-items: center;
   gap: 9px;
-  line-height: 1.8;
+  min-width: 0;
 }
-.cs-check input,
-.cs-price-switch input {
-  width: 17px;
-  height: 17px;
-  accent-color: #167c64;
-  flex-shrink: 0;
-}
-.content-studio .cs-price-switch {
-  display: grid;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 12px;
-  border-radius: 12px;
-  background: #e9f5ef;
-  color: #155d49;
-}
-.cs-hint {
-  font-size: 11px;
-  line-height: 1.95;
-  color: var(--sv-text-3, #698095);
-  margin: 0;
-}
-.cs-actions,
-.cs-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.content-studio button {
-  font: inherit;
-  border: 1px solid var(--sv-border, #d7e1eb);
+
+.content-studio-workspace .css-step-badge {
+  width: 28px;
+  height: 28px;
   border-radius: 9px;
-  background: var(--sv-surface, #fff);
-  color: inherit;
-  padding: 9px 12px;
-  cursor: pointer;
-  font-size: 12px;
-  min-height: 36px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-brand-soft);
+  border: 1px solid var(--pw-brand-border);
+  color: var(--sv-link);
+  font-size: 13px;
+  font-weight: 800;
+  flex: 0 0 auto;
 }
-.content-studio button:disabled {
-  opacity: 0.45;
+
+.content-studio-workspace .css-card-head-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--pw-brand-soft);
+  border: 1px solid var(--pw-brand-border);
+  color: var(--sv-link);
+  flex: 0 0 auto;
+}
+
+.content-studio-workspace .css-card-head-text h2,
+.content-studio-workspace .css-card-head-text h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  line-height: 1.3;
+}
+
+.content-studio-workspace .css-card-head-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--sv-text-3);
+}
+
+.content-studio-workspace .css-card-body {
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ── Form Fields & Inputs ───────────────────────────────────────────────── */
+.content-studio-workspace .css-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.content-studio-workspace .css-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-text-2);
+}
+
+.content-studio-workspace .css-input,
+.content-studio-workspace .css-select,
+.content-studio-workspace .css-textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 9px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font: 12.5px var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.content-studio-workspace .css-input:focus,
+.content-studio-workspace .css-select:focus,
+.content-studio-workspace .css-textarea:focus {
+  outline: none;
+  border-color: var(--sv-primary);
+  background: var(--sv-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-primary) 12%, transparent);
+}
+
+.content-studio-workspace .css-input:disabled,
+.content-studio-workspace .css-select:disabled,
+.content-studio-workspace .css-textarea:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
-.content-studio :focus-visible {
-  outline: 3px solid #3b97df;
-  outline-offset: 3px;
+
+.content-studio-workspace .css-textarea {
+  min-height: 76px;
+  resize: vertical;
+  line-height: 1.6;
 }
-.cs-sizes {
-  display: grid;
-  gap: 12px;
+
+.content-studio-workspace .css-input::placeholder,
+.content-studio-workspace .css-textarea::placeholder {
+  color: var(--sv-text-3);
 }
-.cs-sizes small {
-  margin-right: auto;
-  color: var(--sv-text-3, #698095);
-  font-size: 10px;
-}
-.cs-section-title {
+
+/* ── Checkboxes & Toggle Rows ───────────────────────────────────────────── */
+.content-studio-workspace .css-check {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sv-text);
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.content-studio-workspace .css-check.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.content-studio-workspace .css-check input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--sv-primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.content-studio-workspace .css-check input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.content-studio-workspace .css-check-grid {
+  display: grid;
+  gap: 9px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sv-border);
+}
+
+/* ── Preset Buttons ─────────────────────────────────────────────────────── */
+.content-studio-workspace .css-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.content-studio-workspace .css-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 6px;
+  min-height: 58px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text-2);
+  font: 600 11.5px var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.content-studio-workspace .css-preset-btn:hover:not(:disabled) {
+  border-color: var(--sv-primary);
+  background: var(--sv-surface);
+  color: var(--sv-link);
+}
+
+.content-studio-workspace .css-preset-btn.is-active {
+  border-color: var(--sv-primary);
+  background: var(--pw-brand-soft);
+  color: var(--sv-link);
+  font-weight: 800;
+  box-shadow: 0 0 0 1px var(--pw-brand-border);
+}
+
+.content-studio-workspace .css-preset-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Output Format Selector Cards ───────────────────────────────────────── */
+.content-studio-workspace .css-sizes {
+  display: grid;
+  gap: 7px;
+}
+
+.content-studio-workspace .css-format-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+
+.content-studio-workspace .css-format-card.is-checked {
+  border-color: var(--pw-brand-border);
+  background: var(--pw-brand-soft);
+}
+
+.content-studio-workspace .css-format-dims {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--sv-text-3);
+  flex: 0 0 auto;
+}
+
+/* ── Price Mode Callout & Accent Swatch ─────────────────────────────────── */
+.content-studio-workspace .css-price-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid var(--pw-ok-border);
+  background: color-mix(in srgb, var(--sv-ok-soft) 62%, var(--sv-surface));
+}
+
+.content-studio-workspace .css-price-box.is-neutral {
+  border-color: var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.content-studio-workspace .css-accent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content-studio-workspace .css-accent-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--sv-surface);
+  box-shadow: 0 0 0 1px var(--sv-border-2);
+  flex: 0 0 auto;
+}
+
+.content-studio-workspace .css-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--sv-text-3);
+}
+
+.content-studio-workspace .css-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
-.content-studio h2 {
-  font-size: 16px;
-  margin: 0;
-  line-height: 1.8;
-}
-.cs-section-title > select {
-  max-width: 230px;
-}
-.cs-preview-stage {
+
+/* ── Live Preview Stage & Canvas ────────────────────────────────────────── */
+.content-studio-workspace .css-preview-stage {
   position: relative;
   min-height: 320px;
   display: grid;
   place-items: center;
-  padding: 24px;
-  border: 1px solid var(--sv-border, #dce5ed);
-  border-radius: 14px;
-  background: repeating-conic-gradient(#d9e1e8 0% 25%, #e5ebf0 0% 50%) 50%/20px 20px;
+  padding: 22px;
+  border: 1px solid var(--sv-border);
+  border-radius: 12px;
+  background:
+    repeating-conic-gradient(
+        color-mix(in srgb, var(--sv-border) 58%, var(--sv-surface-2)) 0% 25%,
+        var(--sv-surface-2) 0% 50%
+      )
+      50% / 18px 18px;
   overflow: hidden;
 }
-.cs-canvas {
-  max-width: 480px;
+
+.content-studio-workspace .css-canvas {
+  max-width: 460px;
   width: 100%;
   line-height: 0;
-  filter: drop-shadow(0 12px 20px #0b203630);
+  filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--sv-text) 18%, transparent));
 }
-.cs-preview-stage.vertical .cs-canvas {
-  max-width: 340px;
+
+.content-studio-workspace .css-preview-stage.vertical .css-canvas {
+  max-width: 320px;
 }
-.cs-canvas canvas {
+
+.content-studio-workspace .css-canvas canvas {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 3px;
+  border-radius: 6px;
 }
-.cs-preview-loading {
+
+.content-studio-workspace .css-preview-loading {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: #eff4f8dc;
-  color: #213d55;
+  gap: 8px;
+  background: color-mix(in srgb, var(--sv-surface) 82%, transparent);
+  backdrop-filter: blur(3px);
+  color: var(--sv-text);
   font-size: 13px;
+  font-weight: 600;
+  z-index: 2;
 }
-.cs-preview-nav {
+
+.content-studio-workspace .css-preview-empty {
+  margin: 0;
+  padding: 24px 18px;
+  border-radius: 12px;
+  background: var(--sv-surface);
+  border: 1px dashed var(--sv-border-2);
+  color: var(--sv-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+.content-studio-workspace .css-preview-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sv-text-2);
+}
+
+.content-studio-workspace .css-preview-warnings {
+  display: grid;
+  gap: 6px;
+}
+
+/* ── Download & Export Progress Card ────────────────────────────────────── */
+.content-studio-workspace .css-download-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.content-studio-workspace .css-download-meta {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.content-studio-workspace .css-download-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.content-studio-workspace .css-folder-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text);
+  font-size: 12px;
+  font-weight: 700;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content-studio-workspace .css-generate-btn {
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  font-size: 13.5px !important;
+}
+
+.content-studio-workspace .css-progress-wrap {
+  display: grid;
+  gap: 10px;
+}
+
+.content-studio-workspace .css-progress-wrap progress {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--sv-surface-3);
+  border: 1px solid var(--sv-border);
+}
+
+.content-studio-workspace .css-progress-wrap progress::-webkit-progress-bar {
+  background: var(--sv-surface-3);
+  border-radius: 999px;
+}
+
+.content-studio-workspace .css-progress-wrap progress::-webkit-progress-value {
+  background: var(--sv-primary);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.content-studio-workspace .css-progress-wrap progress::-moz-progress-bar {
+  background: var(--sv-primary);
+  border-radius: 999px;
+}
+
+.content-studio-workspace .css-progress-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sv-text-2);
 }
-.cs-message,
-.cs-warning {
-  padding: 14px 18px;
-  border-radius: 12px;
-  background: #e8f4ed;
-  color: #155e48;
-  line-height: 1.9;
-  font-size: 12px;
-  margin: 0;
-}
-.cs-message button {
-  margin-right: 12px;
-}
-.content-studio .cs-error {
-  background: #fff0ed;
-  color: #a13229;
-  padding: 14px;
-  border-radius: 12px;
-  line-height: 1.8;
-}
-.cs-warning {
-  background: #fff5dd;
-  color: #795c20;
-}
-.cs-warning p {
-  margin: 2px 0;
-}
-.cs-download p {
-  font-size: 12px;
-  line-height: 1.9;
-  margin: 6px 0;
-}
-.content-studio .cs-generate {
-  background: var(--cs-navy);
-  color: white;
-  border-color: var(--cs-navy);
-  font-size: 14px;
-  font-weight: 700;
-  padding: 14px 18px;
-}
-.cs-download progress {
-  width: 100%;
-  accent-color: var(--cs-accent);
-  height: 14px;
-}
-.cs-products {
+
+/* ── Product Selection & Ordering List ──────────────────────────────────── */
+.content-studio-workspace .css-products {
   display: grid;
-  max-height: 640px;
-  overflow: auto;
+  max-height: 600px;
+  overflow-y: auto;
   overscroll-behavior: contain;
+  padding-inline-end: 4px;
 }
-.cs-product {
+
+.content-studio-workspace .css-product {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--sv-border, #e0e7ed);
-}
-.cs-product.excluded {
-  opacity: 0.55;
-}
-.cs-product > img {
-  object-fit: contain;
-  background: white;
-  border: 1px solid #e0e7ef;
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--sv-border);
   border-radius: 10px;
+  transition: background 0.14s ease, opacity 0.14s ease;
+  min-width: 0;
+}
+
+.content-studio-workspace .css-product:last-child {
+  border-bottom: 0;
+}
+
+.content-studio-workspace .css-product:hover {
+  background: var(--sv-surface-2);
+}
+
+.content-studio-workspace .css-product.is-excluded {
+  opacity: 0.52;
+}
+
+.content-studio-workspace .css-product input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sv-primary);
   flex-shrink: 0;
+  cursor: pointer;
 }
-.cs-product-copy {
-  display: grid;
-  gap: 5px;
-  flex: 1;
-  min-width: 100px;
-}
-.cs-product-copy > b {
-  font-size: 12px;
-  line-height: 1.8;
-}
-.cs-product-copy small {
-  font-size: 10px;
-  color: var(--sv-text-3, #698095);
-}
-.cs-product > select {
-  max-width: 170px;
-  font-size: 11px;
-}
-.cs-no-image {
-  font-size: 9px;
+
+.content-studio-workspace .css-product-thumb {
   width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   flex-shrink: 0;
-  color: #798b99;
 }
-.cs-reorder {
-  display: flex;
+
+.content-studio-workspace .css-product-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
+}
+
+.content-studio-workspace .css-no-image {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--sv-text-3);
+  text-align: center;
+  padding: 4px;
+  line-height: 1.3;
+}
+
+.content-studio-workspace .css-product-copy {
+  display: grid;
   gap: 4px;
+  flex: 1;
+  min-width: 110px;
 }
-.content-studio .cs-reorder button {
-  padding: 5px 9px;
+
+.content-studio-workspace .css-product-copy > b {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sv-text);
+  line-height: 1.4;
 }
-@media (max-width: 1100px) {
-  .cs-workspace {
-    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
-    gap: 16px;
+
+.content-studio-workspace .css-product-copy small {
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.content-studio-workspace .css-product-select {
+  min-height: 34px;
+  max-width: 190px;
+  font-size: 11.5px;
+  padding: 6px 9px;
+}
+
+.content-studio-workspace .css-reorder {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.content-studio-workspace .css-reorder-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 8px;
+  background: var(--sv-surface);
+  color: var(--sv-text-2);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.content-studio-workspace .css-reorder-btn:hover:not(:disabled) {
+  border-color: var(--sv-primary);
+  color: var(--sv-link);
+  background: var(--sv-surface-2);
+}
+
+.content-studio-workspace .css-reorder-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.content-studio-workspace .css-list-empty {
+  margin: 0;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--sv-text-2);
+  font-size: 13px;
+}
+
+.content-studio-workspace :focus-visible {
+  outline: 2px solid var(--sv-primary);
+  outline-offset: 2px;
+}
+
+/* ── Responsive Breakpoints ─────────────────────────────────────────────── */
+@media (max-width: 1180px) {
+  .content-studio-workspace .css-studio-grid {
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 14px;
   }
-  .cs-product {
+
+  .content-studio-workspace .css-presets {
+    grid-template-columns: 1fr;
+  }
+
+  .content-studio-workspace .css-product {
     flex-wrap: wrap;
   }
-  .cs-product > select {
+
+  .content-studio-workspace .css-product-select {
     max-width: none;
-    width: calc(100% - 86px);
-  }
-  .content-studio .cs-panel {
-    padding: 17px;
+    flex: 1 1 180px;
   }
 }
-@media (max-width: 800px) {
-  .cs-workspace {
+
+@media (max-width: 880px) {
+  .content-studio-workspace .css-studio-grid {
     grid-template-columns: 1fr;
   }
-  .cs-output {
+
+  .content-studio-workspace .css-output {
     grid-row: 1;
   }
-  .cs-preview-stage {
-    padding: 12px;
+
+  .content-studio-workspace .css-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .content-studio .cs-hero {
-    padding: 22px;
-    display: block;
-  }
-  .content-studio .cs-hero h1 {
-    font-size: 20px;
-  }
-  .cs-hero-badge {
-    display: inline-block;
-    margin-top: 16px;
-  }
-  .cs-controls {
-    grid-template-columns: 1fr;
-  }
-  .cs-preview-nav {
-    gap: 5px;
+
+  .content-studio-workspace .css-preview-stage {
+    padding: 14px;
   }
 }
+
+@media (max-width: 700px) {
+  .admin section.content-studio-workspace {
+    padding: 12px 12px 28px;
+    gap: 12px;
+  }
+
+  .content-studio-workspace .css-card-head {
+    padding: 11px 13px;
+  }
+
+  .content-studio-workspace .css-card-body {
+    padding: 12px 13px 14px;
+  }
+
+  .content-studio-workspace .css-preview-nav {
+    gap: 6px;
+  }
+
+  .content-studio-workspace .css-folder-tag {
+    max-width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .content-studio * {
+  .content-studio-workspace * {
     scroll-behavior: auto !important;
+    transition: none !important;
   }
 }

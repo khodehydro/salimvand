@@ -17,6 +17,7 @@
 function resolvePublicSiteUrl(): string {
   const fromEnv = import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined;
   if (fromEnv?.trim()) return fromEnv.trim().replace(/\/$/, '');
+  if (typeof window === 'undefined') return 'https://salimvand.ir';
   const { protocol, hostname, port, origin } = window.location;
   if (hostname.startsWith('cms.')) {
     return `${protocol}//${hostname.slice('cms.'.length)}${port ? `:${port}` : ''}`;

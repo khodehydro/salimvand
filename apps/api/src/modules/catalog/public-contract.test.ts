@@ -225,3 +225,52 @@ it('publishes only validated, non-secret mini-app settings and defaults safely t
   });
   expect(JSON.stringify(result)).not.toContain('must-not-be-public');
 });
+
+it('exposes validated store.analytics in /public/meta and defaults to null when unset', async () => {
+  const unset = makeCatalog();
+  expect((await unset.service.meta()).data.analytics).toBeNull();
+
+  const configured = makeCatalog();
+  configured.prisma.setting.findMany.mockResolvedValue([
+    {
+      key: 'store.analytics',
+      value: { enabled: true, googleTagId: 'GTM-P4CGDZGR', secretIgnored: 'nope' },
+    },
+  ]);
+  const result = await configured.service.meta();
+  expect(result.data.analytics).toEqual({ enabled: true, googleTagId: 'GTM-P4CGDZGR' });
+  expect(JSON.stringify(result)).not.toContain('secretIgnored');
+  assertPublic(result.data);
+
+  const malformed = makeCatalog();
+  malformed.prisma.setting.findMany.mockResolvedValue([
+    { key: 'store.analytics', value: { enabled: true, googleTagId: '<script>x</script>' } },
+  ]);
+  expect((await malformed.service.meta()).data.analytics).toBeNull();
+});
+
+it('publishes public sitemap entries with primary images and consistent vehicle slugs', async () => {
+  const { service, prisma } = makeCatalog();
+  prisma.product.findMany.mockResolvedValue([
+    {
+      slug: 'دستگیره-سقف-206',
+      updatedAt: new Date('2026-10-07T00:00:00.000Z'),
+      images: [{ path: '/uploads/products/1/large.webp' }],
+    },
+  ]);
+  prisma.category.findMany.mockResolvedValue([
+    { slug: 'lozazem-tormoz', updatedAt: new Date('2026-10-07T00:00:00.000Z') },
+  ]);
+  prisma.vehicleMake.findMany.mockResolvedValue([
+    { name: 'ایران خودرو', models: [{ id: 'm1', name: 'پژو ۲۰۶' }] },
+  ]);
+
+  const result = await service.sitemap();
+  assertPublic(result.data);
+  expect(result.data.products[0]).toEqual({
+    slug: 'دستگیره-سقف-206',
+    updatedAt: new Date('2026-10-07T00:00:00.000Z'),
+    images: ['/uploads/products/1/large.webp'],
+  });
+  expect(result.data.vehicles[0].slug).toBe('ایران-خودرو-پژو-۲۰۶');
+});

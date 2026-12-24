@@ -7,6 +7,11 @@ import { writeAudit, writeSyncChange } from '../../common/audit/audit-log';
 import { buildInventoryItemSyncPayload } from '../../common/sync/sync-payloads';
 import { recordSalePriceChange } from '../../common/inventory/price-history';
 import { resolvePlacement } from '../../common/inventory/placement';
+import {
+  computeNextPrice,
+  normalizeBulkPricePlan,
+  type BulkPriceInput,
+} from '../../common/inventory/bulk-pricing';
 
 export type StockMutation = {
   itemId: string;
@@ -326,62 +331,267 @@ export class InventoryService {
     return { ok: true, data: result };
   }
 
-  async bulkUpdatePrices(input: {
-    brandId?: string;
-    categoryId?: string;
-    salePercent?: number;
-    purchasePercent?: number;
-    roundTo?: number;
-  }) {
-    const salePercent = Number(input.salePercent ?? 0);
-    const purchasePercent = Number(input.purchasePercent ?? 0);
-    const roundTo = Math.max(0, Number(input.roundTo ?? 0));
-    if (!input.brandId && !input.categoryId)
-      throw new BadRequestException('برند یا دسته‌بندی را انتخاب کنید');
-    if (!salePercent && !purchasePercent)
-      throw new BadRequestException('درصد تغییر قیمت را وارد کنید');
+  private buildBulkPriceWhere(scope: ReturnType<typeof normalizeBulkPricePlan>['scope']) {
+    const productWhere: Prisma.ProductWhereInput = { deletedAt: null };
+    if (scope.categoryId) productWhere.categoryId = scope.categoryId;
+    if (scope.vehicleModelId) {
+      productWhere.compatibilities = { some: { modelId: scope.vehicleModelId } };
+    }
+    if (scope.search) {
+      productWhere.OR = [
+        { name: { contains: scope.search, mode: 'insensitive' } },
+        { code: { contains: scope.search, mode: 'insensitive' } },
+        { partNumber: { contains: scope.search, mode: 'insensitive' } },
+        { inventoryItems: { some: { barcode: { contains: scope.search } } } },
+        { inventoryItems: { some: { brand: { name: { contains: scope.search, mode: 'insensitive' } } } } },
+      ];
+    }
+
+    const where: Prisma.InventoryItemWhereInput = {
+      ...(scope.activeOnly ? { isActive: true } : {}),
+      product: productWhere,
+      ...(scope.itemIds.length ? { id: { in: scope.itemIds } } : {}),
+      ...(scope.productIds.length ? { productId: { in: scope.productIds } } : {}),
+      ...(scope.brandId ? { brandId: scope.brandId } : {}),
+      ...(scope.supplierId ? { supplierId: scope.supplierId } : {}),
+      ...(scope.inStockOnly ? { quantity: { gt: 0 } } : {}),
+    };
+    return where;
+  }
+
+  /** Dry-run calculation for bulk price changes: returns counts, averages and
+   *  before/after sample rows without touching the database. */
+  async previewBulkPrices(input: BulkPriceInput) {
+    const plan = normalizeBulkPricePlan(input);
+    const where = this.buildBulkPriceWhere(plan.scope);
     const items = await this.prisma.inventoryItem.findMany({
-      where: {
-        isActive: true,
-        ...(input.brandId ? { brandId: input.brandId } : {}),
-        ...(input.categoryId ? { product: { categoryId: input.categoryId } } : {}),
+      where,
+      select: {
+        id: true,
+        productId: true,
+        barcode: true,
+        quantity: true,
+        purchasePrice: true,
+        salePrice: true,
+        brand: { select: { name: true } },
+        product: { select: { name: true, code: true } },
       },
-      select: { id: true, purchasePrice: true, salePrice: true },
+      orderBy: { id: 'asc' },
     });
+
+    let affectedCount = 0;
+    let unchangedCount = 0;
+    let skippedZeroCount = 0;
+    let clampedToZeroCount = 0;
+    let sumOldSale = 0n;
+    let sumNewSale = 0n;
+    let sumOldPurchase = 0n;
+    let sumNewPurchase = 0n;
+    const samples: Array<{
+      itemId: string;
+      productId: string;
+      productName: string;
+      productCode: string;
+      brandName: string | null;
+      barcode: string;
+      quantity: number;
+      oldSalePrice: string;
+      newSalePrice: string;
+      oldPurchasePrice: string;
+      newPurchasePrice: string;
+      saleChanged: boolean;
+      purchaseChanged: boolean;
+      skippedZero: boolean;
+      clampedToZero: boolean;
+    }> = [];
+
     for (const item of items) {
-      const apply = (value: bigint, percent: number) => {
-        if (!percent) return value;
-        const next = Number(value) * (1 + percent / 100);
-        return BigInt(roundTo > 0 ? Math.round(next / roundTo) * roundTo : Math.round(next));
-      };
-      const nextSalePrice = apply(item.salePrice, salePercent);
-      const updated = await this.prisma.inventoryItem.update({
-        where: { id: item.id },
-        data: {
-          purchasePrice: apply(item.purchasePrice, purchasePercent),
-          salePrice: nextSalePrice,
-          ...(salePercent && nextSalePrice !== item.salePrice
-            ? { priceUpdatedAt: new Date() }
-            : {}),
+      const saleCalc = plan.sale ? computeNextPrice(item.salePrice, plan.sale) : null;
+      const purchaseCalc = plan.purchase
+        ? computeNextPrice(item.purchasePrice, plan.purchase)
+        : null;
+      const nextSalePrice = saleCalc ? saleCalc.nextPrice : item.salePrice;
+      const nextPurchasePrice = purchaseCalc ? purchaseCalc.nextPrice : item.purchasePrice;
+      const saleChanged = Boolean(saleCalc?.changed);
+      const purchaseChanged = Boolean(purchaseCalc?.changed);
+      const skippedZero = Boolean(saleCalc?.skippedZero || purchaseCalc?.skippedZero);
+      const clampedToZero = Boolean(saleCalc?.clampedToZero || purchaseCalc?.clampedToZero);
+
+      sumOldSale += item.salePrice;
+      sumNewSale += nextSalePrice;
+      sumOldPurchase += item.purchasePrice;
+      sumNewPurchase += nextPurchasePrice;
+
+      if (saleChanged || purchaseChanged) affectedCount += 1;
+      else unchangedCount += 1;
+      if (skippedZero && !saleChanged && !purchaseChanged) skippedZeroCount += 1;
+      if (clampedToZero) clampedToZeroCount += 1;
+
+      if (samples.length < 12) {
+        samples.push({
+          itemId: item.id,
+          productId: item.productId,
+          productName: item.product?.name ?? '',
+          productCode: item.product?.code ?? '',
+          brandName: item.brand?.name ?? null,
+          barcode: item.barcode,
+          quantity: item.quantity,
+          oldSalePrice: item.salePrice.toString(),
+          newSalePrice: nextSalePrice.toString(),
+          oldPurchasePrice: item.purchasePrice.toString(),
+          newPurchasePrice: nextPurchasePrice.toString(),
+          saleChanged,
+          purchaseChanged,
+          skippedZero,
+          clampedToZero,
+        });
+      }
+    }
+
+    const count = BigInt(items.length);
+    const avg = (total: bigint) => (count > 0n ? (total / count).toString() : '0');
+    return {
+      ok: true,
+      data: {
+        totalMatched: items.length,
+        affectedCount,
+        unchangedCount,
+        skippedZeroCount,
+        clampedToZeroCount,
+        avgOldSalePrice: avg(sumOldSale),
+        avgNewSalePrice: avg(sumNewSale),
+        avgOldPurchasePrice: avg(sumOldPurchase),
+        avgNewPurchasePrice: avg(sumNewPurchase),
+        samples,
+      },
+    };
+  }
+
+  async bulkUpdatePrices(input: BulkPriceInput, userId?: string) {
+    const plan = normalizeBulkPricePlan(input);
+    const where = this.buildBulkPriceWhere(plan.scope);
+    const runInTransaction = async (
+      tx: Prisma.TransactionClient | PrismaService,
+    ): Promise<{
+      updated: number;
+      unchanged: number;
+      skippedZero: number;
+      clampedToZero: number;
+      totalMatched: number;
+    }> => {
+      const db =
+        tx !== this.prisma && typeof tx.inventoryItem?.findMany === 'function'
+          ? tx
+          : this.prisma;
+      const items = await db.inventoryItem.findMany({
+        where,
+        select: {
+          id: true,
+          productId: true,
+          brandId: true,
+          barcode: true,
+          quantity: true,
+          purchasePrice: true,
+          salePrice: true,
+          minStock: true,
+          locationId: true,
+          basketId: true,
+          supplierId: true,
+          isActive: true,
         },
       });
-      // A bulk reprice is part of the price history too (source=bulk).
-      await recordSalePriceChange(this.prisma, {
-        itemId: item.id,
-        oldSalePrice: item.salePrice,
-        newSalePrice: nextSalePrice,
-        source: 'bulk',
-      });
-      // A bulk price change must also refresh offline caches: one change row
-      // per item, without flooding the audit log with hundreds of entries.
-      await writeSyncChange(this.prisma, {
-        entityType: 'inventory_item',
-        entityId: item.id,
-        action: 'updated',
-        payload: buildInventoryItemSyncPayload(updated),
-      });
-    }
-    return { ok: true, data: { updated: items.length } };
+      const now = new Date();
+      let updatedCount = 0;
+      let unchangedCount = 0;
+      let skippedZeroCount = 0;
+      let clampedToZeroCount = 0;
+
+      for (const item of items) {
+        const saleCalc = plan.sale ? computeNextPrice(item.salePrice, plan.sale) : null;
+        const purchaseCalc = plan.purchase
+          ? computeNextPrice(item.purchasePrice, plan.purchase)
+          : null;
+        const nextSalePrice = saleCalc ? saleCalc.nextPrice : item.salePrice;
+        const nextPurchasePrice = purchaseCalc ? purchaseCalc.nextPrice : item.purchasePrice;
+        const saleChanged = Boolean(saleCalc?.changed);
+        const purchaseChanged = Boolean(purchaseCalc?.changed);
+        const skippedZero = Boolean(saleCalc?.skippedZero || purchaseCalc?.skippedZero);
+        const clampedToZero = Boolean(saleCalc?.clampedToZero || purchaseCalc?.clampedToZero);
+
+        if (skippedZero && !saleChanged && !purchaseChanged) skippedZeroCount += 1;
+        if (clampedToZero) clampedToZeroCount += 1;
+        if (!saleChanged && !purchaseChanged) {
+          unchangedCount += 1;
+          continue;
+        }
+
+        const updated = await db.inventoryItem.update({
+          where: { id: item.id },
+          data: {
+            ...(purchaseChanged ? { purchasePrice: nextPurchasePrice } : {}),
+            ...(saleChanged ? { salePrice: nextSalePrice, priceUpdatedAt: now } : {}),
+          },
+        });
+        updatedCount += 1;
+
+        // A bulk sale reprice is part of the price history too (source=bulk).
+        if (saleChanged) {
+          await recordSalePriceChange(db, {
+            itemId: item.id,
+            oldSalePrice: item.salePrice,
+            newSalePrice: nextSalePrice,
+            userId,
+            source: 'bulk',
+          });
+        }
+
+        // Refresh offline caches for updated lines without flooding audit logs.
+        await writeSyncChange(db, {
+          entityType: 'inventory_item',
+          entityId: item.id,
+          action: 'updated',
+          payload: buildInventoryItemSyncPayload({
+            ...item,
+            purchasePrice: updated.purchasePrice ?? nextPurchasePrice,
+            salePrice: updated.salePrice ?? nextSalePrice,
+            priceUpdatedAt: saleChanged ? now : null,
+          }),
+        });
+      }
+
+      if (updatedCount > 0) {
+        await writeAudit(db as Prisma.TransactionClient, {
+          userId,
+          action: 'bulk_price_update',
+          entityType: 'inventory_bulk_price',
+          entityId: 'bulk',
+          after: {
+            updated: updatedCount,
+            unchanged: unchangedCount,
+            skippedZero: skippedZeroCount,
+            clampedToZero: clampedToZeroCount,
+            totalMatched: items.length,
+            scope: plan.scope,
+            sale: plan.sale,
+            purchase: plan.purchase,
+          },
+        });
+      }
+
+      return {
+        updated: updatedCount,
+        unchanged: unchangedCount,
+        skippedZero: skippedZeroCount,
+        clampedToZero: clampedToZeroCount,
+        totalMatched: items.length,
+      };
+    };
+
+    const result =
+      typeof this.prisma.$transaction === 'function'
+        ? await this.prisma.$transaction((tx) => runInTransaction(tx))
+        : await runInTransaction(this.prisma);
+    return { ok: true, data: result };
   }
 
   async adjust(input: StockMutation) {

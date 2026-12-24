@@ -10,7 +10,11 @@ import { PublicSubHeader, PublicFooter } from '../../PublicSubHeader';
 import { CategorySidebar, type CategoryItem } from '../../CategorySidebar';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { formatPersianNumber } from '@salimvand/shared';
+import { buildCategorySeo, categoryHref, formatPersianNumber } from '@salimvand/shared';
+import {
+  buildProductItemListJsonLd,
+  extractCompatibleVehiclesFromProducts,
+} from '../../seo-helpers';
 import { trackVisit } from '../../analytics';
 
 const api = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
@@ -47,29 +51,43 @@ export async function generateMetadata({
   searchParams: Promise<Record<string, string | undefined>>;
 }): Promise<Metadata> {
   const page = catalogPageNumber((await searchParams).page);
-  const data = await getCategory((await params).slug, page);
+  const [data, info] = await Promise.all([
+    getCategory((await params).slug, page),
+    getStoreInfo(),
+  ]);
   const siteUrl = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/$/, '');
+  if (!data) return { title: 'دسته‌بندی پیدا نشد', robots: { index: false, follow: true } };
+  const city = info.address.split('،')[0]?.trim() || 'میاندوآب';
+  const compatibleVehicles = extractCompatibleVehiclesFromProducts(data.products.items);
+  const seo = buildCategorySeo({
+    categoryName: data.category.name,
+    productCount: data.products.total,
+    vehicleNames: compatibleVehicles.map((v) => v.name),
+    storeName: info.name,
+    city,
+  });
+  const canonicalPath = catalogCanonicalPath(categoryHref(data.category.slug), `page=${page}`);
   return {
-    title: data ? data.category.name : 'دسته‌بندی پیدا نشد',
-    description: data
-      ? `خرید و استعلام قیمت ${data.category.name} و قطعات خودرو از فروشگاه سلیم وند در میاندوآب.`
-      : undefined,
-    keywords: data
-      ? [data.category.name, `لوازم یدکی ${data.category.name}`, 'قطعات خودرو میاندوآب']
-      : undefined,
-    alternates: data
-      ? {
-          canonical: `${siteUrl}${catalogCanonicalPath(`/category/${encodeURIComponent(data.category.slug)}`, `page=${page}`)}`,
-        }
-      : undefined,
-    openGraph: data
-      ? {
-          type: 'website',
-          title: data.category.name,
-          description: `کاتالوگ ${data.category.name} و قطعات خودرو`,
-          url: `${siteUrl}/category/${encodeURIComponent(data.category.slug)}`,
-        }
-      : undefined,
+    title: seo.title,
+    description: seo.description,
+    keywords: seo.keywords,
+    alternates: {
+      canonical: `${siteUrl}${canonicalPath}`,
+    },
+    openGraph: {
+      type: 'website',
+      locale: 'fa_IR',
+      siteName: info.name,
+      title: `${seo.title} | ${info.name}`,
+      description: seo.description,
+      url: `${siteUrl}${canonicalPath}`,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${seo.title} | ${info.name}`,
+      description: seo.description,
+    },
+    robots: { index: true, follow: true },
   };
 }
 
@@ -81,30 +99,49 @@ export default async function CategoryPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const page = catalogPageNumber((await searchParams).page);
-  const data = await getCategory((await params).slug, page);
-  const info = await getStoreInfo();
+  const [data, info] = await Promise.all([
+    getCategory((await params).slug, page),
+    getStoreInfo(),
+  ]);
   if (!data) notFound();
   trackVisit(`/category/${encodeURIComponent(data.category.slug)}`);
 
   const siteUrl = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/$/, '');
-  const canonicalUrl = `${siteUrl}/category/${encodeURIComponent(data.category.slug)}`;
+  const canonicalUrl = `${siteUrl}${categoryHref(data.category.slug)}`;
+  const city = info.address.split('،')[0]?.trim() || 'میاندوآب';
+  const compatibleVehicles = extractCompatibleVehiclesFromProducts(data.products.items);
+  const seo = buildCategorySeo({
+    categoryName: data.category.name,
+    productCount: data.products.total,
+    vehicleNames: compatibleVehicles.map((v) => v.name),
+    storeName: info.name,
+    city,
+  });
+  const itemList = buildProductItemListJsonLd(data.products.items, siteUrl);
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: data.category.name,
-    url: canonicalUrl,
-    isPartOf: { '@type': 'WebSite', name: 'فروشگاه سلیم وند', url: siteUrl },
-  };
-  const breadcrumb = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
+    '@graph': [
       {
-        '@type': 'ListItem',
-        position: 2,
-        name: data.category.name,
-        item: canonicalUrl,
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#webpage`,
+        name: seo.title,
+        description: seo.description,
+        url: canonicalUrl,
+        isPartOf: { '@type': 'WebSite', name: info.name, url: siteUrl },
+      },
+      ...(itemList ? [{ ...itemList, '@context': undefined }] : []),
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'خانه', item: siteUrl },
+          { '@type': 'ListItem', position: 2, name: 'خودروهای ایرانی', item: `${siteUrl}/vehicles` },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: data.category.name,
+            item: canonicalUrl,
+          },
+        ],
       },
     ],
   };
@@ -115,17 +152,13 @@ export default async function CategoryPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
-      />
       <PublicSubHeader context="کاتالوگ قطعات خودرو" />
 
       <section className="catalog category-catalog-page" id="catalog">
         <nav className="breadcrumb">
           <a href="/">خانه</a>
           <span>←</span>
-          <a href="/#catalog">دسته‌بندی‌ها</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
           <span>←</span>
           <span>{data.category.name}</span>
         </nav>
@@ -134,9 +167,7 @@ export default async function CategoryPage({
           <div className="category-page-header-info">
             <p className="eyebrow">دسته‌بندی قطعات خودرو</p>
             <h1>{data.category.name}</h1>
-            <p className="category-meta-desc">
-              نمایش قطعات موجود در دسته‌بندی {data.category.name} در فروشگاه آذین خودرو میاندوآب.
-            </p>
+            <p className="category-meta-desc">{seo.introText}</p>
           </div>
           <div className="category-page-stats">
             <span className="category-stat-badge">
@@ -144,6 +175,22 @@ export default async function CategoryPage({
             </span>
           </div>
         </div>
+
+        {compatibleVehicles.length > 0 && (
+          <div className="compat-vehicles-bar">
+            <span className="compat-vehicles-label">خودروهای سازگار در این دسته:</span>
+            <div className="vehicle-pill-list">
+              {compatibleVehicles.map((vehicle) => (
+                <a key={vehicle.slug} href={vehicle.href} className="vehicle-pill">
+                  {vehicle.name}
+                </a>
+              ))}
+              <a href="/vehicles" className="vehicle-pill">
+                همهٔ خودروها ←
+              </a>
+            </div>
+          </div>
+        )}
 
         <div className="category-layout">
           <CategorySidebar

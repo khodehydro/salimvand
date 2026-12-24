@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * Media thumbnail that never fails silently: if the file cannot be loaded
@@ -17,9 +17,12 @@ export function MediaImage({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
   if (failed)
     return (
-      <div className={`media-img-failed ${className ?? ''}`} title={src}>
+      <div className={`media-img-failed ${className ?? ''}`.trim()} title={src}>
         <b>⚠ فایل بارگذاری نشد</b>
         <small dir="ltr">{src}</small>
       </div>

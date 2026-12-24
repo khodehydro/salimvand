@@ -230,3 +230,74 @@ it('normalizes mini-app usernames and persists only known config fields in the t
   expect(result.data['store.miniapp']).toEqual(clean);
   expect(JSON.stringify(upsert.mock.calls)).not.toContain('must-not-be-stored');
 });
+
+describe('store analytics (Google Tag) setting validation', () => {
+  it('rejects invalid Google Tag IDs or malformed settings', async () => {
+    const service = new SettingsService({} as never);
+    await expect(
+      service.update({ 'store.analytics': { enabled: true, googleTagId: 'bad-id' } }, 'manager'),
+    ).rejects.toThrow('تنظیمات گوگل آنالیتیکس نامعتبر');
+    await expect(
+      service.update({ 'store.analytics': { enabled: true, googleTagId: '' } }, 'manager'),
+    ).rejects.toThrow('تنظیمات گوگل آنالیتیکس نامعتبر');
+    await expect(
+      service.update(
+        { 'store.analytics': { enabled: 'yes', googleTagId: 'GTM-P4CGDZGR' } },
+        'manager',
+      ),
+    ).rejects.toThrow('تنظیمات گوگل آنالیتیکس نامعتبر');
+  });
+
+  it('normalizes pasted Google snippets and persists validated analytics settings', async () => {
+    const clean = { enabled: true, googleTagId: 'GTM-P4CGDZGR' };
+    const upsert = vi.fn(async () => ({}));
+    const tx = {
+      setting: {
+        upsert,
+        findMany: vi.fn(async () => [{ key: 'store.analytics', value: clean }]),
+      },
+    };
+    const prisma = {
+      setting: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    const result = await new SettingsService(prisma as never).update(
+      {
+        'store.analytics': {
+          enabled: true,
+          googleTagId:
+            '<script async src="https://www.googletagmanager.com/gtm.js?id=gtm-p4cgdzgr"></script>',
+          extraIgnored: 'strip-me',
+        },
+      },
+      'manager',
+    );
+    expect(upsert).toHaveBeenCalledWith({
+      where: { key: 'store.analytics' },
+      update: { value: clean, updatedById: 'manager' },
+      create: { key: 'store.analytics', value: clean, updatedById: 'manager' },
+    });
+    expect(result.data['store.analytics']).toEqual(clean);
+    expect(JSON.stringify(upsert.mock.calls)).not.toContain('strip-me');
+  });
+
+  it('persists disabled analytics cleanly', async () => {
+    const disabled = { enabled: false, googleTagId: '' };
+    const upsert = vi.fn(async () => ({}));
+    const tx = {
+      setting: {
+        upsert,
+        findMany: vi.fn(async () => [{ key: 'store.analytics', value: disabled }]),
+      },
+    };
+    const prisma = {
+      setting: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    const result = await new SettingsService(prisma as never).update(
+      { 'store.analytics': disabled },
+      'manager',
+    );
+    expect(result.data['store.analytics']).toEqual(disabled);
+  });
+});

@@ -1,11 +1,15 @@
 import {
   extractAparatVideoId,
+  parseGoogleTagSettings,
   parseStoreSlider,
+  type GoogleTagSettings,
   type StoreSliderSettings,
   extractMapEmbedUrl,
   formatPersianNumber,
   normalizeDigits,
   parseCoordinate,
+  STORE_GEO_COORDS,
+  STORE_GOOGLE_MAPS_URL,
 } from '@salimvand/shared';
 
 /**
@@ -23,6 +27,7 @@ export type StoreInfo = {
   shippingMethods: string[];
   mapUrl: string;
   mapCode: string;
+  googleMapsUrl: string;
   logoUrl: string;
   faviconUrl: string;
   /** Store coordinates for the mobile navigation button (Neshan / Balad). */
@@ -57,36 +62,41 @@ export type StoreInfo = {
   /** Site-wide price display switch from the panel: when true, product prices
    * render on the storefront; when false (default) prices stay inquiry-only. */
   pricing: { showPrices: boolean };
+  /** Operator-configured Google Tag / GTM settings from the panel, or null
+   * when not saved yet (in which case env / default GTM-P4CGDZGR applies). */
+  analytics: GoogleTagSettings | null;
 };
 
-/** Shown when the operator has not configured a map embed yet. */
+/** Shown when the operator has not configured a map embed yet. Centered on the
+ * verified Google Maps pin of فروشگاه آذین خودرو سلیم وند in میاندوآب (قوشاچای). */
 export const DEFAULT_MAP_EMBED_URL =
-  'https://www.openstreetmap.org/export/embed.html?bbox=46.06%2C36.94%2C46.16%2C37.00&layer=mapnik&marker=36.9692%2C46.1027';
+  'https://www.openstreetmap.org/export/embed.html?bbox=46.078%2C36.959%2C46.098%2C36.979&layer=mapnik&marker=36.9692014%2C46.0884783';
 
 export async function getStoreInfo(): Promise<StoreInfo> {
   const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
   const fallback: StoreInfo = {
-    name: 'فروشگاه سلیم وند',
+    name: 'فروشگاه آذین خودرو سلیم وند',
     phones: [],
-    address: 'میاندوآب، آذربایجان غربی',
-    open: '09:00',
-    close: '20:00',
-    workingHours: 'شنبه تا پنجشنبه · ۹ تا ۲۰',
+    address: 'آذربایجان غربی، میاندوآب (قوشاچای)',
+    open: '08:00',
+    close: '22:00',
+    workingHours: 'شنبه تا پنجشنبه · ۸ تا ۲۲',
     mapUrl: process.env.MAP_EMBED_URL ?? DEFAULT_MAP_EMBED_URL,
     mapCode: '',
+    googleMapsUrl: STORE_GOOGLE_MAPS_URL,
     logoUrl: '',
     faviconUrl: '',
-    nav: { lat: null, lng: null, app: 'both' },
+    nav: { lat: STORE_GEO_COORDS.lat, lng: STORE_GEO_COORDS.lng, app: 'both' },
     shippingMethods: ['باربری و پست پیشتاز'],
     header: {
-      tagline: 'قطعات یدکی خودرو',
+      tagline: 'لوازم یدکی و قطعات خودرو',
       cta: 'تماس سریع',
       navCatalog: 'کاتالوگ',
       navVideo: 'تصاویر فروشگاه',
       navContact: 'تماس',
       heroHeadline: 'قطعهٔ ماشینت رو پیدا کن، بقیه‌اش با ماست.',
       heroSubheadline:
-        'کاتالوگ زندهٔ قطعات یدکی خودرو با اعلام وضعیت موجودی و برندهای موجود در انبار.',
+        'کاتالوگ زندهٔ قطعات یدکی خودروهای ایران خودرو و سایپا در میاندوآب (قوشاچای) با اعلام وضعیت موجودی و برندهای موجود در انبار.',
       experienceYears: '۱۸ سال',
       experienceLabel: 'سابقهٔ تأمین قطعات یدکی',
     },
@@ -96,10 +106,12 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     trustVideo: null,
     slider: { slides: [] },
     seo: {
-      title: 'قطعات یدکی خودرو',
-      description: 'کاتالوگ قطعات یدکی خودرو با اعلام وضعیت موجودی و برندهای موجود در میاندوآب.',
+      title: 'لوازم یدکی و قطعات خودرو در میاندوآب (قوشاچای)',
+      description:
+        'فروشگاه آذین خودرو سلیم وند در میاندوآب (قوشاچای)، آذربایجان غربی؛ مرکز فروش و استعلام قیمت لوازم داخلی و قطعات خودروهای ایران خودرو و سایپا با ارسال به سراسر ایران.',
     },
     pricing: { showPrices: false },
+    analytics: null,
   };
   try {
     const response = await fetch(`${apiUrl}/public/meta`, { next: { revalidate: 60 } });
@@ -110,6 +122,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         trustVideo?: string | null;
         slider?: unknown;
         pricing?: { showPrices?: boolean };
+        analytics?: unknown;
         telegram?: Record<string, unknown>;
         bale?: Record<string, unknown>;
       };
@@ -133,11 +146,16 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     // centered on the store instead of the hardcoded default.
     const navLat = parseCoordinate(asString(profile.navLat ?? ''));
     const navLng = parseCoordinate(asString(profile.navLng ?? ''));
-    const coordMapUrl = osmEmbedUrl(navLat, navLng);
+    const { lat: resolvedLat, lng: resolvedLng } = normalizeIranCoordinates(navLat, navLng);
+    const coordMapUrl = osmEmbedUrl(resolvedLat, resolvedLng);
     const pastedMapUrl = extractMapEmbedUrl(mapUrl, mapCode);
     const mapMode = asString(profile.mapSource ?? '') === 'coords' ? 'coords' : 'embed';
     const resolvedMapUrl =
       (mapMode === 'coords' && coordMapUrl) || pastedMapUrl || coordMapUrl || fallback.mapUrl;
+    const rawGoogleMapsUrl = asString(profile.googleMapsUrl ?? '').trim();
+    const googleMapsUrl = /^https?:\/\/\S+$/i.test(rawGoogleMapsUrl)
+      ? rawGoogleMapsUrl
+      : STORE_GOOGLE_MAPS_URL;
     const rawShipping = asString(profile.shippingMethods ?? '');
     const shippingMethods = rawShipping
       .split(/[،,;\n]/)
@@ -162,11 +180,12 @@ export async function getStoreInfo(): Promise<StoreInfo> {
       shippingMethods: shippingMethods.length ? shippingMethods : fallback.shippingMethods,
       mapUrl: resolvedMapUrl,
       mapCode: mapCode && !pastedMapUrl ? mapCode : '',
+      googleMapsUrl,
       logoUrl: asString(profile.logoUrl ?? ''),
       faviconUrl: asString(profile.faviconUrl ?? ''),
       nav: {
-        lat: navLat,
-        lng: navLng,
+        lat: resolvedLat,
+        lng: resolvedLng,
         app:
           asString(profile.navApp ?? '') === 'neshan' || asString(profile.navApp ?? '') === 'balad'
             ? (asString(profile.navApp) as 'neshan' | 'balad')
@@ -196,10 +215,42 @@ export async function getStoreInfo(): Promise<StoreInfo> {
       pricing: {
         showPrices: ((data.pricing ?? {}) as { showPrices?: unknown }).showPrices === true,
       },
+      analytics: parseGoogleTagSettings(data.analytics),
     };
   } catch {
     return fallback;
   }
+}
+
+/** Guards against operators swapping Latitude and Longitude in Iran
+ * (Iran lies within ~25°–40° N and 44°–63° E; Miandoab is 36.97° N, 46.09° E).
+ * When lat falls inside Iran's longitude range and lng inside its latitude range,
+ * automatically swaps them back so JSON-LD and maps stay geographically valid. */
+export function normalizeIranCoordinates(
+  lat: number | null,
+  lng: number | null,
+): { lat: number; lng: number } {
+  if (lat == null || lng == null) {
+    return { lat: lat ?? STORE_GEO_COORDS.lat, lng: lng ?? STORE_GEO_COORDS.lng };
+  }
+  if (lat >= 44 && lat <= 64 && lng >= 24 && lng <= 40) {
+    return { lat: lng, lng: lat };
+  }
+  return { lat, lng };
+}
+
+/** Ensures store title/description always include the local alias قوشاچای
+ * (میاندوآب = قوشاچای) even when the admin panel still holds a short legacy string. */
+export function enrichLocalSeoText(text: string, kind: 'title' | 'description'): string {
+  const trimmed = text.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.includes('قوشاچای')) return trimmed;
+  if (trimmed.includes('میاندوآب')) {
+    return trimmed.replace(/میاندوآب(?!\s*\(قوشاچای\))/, 'میاندوآب (قوشاچای)');
+  }
+  return kind === 'title'
+    ? `${trimmed} — میاندوآب (قوشاچای)`
+    : `${trimmed} | فروشگاه آذین خودرو سلیم وند در میاندوآب (قوشاچای)`;
 }
 
 export function primaryPhone(info: StoreInfo): string {

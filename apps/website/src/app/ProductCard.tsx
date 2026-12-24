@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatRial } from '@salimvand/shared';
+import { formatRial, vehicleHref } from '@salimvand/shared';
 import { SmsInquiryLink } from './SmsInquiryLink';
 
 /**
@@ -60,6 +60,9 @@ export function ProductCard({
 }) {
   const image = product.images?.[0];
   const title: ReactNode = product.name;
+  const compatibilities = (product.compatibilities ?? []).filter(
+    (item) => item?.model?.make?.name && item?.model?.name,
+  );
   // low_stock shares the in_stock look so the badge reads simply «موجود».
   const displayAvailability =
     product.availability === 'low_stock' ? 'in_stock' : product.availability;
@@ -92,12 +95,7 @@ export function ProductCard({
         </div>
         {product.category?.name && <span className="category-label">{product.category.name}</span>}
         {heading === 'h2' ? <h2>{title}</h2> : <h3>{title}</h3>}
-        <p className="compatibility">
-          {product.compatibilities
-            ?.slice(0, 2)
-            .map((item) => `${item.model.make.name} ${item.model.name}`)
-            .join(' · ') || 'مناسب خودروهای داخلی'}
-        </p>
+        {compatibilities.length === 0 && <p className="compatibility">مناسب خودروهای داخلی</p>}
         {product.brands && product.brands.length > 0 && (
           <div className="brand-list">
             {product.brands.slice(0, 4).map((brand) => (
@@ -124,6 +122,18 @@ export function ProductCard({
           )}
         </div>
       </a>
+      {compatibilities.length > 0 && (
+        <p className="compatibility compat-links-row">
+          {compatibilities.slice(0, 2).map((item, index) => (
+            <span key={`${item.model.make.name}-${item.model.name}-${index}`}>
+              {index > 0 ? ' · ' : ''}
+              <a href={vehicleHref(item.model.make.name, item.model.name)} className="compat-link">
+                {item.model.make.name} {item.model.name}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
       {videoUrl && (
         <a
           className="video-play"

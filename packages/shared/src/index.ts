@@ -79,7 +79,8 @@ export function buildProductKeywords(name: string, extraPhrases: string[] = []):
         }
       }
   }
-  for (const keyword of ['سلیم وند', 'میاندوآب']) if (!seen.has(keyword)) result.push(keyword);
+  for (const keyword of ['سلیم وند', 'میاندوآب', 'قوشاچای'])
+    if (!seen.has(keyword)) result.push(keyword);
   return result;
 }
 
@@ -93,8 +94,8 @@ export function buildProductSeo(product: {
   const context = vehicles ? ` مناسب ${vehicles}` : '';
   return {
     slug: product.slug ?? createSlug(`${product.name}${vehicles ? ` ${vehicles}` : ''}`),
-    seoTitle: `${product.name}${context} | فروشگاه سلیم وند میاندوآب`,
-    seoDescription: `معرفی و استعلام ${product.name}${context} از فروشگاه آذین خودرو سلیم وند در میاندوآب، آذربایجان غربی.`,
+    seoTitle: `${product.name}${context} | فروشگاه سلیم وند میاندوآب (قوشاچای)`,
+    seoDescription: `معرفی و استعلام ${product.name}${context} از فروشگاه آذین خودرو سلیم وند در میاندوآب (قوشاچای)، آذربایجان غربی با امکان ارسال به سراسر ایران.`,
     seoKeywords: buildProductKeywords(product.name, product.vehicleNames ?? []),
   };
 }
@@ -420,3 +421,7 @@ export * from './store-slider';
 export * from './miniapp';
 
 export * from './content-studio';
+
+export * from './google-tag';
+
+export * from './seo';

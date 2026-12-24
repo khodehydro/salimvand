@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { formatPersianNumber } from '@salimvand/shared';
 
@@ -21,6 +21,10 @@ export function StockStepper({
 }) {
   const [value, setValue] = useState(quantity);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setValue(quantity);
+  }, [quantity]);
 
   const step = async (delta: number) => {
     if (busy || (delta < 0 && value + delta < 0)) return;

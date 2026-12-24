@@ -91,4 +91,35 @@ describe('InventoryController', () => {
     });
     expect(publishProduct).toHaveBeenCalledWith('item-1');
   });
+
+  it('parses and forwards bulk price preview and apply requests with actor id', async () => {
+    const previewBulkPrices = vi.fn(async () => ({ ok: true, data: { totalMatched: 3 } }));
+    const bulkUpdatePrices = vi.fn(async () => ({ ok: true, data: { updated: 3 } }));
+    const controller = new InventoryController({ previewBulkPrices, bulkUpdatePrices } as never);
+    const payload = {
+      itemIds: ['i1', 'i2'],
+      sale: { mode: 'fixed', direction: 'decrease', value: '۲۰۰٬۰۰۰', roundTo: '۱۰۰۰' },
+      purchase: { mode: 'percent', direction: 'increase', value: 5 },
+      inStockOnly: true,
+    };
+    await controller.previewBulkPrices(payload);
+    await controller.bulkPrices(payload, request);
+    expect(previewBulkPrices).toHaveBeenCalledWith({
+      itemIds: ['i1', 'i2'],
+      productIds: undefined,
+      brandId: undefined,
+      categoryId: undefined,
+      supplierId: undefined,
+      vehicleModelId: undefined,
+      search: undefined,
+      activeOnly: undefined,
+      inStockOnly: true,
+      sale: { mode: 'fixed', direction: 'decrease', value: '۲۰۰٬۰۰۰', roundTo: '۱۰۰۰', skipZeroPrices: undefined },
+      purchase: { mode: 'percent', direction: 'increase', value: 5, roundTo: undefined, skipZeroPrices: undefined },
+      salePercent: undefined,
+      purchasePercent: undefined,
+      roundTo: undefined,
+    });
+    expect(bulkUpdatePrices).toHaveBeenCalledWith(expect.objectContaining({ itemIds: ['i1', 'i2'] }), 'user-1');
+  });
 });

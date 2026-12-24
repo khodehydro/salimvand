@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -239,5 +241,23 @@ describe('content studio workspace', () => {
     await screen.findByText(/بعضی محصولات حذف/);
     expect(exportMock).not.toHaveBeenCalled();
     expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it('renders unified workspace header, KPI strip, and keeps content-studio.css token-clean and guarded', async () => {
+    await loaded();
+    expect(screen.getByRole('heading', { level: 1, name: 'استودیوی محتوا' })).toBeTruthy();
+    expect(document.querySelectorAll('.pw-kpi').length).toBe(4);
+    expect(document.querySelector('.admin, .content-studio-workspace')).toBeTruthy();
+
+    const csCss = readFileSync(resolve(__dirname, './content-studio.css'), 'utf-8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(csCss).toContain('.admin section.content-studio-workspace');
+    expect(csCss).toContain('.admin .content-studio-workspace .notice.is-danger');
+    expect(csCss).toContain('.css-card');
+    // Strict design token usage: zero raw hex colors in content-studio.css
+    expect(csCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(csCss.split('{').length - 1).toBe(csCss.split('}').length - 1);
   });
 });

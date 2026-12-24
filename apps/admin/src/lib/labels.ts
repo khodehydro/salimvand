@@ -27,6 +27,16 @@ export const labelSizes: Array<{ id: LabelSize; label: string; hint: string }> =
   { id: '38x22', label: '۳۸×۲۲', hint: 'قطعات کوچک (شمع، فیلتر، سنسور)' },
 ];
 
+export const labelSizeMeta: Record<
+  LabelSize,
+  { w: number; h: number; badge: string; hint: string }
+> = {
+  '50x30': { w: 50, h: 30, badge: 'استاندارد', hint: 'رول لیبل استاندارد قطعات' },
+  '60x40': { w: 60, h: 40, badge: 'درشت', hint: 'کارتن و قطعات بزرگ (باتری، رادیاتور)' },
+  '40x60': { w: 40, h: 60, badge: 'عمودی', hint: 'عمودی — مناسب لیبل قطعات با بارکد بزرگ' },
+  '38x22': { w: 38, h: 22, badge: 'کوچک', hint: 'قطعات کوچک (شمع، فیلتر، سنسور)' },
+};
+
 export const labelStyles: Array<{ id: LabelStyle; label: string }> = [
   { id: 'brand', label: 'برند (رنگی)' },
   { id: 'mono', label: 'تک‌رنگ' },
@@ -287,14 +297,38 @@ export type LabelOptions = {
   logoUrl?: string;
 };
 
+export function isBarcodeValid(code: string, type: BarcodeType, sku = ''): boolean {
+  if (type === 'ean13') return ean13Bits(code || '') !== null;
+  return (code || sku || '').trim().length > 0;
+}
+
+export function formatBarcodeDigits(code: string, type: BarcodeType, sku = ''): string {
+  if (type === 'ean13') {
+    const enc = ean13Bits(code || '');
+    if (!enc) return '';
+    return enc.code.slice(0, 1) + ' ' + enc.code.slice(1, 7) + ' ' + enc.code.slice(7);
+  }
+  return (code || sku || '').trim().toUpperCase();
+}
+
+/** Exact A4 sheet capacity (210×297mm minus 8mm margins = 194×281mm, 2mm gap). */
+export function a4CapacityForSize(size: LabelSize): { perRow: number; perPage: number } {
+  const { w, h } = labelSizeMeta[size];
+  const perRow = Math.max(1, Math.floor((194 + 2) / (w + 2)));
+  const perCol = Math.max(1, Math.floor((281 + 2) / (h + 2)));
+  return { perRow, perPage: perRow * perCol };
+}
+
 export function renderLabelHTML(o: LabelOptions): string {
   const size = `s-${o.size}`;
   const sty = o.style === 'brand' ? '' : o.style;
   const enc =
     o.type === 'ean13'
       ? ean13Bits(o.code || '')
-      : code128Bits((o.code || o.sku || '').toUpperCase());
-  const bh = o.size === '60x40' || o.size === '40x60' ? 34 : o.size === '38x22' ? 20 : 26;
+      : (o.code || o.sku || '').trim()
+        ? code128Bits((o.code || o.sku || '').toUpperCase())
+        : null;
+  const bh = o.size === '40x60' ? 38 : o.size === '60x40' ? 32 : o.size === '38x22' ? 18 : 24;
   const bars = enc
     ? barcodeSVG(enc.bits, bh)
     : '<div style="font-size:2mm;color:#c8383c">شمارهٔ بارکد نامعتبر</div>';
@@ -303,7 +337,14 @@ export function renderLabelHTML(o: LabelOptions): string {
       ? enc.code.slice(0, 1) + ' ' + enc.code.slice(1, 7) + ' ' + enc.code.slice(7)
       : enc.code
     : '';
-  const bcStyle = `height:${o.size === '60x40' || o.size === '40x60' ? '8mm' : o.size === '38x22' ? '4.6mm' : '5.4mm'}`;
+  const bcStyle =
+    o.size === '40x60'
+      ? 'height:12mm'
+      : o.size === '60x40'
+        ? 'height:6.8mm'
+        : o.size === '38x22'
+          ? 'height:4.2mm'
+          : 'height:4.8mm';
 
   const metaRow = o.showMeta
     ? `
@@ -455,33 +496,45 @@ export const LABEL_CSS = `
 
 /* — اندازه‌ها — */
 .lb.s-50x30{width:50mm;height:30mm;font-size:2.05mm}
-.lb.s-50x30 .lb-h{height:5.6mm;font-size:2.1mm}
-.lb.s-50x30 .lb-h .lb-h-url{font-size:1.8mm}
-.lb.s-50x30 .lb-name{font-size:2.5mm}
-.lb.s-50x30 .lb-meta{font-size:1.85mm}
-.lb.s-50x30 .lb-digits{font-size:2.1mm}
-.lb.s-50x30 .lb-foot{font-size:1.6mm}
+.lb.s-50x30 .lb-h{height:5.2mm;font-size:2.05mm}
+.lb.s-50x30 .lb-h .lb-h-url{font-size:1.75mm}
+.lb.s-50x30 .lb-b{padding:1mm 1.6mm .7mm;gap:.3mm}
+.lb.s-50x30 .lb-name{font-size:2.25mm;line-height:1.28}
+.lb.s-50x30 .lb-meta{font-size:1.65mm;line-height:1.4}
+.lb.s-50x30 .lb-digits{font-size:1.9mm;line-height:1.2}
+.lb.s-50x30 .lb-foot{font-size:1.5mm;line-height:1.35;margin-top:.4mm;padding-top:.35mm}
 
-.lb.s-60x40{width:60mm;height:40mm;font-size:2.3mm}
-.lb.s-60x40 .lb-h{height:6.6mm;font-size:2.5mm}
-.lb.s-60x40 .lb-h .mk{width:4.4mm;height:4.4mm}
-.lb.s-60x40 .lb-h .lb-logo{width:4.4mm;height:4.4mm}
-.lb.s-60x40 .lb-h .lb-h-url{font-size:2mm}
-.lb.s-60x40 .lb-b{padding:1.8mm 2.2mm 1.2mm}
-.lb.s-60x40 .lb-name{font-size:3mm}
-.lb.s-60x40 .lb-meta{font-size:2.1mm}
-.lb.s-60x40 .lb-digits{font-size:2.4mm}
-.lb.s-60x40 .lb-foot{font-size:1.9mm}
+.lb.s-60x40{width:60mm;height:40mm;font-size:2.25mm}
+.lb.s-60x40 .lb-h{height:6.4mm;font-size:2.4mm}
+.lb.s-60x40 .lb-h .mk{width:4.3mm;height:4.3mm}
+.lb.s-60x40 .lb-h .lb-logo{width:4.3mm;height:4.3mm}
+.lb.s-60x40 .lb-h .lb-h-url{font-size:1.95mm}
+.lb.s-60x40 .lb-b{padding:1.4mm 2mm 1mm;gap:.4mm}
+.lb.s-60x40 .lb-name{font-size:2.8mm;line-height:1.32}
+.lb.s-60x40 .lb-meta{font-size:2mm;line-height:1.4}
+.lb.s-60x40 .lb-digits{font-size:2.25mm;line-height:1.25}
+.lb.s-60x40 .lb-foot{font-size:1.8mm;line-height:1.4;margin-top:.5mm;padding-top:.4mm}
 
-.lb.s-38x22{width:38mm;height:22mm;font-size:1.7mm}
-.lb.s-38x22 .lb-h{height:4.2mm;font-size:1.75mm;padding:0 1.1mm}
-.lb.s-38x22 .lb-h .mk{width:2.9mm;height:2.9mm;border-radius:.7mm}
-.lb.s-38x22 .lb-h .lb-logo{width:2.9mm;height:2.9mm;border-radius:.7mm;padding:.2mm}
-.lb.s-38x22 .lb-h .lb-h-url{font-size:1.45mm}
-.lb.s-38x22 .lb-b{padding:.9mm 1.2mm .7mm;gap:.3mm}
-.lb.s-38x22 .lb-name{font-size:1.95mm;-webkit-line-clamp:1}
-.lb.s-38x22 .lb-meta{font-size:1.5mm}
-.lb.s-38x22 .lb-digits{font-size:1.7mm;letter-spacing:.1em}
+.lb.s-40x60{width:40mm;height:60mm;font-size:2.15mm}
+.lb.s-40x60 .lb-h{height:7mm;font-size:2.3mm;padding:0 1.6mm}
+.lb.s-40x60 .lb-h .mk{width:4.5mm;height:4.5mm}
+.lb.s-40x60 .lb-h .lb-logo{width:4.5mm;height:4.5mm}
+.lb.s-40x60 .lb-h .lb-h-url{font-size:1.7mm}
+.lb.s-40x60 .lb-b{padding:2mm 2mm 1.5mm;gap:.6mm}
+.lb.s-40x60 .lb-name{font-size:2.75mm;line-height:1.35}
+.lb.s-40x60 .lb-meta{font-size:1.85mm;line-height:1.45}
+.lb.s-40x60 .lb-digits{font-size:2.15mm;line-height:1.25;letter-spacing:.11em}
+.lb.s-40x60 .lb-foot{font-size:1.7mm;line-height:1.4;margin-top:.8mm;padding-top:.6mm}
+
+.lb.s-38x22{width:38mm;height:22mm;font-size:1.65mm}
+.lb.s-38x22 .lb-h{height:4mm;font-size:1.7mm;padding:0 1.1mm}
+.lb.s-38x22 .lb-h .mk{width:2.8mm;height:2.8mm;border-radius:.7mm}
+.lb.s-38x22 .lb-h .lb-logo{width:2.8mm;height:2.8mm;border-radius:.7mm;padding:.2mm}
+.lb.s-38x22 .lb-h .lb-h-url{font-size:1.4mm}
+.lb.s-38x22 .lb-b{padding:.75mm 1.1mm .55mm;gap:.25mm}
+.lb.s-38x22 .lb-name{font-size:1.85mm;line-height:1.25;-webkit-line-clamp:1}
+.lb.s-38x22 .lb-meta{font-size:1.45mm;line-height:1.35}
+.lb.s-38x22 .lb-digits{font-size:1.6mm;letter-spacing:.09em;line-height:1.2}
 .lb.s-38x22 .lb-foot{display:none}
 
 /* — برچسب قفسه: نام بزرگ وسط‌چین + چیپ انبار — */
@@ -509,7 +562,8 @@ export const LABEL_CSS = `
 `;
 
 /** برگهٔ چاپ A4: سند کامل و مستقل برای iframe چاپ (فونت وزیرمتن جاسازی‌شده). */
-export function buildSheetHTML(labels: string[]): string {
+export function buildSheetHTML(labels: string[], options?: { autoPrint?: boolean }): string {
+  const autoPrint = options?.autoPrint ?? true;
   return `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -526,12 +580,16 @@ ${LABEL_CSS}
 </style>
 </head>
 <body>${labels.join('')}</body>
-<script>
+${
+  autoPrint
+    ? `<script>
 window.addEventListener('load', function () {
   var go = function () { setTimeout(function () { window.focus(); window.print(); }, 60); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
 });
-</script>
+</script>`
+    : ''
+}
 </html>`;
 }
 

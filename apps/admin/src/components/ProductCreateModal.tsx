@@ -4,6 +4,7 @@ import { FaNumberInput } from './FaNumberInput';
 import { basketLabel, locationLabel } from '../lib/location-label';
 import { api } from '../lib/api';
 import { MediaPicker, type PickerItem } from './MediaPicker';
+import { PwIconButton } from './products-ui';
 
 /**
  * Unified product registration window: catalog entry, inventory item and
@@ -286,7 +287,7 @@ export function ProductCreateModal({
 
   return (
     <div
-      className={inline ? 'product-create-inline' : 'modal-backdrop'}
+      className={inline ? 'product-create-inline' : 'modal-backdrop pw-modal-backdrop'}
       role={inline ? undefined : 'presentation'}
       onClick={inline ? undefined : onClose}
     >
@@ -304,9 +305,7 @@ export function ProductCreateModal({
             <h2>ثبت محصول جدید</h2>
             <p>همه‌چیز با یک دکمه ثبت می‌شود؛ فیلدهای اختیاری لازم نیست پر شوند.</p>
           </div>
-          <button className="close" onClick={onClose} aria-label="بستن">
-            ✕
-          </button>
+          <PwIconButton icon="x" label="بستن" onClick={onClose} />
         </header>
 
         <div className="editor-body pc-body">

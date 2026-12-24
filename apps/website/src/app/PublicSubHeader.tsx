@@ -29,6 +29,7 @@ export async function PublicSubHeader({ context }: { context: string; showContac
         </a>
         <nav>
           <a href="/#catalog">{info.header.navCatalog}</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
           <a href="/#contact">{info.header.navContact}</a>
           <ThemeToggle />
         </nav>
@@ -49,8 +50,9 @@ export async function PublicFooter() {
           © {formatPersianNumber(new Date().getFullYear())} {STORE_BRAND}
         </span>
         <nav aria-label="پیوندهای تکراری">
-          <a href="/#catalog">کاتالوگ</a>
-          <a href="/#video">ویدئوی فروشگاه</a>
+          <a href="/#catalog">کاتالوگ قطعات</a>
+          <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
           <a href="/#contact">تماس و آدرس</a>
         </nav>
       </footer>
@@ -78,14 +80,23 @@ export async function StoreContact({
   return (
     <section className={variant === 'home' ? 'contact-section' : 'sub-contact'} id="contact">
       <div className="sub-contact-copy">
-        <span className="eyebrow">آذین خودرو · میاندوآب</span>
-        <h2>استعلام قیمت و موجودی</h2>
+        <span className="eyebrow">آذین خودرو · میاندوآب (قوشاچای)</span>
+        <h2>استعلام قیمت و موجودی قطعات در میاندوآب (قوشاچای)</h2>
         <p>
-          برای اطلاع از قیمت روز و موجودی قطعات با فروشگاه تماس بگیرید یا از پیام‌رسان‌ها سؤال کنید.
+          برای اطلاع از قیمت روز و موجودی قطعات با فروشگاه آذین خودرو سلیم وند تماس بگیرید، از
+          طریق پیام‌رسان‌ها سؤال کنید یا لوکیشن دقیق فروشگاه را در گوگل‌مپ ببینید.
         </p>
         <div className="contact-actions">
           <a className="button button-light" href={telHref(resolved)}>
             تماس با فروشگاه
+          </a>
+          <a
+            className="button button-maps"
+            href={resolved.googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            📍 مشاهده در گوگل‌مپ
           </a>
           {hasTelegram && (
             <a className="button button-telegram" href={resolved.telegram} rel="noreferrer">

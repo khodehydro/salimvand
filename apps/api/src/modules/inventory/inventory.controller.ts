@@ -10,15 +10,21 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 type AuthenticatedRequest = Request & { user?: { id: string } };
 import { JwtAuthGuard } from '../../common/auth/jwt-auth.guard';
 import { RolesGuard } from '../../common/auth/roles.guard';
 import { Roles } from '../../common/auth/roles.decorator';
 import { InventoryService } from './inventory.service';
+import { InventoryExcelService } from './inventory-excel.service';
+import type { ExcelExportFilters, ImportApplyInput, ImportPreviewInput } from './inventory-excel.service';
+import { ReorderSuggestionsService } from './reorder-suggestions.service';
+import type { ReorderQueryFilters } from './reorder-suggestions.service';
 import { SocialPublisherService } from '../notifications/social-publisher.service';
+import type { BulkPriceInput, BulkPriceRuleInput } from '../../common/inventory/bulk-pricing';
 import {
   AdjustInventoryDto,
   CreateInventoryItemDto,
@@ -27,6 +33,58 @@ import {
   UpdateInventoryItemDto,
 } from './inventory.dto';
 
+function parseRule(raw: unknown): BulkPriceRuleInput | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'object') throw new BadRequestException('ساختار قانون تغییر قیمت نامعتبر است');
+  const obj = raw as Record<string, unknown>;
+  return {
+    mode: obj.mode as BulkPriceRuleInput['mode'],
+    direction: obj.direction as BulkPriceRuleInput['direction'],
+    value: obj.value as BulkPriceRuleInput['value'],
+    roundTo: obj.roundTo as BulkPriceRuleInput['roundTo'],
+    skipZeroPrices: typeof obj.skipZeroPrices === 'boolean' ? obj.skipZeroPrices : undefined,
+  };
+}
+
+function parseStringArray(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((entry) => String(entry)).filter(Boolean);
+}
+
+function parseBulkPriceBody(body: Record<string, unknown> = {}): BulkPriceInput {
+  return {
+    itemIds: parseStringArray(body.itemIds),
+    productIds: parseStringArray(body.productIds),
+    brandId: typeof body.brandId === 'string' && body.brandId ? body.brandId : undefined,
+    categoryId: typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : undefined,
+    supplierId: typeof body.supplierId === 'string' && body.supplierId ? body.supplierId : undefined,
+    vehicleModelId:
+      typeof body.vehicleModelId === 'string' && body.vehicleModelId
+        ? body.vehicleModelId
+        : undefined,
+    search: typeof body.search === 'string' && body.search.trim() ? body.search : undefined,
+    activeOnly: typeof body.activeOnly === 'boolean' ? body.activeOnly : undefined,
+    inStockOnly: typeof body.inStockOnly === 'boolean' ? body.inStockOnly : undefined,
+    sale: parseRule(body.sale),
+    purchase: parseRule(body.purchase),
+    salePercent:
+      body.salePercent !== undefined && body.salePercent !== null && body.salePercent !== ''
+        ? (body.salePercent as number | string)
+        : undefined,
+    purchasePercent:
+      body.purchasePercent !== undefined &&
+      body.purchasePercent !== null &&
+      body.purchasePercent !== ''
+        ? (body.purchasePercent as number | string)
+        : undefined,
+    roundTo:
+      body.roundTo !== undefined && body.roundTo !== null && body.roundTo !== ''
+        ? (body.roundTo as number | string)
+        : undefined,
+  };
+}
+
 @Controller('inventory')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('warehouse')
@@ -34,6 +92,8 @@ export class InventoryController {
   constructor(
     private readonly inventory: InventoryService,
     @Optional() private readonly social?: SocialPublisherService,
+    @Optional() private readonly excel?: InventoryExcelService,
+    @Optional() private readonly reorder?: ReorderSuggestionsService,
   ) {}
   @Get('summary') @Roles('manager', 'warehouse', 'accountant') summary() {
     return this.inventory.summary();
@@ -52,16 +112,16 @@ export class InventoryController {
   @Get('labels') @Roles('warehouse', 'accountant') labels(@Query('q') q?: string) {
     return this.inventory.labelItems(q);
   }
-  @Post('bulk-prices') @Roles('manager', 'warehouse') bulkPrices(
+  @Post('bulk-prices/preview') @Roles('manager', 'warehouse') previewBulkPrices(
     @Body() body: Record<string, unknown>,
   ) {
-    return this.inventory.bulkUpdatePrices({
-      brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
-      categoryId: typeof body.categoryId === 'string' ? body.categoryId : undefined,
-      salePercent: Number(body.salePercent ?? 0),
-      purchasePercent: Number(body.purchasePercent ?? 0),
-      roundTo: Number(body.roundTo ?? 0),
-    });
+    return this.inventory.previewBulkPrices(parseBulkPriceBody(body));
+  }
+  @Post('bulk-prices') @Roles('manager', 'warehouse') bulkPrices(
+    @Body() body: Record<string, unknown>,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inventory.bulkUpdatePrices(parseBulkPriceBody(body), request?.user?.id);
   }
   @Post('items') create(
     @Body() body: CreateInventoryItemDto,
@@ -141,5 +201,126 @@ export class InventoryController {
   @Roles('warehouse', 'manager', 'accountant')
   priceHistory(@Param('id') itemId: string) {
     return this.inventory.priceHistory(itemId);
+  }
+
+  /** Export products & prices as styled RTL Excel (.xlsx) ready for edit & re-import. */
+  @Get('excel/export')
+  @Roles('manager', 'warehouse', 'accountant')
+  async exportProductsExcel(
+    @Query('scope') scope: ExcelExportFilters['scope'] | undefined,
+    @Query('q') q: string | undefined,
+    @Query('brandId') brandId: string | undefined,
+    @Query('supplierId') supplierId: string | undefined,
+    @Query('categoryId') categoryId: string | undefined,
+    @Res() response: Response,
+  ) {
+    if (!this.excel) throw new BadRequestException('سرویس اکسل در دسترس نیست');
+    const workbook = await this.excel.exportProductsWorkbook({
+      scope,
+      q,
+      brandId,
+      supplierId,
+      categoryId,
+    });
+    response.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    response.setHeader(
+      'Content-Disposition',
+      'attachment; filename="salimvand-products-prices.xlsx"',
+    );
+    return response.send(workbook);
+  }
+
+  /** Download blank RTL Excel import template with example & Persian instructions sheet. */
+  @Get('excel/template')
+  @Roles('manager', 'warehouse')
+  async downloadExcelTemplate(@Res() response: Response) {
+    if (!this.excel) throw new BadRequestException('سرویس اکسل در دسترس نیست');
+    const workbook = await this.excel.exportTemplateWorkbook();
+    response.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    response.setHeader(
+      'Content-Disposition',
+      'attachment; filename="salimvand-products-template.xlsx"',
+    );
+    return response.send(workbook);
+  }
+
+  /** Dry-run Excel/CSV import preview: matches rows against inventory & returns field diffs. */
+  @Post('excel/import/preview')
+  @Roles('manager', 'warehouse')
+  previewExcelImport(@Body() body: ImportPreviewInput) {
+    if (!this.excel) throw new BadRequestException('سرویس اکسل در دسترس نیست');
+    return this.excel.previewImport(body);
+  }
+
+  /** Apply reviewed Excel/CSV changes to prices, reorder points, stock, and new items. */
+  @Post('excel/import/apply')
+  @Roles('manager', 'warehouse')
+  applyExcelImport(@Body() body: ImportApplyInput, @Req() request: AuthenticatedRequest) {
+    if (!this.excel) throw new BadRequestException('سرویس اکسل در دسترس نیست');
+    return this.excel.applyImport(body, {
+      userId: request.user?.id,
+      ip: request.ip,
+    });
+  }
+
+  /** Supplier-grouped reorder suggestions based on reorder point (minStock) and 90-day velocity. */
+  @Get('reorder-suggestions')
+  @Roles('manager', 'warehouse', 'accountant')
+  reorderSuggestions(
+    @Query('supplierId') supplierId?: string,
+    @Query('brandId') brandId?: string,
+    @Query('coverage') coverage?: string,
+    @Query('includeNearReorder') includeNearReorder?: string,
+  ) {
+    if (!this.reorder) throw new BadRequestException('سرویس پیشنهاد خرید در دسترس نیست');
+    return this.reorder.suggestions({
+      supplierId: supplierId || undefined,
+      brandId: brandId || undefined,
+      coverage: this.reorder.validateCoverage(coverage),
+      includeNearReorder: includeNearReorder === 'true' || includeNearReorder === '1',
+    });
+  }
+
+  /** Export supplier purchase requisition as RTL Excel (.xlsx) or CSV (.csv). */
+  @Get('reorder-suggestions/export')
+  @Roles('manager', 'warehouse', 'accountant')
+  async exportReorderSuggestions(
+    @Query('format') format: string | undefined,
+    @Query('supplierId') supplierId: string | undefined,
+    @Query('brandId') brandId: string | undefined,
+    @Query('coverage') coverage: string | undefined,
+    @Res() response: Response,
+  ) {
+    if (!this.reorder) throw new BadRequestException('سرویس پیشنهاد خرید در دسترس نیست');
+    const filters: ReorderQueryFilters = {
+      supplierId: supplierId || undefined,
+      brandId: brandId || undefined,
+      coverage: this.reorder.validateCoverage(coverage),
+    };
+    if (format === 'csv') {
+      const csv = await this.reorder.exportCsv(filters);
+      response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      response.setHeader(
+        'Content-Disposition',
+        'attachment; filename="salimvand-reorder-suggestions.csv"',
+      );
+      return response.send(`﻿${csv}`);
+    }
+    const workbook = await this.reorder.exportWorkbook(filters);
+    response.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    response.setHeader(
+      'Content-Disposition',
+      'attachment; filename="salimvand-reorder-suggestions.xlsx"',
+    );
+    return response.send(workbook);
   }
 }
