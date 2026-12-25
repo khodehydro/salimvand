@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { formatPersianNumber } from '@salimvand/shared';
 
 /**
  * Product gallery as a slideshow. Multiple images can be browsed with the
@@ -67,6 +68,9 @@ export function ProductGallery({
             >
               ‹
             </button>
+            <span className="gallery-counter" aria-live="polite">
+              {formatPersianNumber(active + 1)} از {formatPersianNumber(count)}
+            </span>
             <div className="gallery-dots" role="tablist" aria-label="تصاویر محصول">
               {images.map((image, index) => (
                 <button

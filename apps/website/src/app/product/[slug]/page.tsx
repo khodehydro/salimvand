@@ -12,8 +12,10 @@ import {
   buildProductPageJsonLd,
   buildProductSeoMeta,
   categoryHref,
+  formatGroupedPersian,
   formatPersianNumber,
   formatRial,
+  normalizeDigits,
   serializeJsonLd,
   toAbsoluteUrl,
   vehicleHref,
@@ -229,6 +231,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     errorCorrectionLevel: 'M',
   });
   const statusLabel = availabilityLabels[product.availability] ?? 'استعلام موجودی';
+  const isInStock = product.availability === 'in_stock' || product.availability === 'low_stock';
   const breadcrumbItems: Array<{
     '@type': 'ListItem';
     position: number;
@@ -282,6 +285,34 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   // low_stock shares the in_stock styling so the page shows a clean binary state.
   const displayAvailability =
     product.availability === 'low_stock' ? 'in_stock' : product.availability;
+  const hasPrice = product.price != null && String(product.price).trim() !== '';
+  const phoneDisplay = primaryPhone(info) || 'شماره تماس ثبت نشده است';
+  const waDigits = normalizeDigits(phoneDisplay).replace(/[^0-9]/g, '');
+  const waNumber = waDigits.startsWith('0')
+    ? `98${waDigits.slice(1)}`
+    : waDigits.startsWith('98')
+      ? waDigits
+      : waDigits.startsWith('9')
+        ? `98${waDigits}`
+        : waDigits;
+  const whatsappHref = waNumber
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(
+        `سلام، درباره «${product.name}» (${product.code}) استعلام قیمت و موجودی می‌خواهم.`,
+      )}`
+    : '';
+  const tomanLabel = hasPrice
+    ? (() => {
+        try {
+          const rial = BigInt(String(product.price).replace(/[^0-9]/g, '') || '0');
+          return `${formatGroupedPersian(rial / 10n)} تومان`;
+        } catch {
+          return '';
+        }
+      })()
+    : '';
+  const fullDescription = (product.description ?? '').trim();
+  const showFullDescription = fullDescription && fullDescription !== seo.description;
+  const inStockBrands = product.brands.filter((brand) => brand.inStock);
   return (
     <main className="shell">
       <script
@@ -289,27 +320,41 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <PublicSubHeader context="آذین خودرو · میاندوآب" showContact={false} />
-      <article className="product-page">
-        <nav className="breadcrumb" aria-label="مسیر صفحه">
+      <article className="product-page product-page--shop">
+        <nav className="breadcrumb product-breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span aria-hidden="true">←</span>
           <a href="/vehicles">خودروهای ایرانی</a>
           {product.category?.slug && (
             <>
-              <span>←</span>
+              <span aria-hidden="true">←</span>
               <a href={categoryHref(product.category.slug)}>{product.category.name}</a>
             </>
           )}
-          <span>←</span>
-          <span>{product.name}</span>
+          <span aria-hidden="true">←</span>
+          <span aria-current="page">{product.name}</span>
         </nav>
-        <div className="product-layout">
-          <div>
+
+        <div className="product-shop-layout">
+          <div className="product-shop-gallery">
             {product.images && product.images.length > 0 ? (
               <ProductGallery images={product.images} productName={product.name} />
             ) : (
-              <div className="image-placeholder">تصویر محصول</div>
+              <div className="image-placeholder product-gallery-placeholder">تصویر محصول</div>
             )}
+            <div className="product-gallery-badges" aria-label="ویژگی‌های محصول">
+              <span className={`product-gallery-badge ${isInStock ? 'is-in' : 'is-out'}`}>
+                {isInStock ? '✓' : '×'} {statusLabel}
+              </span>
+              {product.category?.name && (
+                <span className="product-gallery-badge is-neutral">{product.category.name}</span>
+              )}
+              {inStockBrands.length > 0 && (
+                <span className="product-gallery-badge is-neutral">
+                  {formatPersianNumber(inStockBrands.length)} برند موجود
+                </span>
+              )}
+            </div>
             {/* Design call: the product video lives in the media column,
                 right under the gallery — install/review footage beside the
                 product images, away from the purchase CTA flow. */}
@@ -317,8 +362,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <AparatVideo videoId={product.aparatVideoId} title={`ویدئو: ${product.name}`} />
             )}
           </div>
-          <div className="product-main">
-            <p className="eyebrow">
+
+          <aside className="product-buybox" aria-label="خرید و استعلام محصول">
+            <p className="eyebrow product-buybox-eyebrow">
               {product.category?.slug ? (
                 <a href={categoryHref(product.category.slug)}>{product.category.name}</a>
               ) : (
@@ -326,70 +372,35 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               )}
             </p>
             <h1>{product.name}</h1>
-            <p className="code">
-              کد محصول: {product.code}
-              {product.partNumber ? ` · شماره فنی: ${product.partNumber}` : ''}
-            </p>
+            <div className="product-meta-chips">
+              <span className="product-meta-chip">
+                کد محصول: <code dir="ltr">{product.code}</code>
+              </span>
+              {product.partNumber && (
+                <span className="product-meta-chip">
+                  شماره فنی: <code dir="ltr">{product.partNumber}</code>
+                </span>
+              )}
+              {product.gtin && (
+                <span className="product-meta-chip">
+                  بارکد: <code dir="ltr">{product.gtin}</code>
+                </span>
+              )}
+            </div>
             <p className="product-description">{seo.description}</p>
-            <div className={`status ${displayAvailability}`}>
+            <div className={`status product-status ${displayAvailability}`}>
               <span className="status-dot" />
               {statusLabel}
+              {isInStock && inStockBrands.length > 0 && (
+                <small>· {inStockBrands.map((brand) => brand.name).join('، ')}</small>
+              )}
             </div>
-            {compatibilities.length > 0 && (
-              <div className="compat-block">
-                <small>خودروهای سازگار (مشاهدهٔ همهٔ قطعات خودرو)</small>
-                <div className="compat-chips">
-                  {compatibilities.map((entry, index) => {
-                    const makeName = entry.model.make.name;
-                    const modelName = entry.model.name;
-                    const trimName = entry.trim?.name?.trim() || '';
-                    const trimSuffix = trimName ? ` · ${trimName}` : '';
-                    const href = trimName
-                      ? vehicleTrimHref(makeName, modelName, trimName)
-                      : vehicleHref(makeName, modelName);
-                    return (
-                      <a
-                        key={`${makeName}-${modelName}-${trimName}-${index}`}
-                        href={href}
-                        className="compat-chip-link"
-                      >
-                        {makeName} {modelName}
-                        {trimSuffix}
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            {product.brands.length > 0 && (
-              <div className="brands-block">
-                <small>برندهای این قطعه ({formatPersianNumber(product.brands.length)} برند)</small>
-                <div className="brands-list">
-                  {product.brands.map((brand) => (
-                    <span key={brand.name} className={brand.inStock ? 'brand-in' : 'brand-out'}>
-                      {brand.inStock ? '✓' : '×'} {brand.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            {specs.length > 0 && (
-              <div className="specs-block">
-                <small>مشخصات فنی</small>
-                <dl>
-                  {specs.map((spec) => (
-                    <div key={spec.label}>
-                      <dt>{spec.label}</dt>
-                      <dd>{spec.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            )}
-            {product.price != null && (
-              <div className="product-price">
-                <small>قیمت</small>
+
+            {hasPrice ? (
+              <div className="product-price product-price--shop">
+                <small>قیمت روز انبار</small>
                 <b>{formatRial(Number(product.price))}</b>
+                {tomanLabel && <span className="product-price-toman">معادل {tomanLabel}</span>}
                 {product.priceUpdatedAtJalali && (
                   <span className="price-update-badge">
                     قیمت به‌روز: {product.priceUpdatedAtJalali}
@@ -397,13 +408,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 )}
                 {(product.brands?.length ?? 0) > 1 && <span>ارزان‌ترین برند موجود</span>}
               </div>
+            ) : (
+              <div className="product-price product-price--inquiry">
+                <small>استعلام قیمت روز</small>
+                <b>تماس بگیرید</b>
+                <span>قیمت‌ها روزانه تغییر می‌کنند؛ مبلغ نهایی هنگام صدور فاکتور قطعی می‌شود.</span>
+              </div>
             )}
+
             <div className="product-contact">
-              <a className="product-phone" href={telHref(info)}>
+              <a className="product-phone product-phone--cta" href={telHref(info)}>
                 <small>
-                  {product.price != null ? 'تماس و ثبت سفارش' : 'تماس برای استعلام قیمت'}
+                  {hasPrice ? 'تماس و ثبت سفارش' : 'تماس برای استعلام قیمت'}
                 </small>
-                <b dir="ltr">{primaryPhone(info) || 'شماره تماس ثبت نشده است'}</b>
+                <b dir="ltr">{phoneDisplay}</b>
               </a>
               <div className="product-messengers">
                 <SmsInquiryLink
@@ -421,8 +439,61 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                     بله
                   </a>
                 )}
+                {whatsappHref && (
+                  <a className="button button-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer">
+                    واتساپ
+                  </a>
+                )}
               </div>
             </div>
+
+            <ul className="product-trust-row" aria-label="مزایای خرید از فروشگاه">
+              <li>
+                <span aria-hidden="true">🚚</span>
+                <span>ارسال به سراسر ایران</span>
+              </li>
+              <li>
+                <span aria-hidden="true">🛡️</span>
+                <span>ضمانت اصالت کالا</span>
+              </li>
+              <li>
+                <span aria-hidden="true">↩️</span>
+                <a href="/policies">مرجوعی آسان</a>
+              </li>
+            </ul>
+
+            <div className="product-seller-card">
+              <div className="product-seller-head">
+                <span className="product-seller-avatar" aria-hidden="true">
+                  س
+                </span>
+                <div>
+                  <b>{info.name}</b>
+                  <small>فروشندهٔ تخصصی قطعات خودرو</small>
+                </div>
+              </div>
+              <dl className="product-seller-meta">
+                {info.address && (
+                  <div>
+                    <dt>آدرس</dt>
+                    <dd>{info.address}</dd>
+                  </div>
+                )}
+                {info.workingHours && (
+                  <div>
+                    <dt>ساعات کاری</dt>
+                    <dd>{info.workingHours}</dd>
+                  </div>
+                )}
+                {info.shippingMethods.length > 0 && (
+                  <div>
+                    <dt>ارسال شهرستان</dt>
+                    <dd>{info.shippingMethods.join('، ')}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+
             <div className="product-share-box">
               <ProductShareActions url={shareUrl} title={product.name} />
               <details>
@@ -436,11 +507,97 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               </details>
             </div>
             <p className="price-note-inline">
-              {product.price != null
+              {hasPrice
                 ? 'قیمت روز انبار است؛ مبلغ نهایی هنگام صدور فاکتور قطعی می‌شود.'
                 : 'قیمت‌ها روزانه تغییر می‌کنند؛ مبلغ نهایی هنگام صدور فاکتور قطعی می‌شود.'}
             </p>
-          </div>
+          </aside>
+        </div>
+
+        <div className="product-details">
+          {showFullDescription && (
+            <section className="product-detail-card" aria-label="توضیحات محصول">
+              <h2>توضیحات محصول</h2>
+              <p>{fullDescription}</p>
+            </section>
+          )}
+
+          {specs.length > 0 && (
+            <section className="specs-block product-detail-card" aria-label="مشخصات فنی">
+              <h2>مشخصات فنی</h2>
+              <dl className="product-specs-table">
+                {specs.map((spec) => (
+                  <div key={spec.label}>
+                    <dt>{spec.label}</dt>
+                    <dd>{spec.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          {compatibilities.length > 0 && (
+            <section className="compat-block product-detail-card" aria-label="خودروهای سازگار">
+              <h2>خودروهای سازگار</h2>
+              <p className="product-detail-lead">
+                این قطعه برای خودروهای زیر تأیید شده است؛ برای مشاهدهٔ همهٔ قطعات هر خودرو روی
+                آن کلیک کنید.
+              </p>
+              <div className="compat-chips">
+                {compatibilities.map((entry, index) => {
+                  const makeName = entry.model.make.name;
+                  const modelName = entry.model.name;
+                  const trimName = entry.trim?.name?.trim() || '';
+                  const trimSuffix = trimName ? ` · ${trimName}` : '';
+                  const href = trimName
+                    ? vehicleTrimHref(makeName, modelName, trimName)
+                    : vehicleHref(makeName, modelName);
+                  return (
+                    <a
+                      key={`${makeName}-${modelName}-${trimName}-${index}`}
+                      href={href}
+                      className="compat-chip-link"
+                    >
+                      {makeName} {modelName}
+                      {trimSuffix}
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {product.brands.length > 0 && (
+            <section className="brands-block product-detail-card" aria-label="برندهای این قطعه">
+              <h2>برندهای این قطعه ({formatPersianNumber(product.brands.length)} برند)</h2>
+              <div className="brands-list product-brands-list">
+                {product.brands.map((brand) => (
+                  <span key={brand.name} className={brand.inStock ? 'brand-in' : 'brand-out'}>
+                    {brand.inStock ? '✓' : '×'} {brand.name}
+                    <small>{brand.inStock ? 'موجود' : 'ناموجود'}</small>
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="product-detail-card product-shipping-card" aria-label="ارسال و مرجوعی">
+            <h2>ارسال و مرجوعی</h2>
+            <ul className="product-shipping-list">
+              <li>
+                <b>روش‌های ارسال:</b> {info.shippingMethods.join('، ')} — ارسال به سراسر ایران
+                پس از ثبت سفارش و صدور فاکتور.
+              </li>
+              <li>
+                <b>مرجوعی:</b> برای اطلاع از شرایط مرجوعی و ضمانت کالا، <a href="/policies">شرایط ارسال و مرجوعی</a> را
+                مطالعه کنید.
+              </li>
+              <li>
+                <b>ضمانت اصالت:</b> قطعات با برندهای شرکتی و معتبر تأمین می‌شوند؛ پیش از خرید
+                برای اطمینان از سازگاری با خودروی خود تماس بگیرید.
+              </li>
+            </ul>
+          </section>
         </div>
 
         {(relatedProducts.length > 0 || compatibleVehicleLinks.length > 0) && (
