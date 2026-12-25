@@ -1,5 +1,9 @@
 import sharp = require('sharp');
 import type { MediaWatermarkSettings } from '@salimvand/shared';
+import { fitWebpUnder } from './image-budget';
+
+const LARGE_MAX_WIDTH = 800;
+const SMALL_MAX_WIDTH = 400;
 
 /** Upper bound on tiles in «tiled» mode so a huge photo cannot explode the job. */
 const MAX_TILES = 400;
@@ -114,18 +118,21 @@ export async function renderProductVariants(
   settings: Pick<MediaWatermarkSettings, 'position' | 'sizePercent' | 'opacity'>,
   mark: Buffer | null,
 ): Promise<{ large: Buffer; small: Buffer }> {
-  const thumbSource = await sharp(source)
-    .resize({ width: 400, withoutEnlargement: true })
-    .webp({ quality: 78 })
-    .toBuffer();
+  // Every stored variant is kept under PRODUCT_IMAGE_MAX_BYTES (see image-budget).
   if (!mark) {
     return {
-      large: await sharp(source).webp({ quality: 82 }).toBuffer(),
-      small: thumbSource,
+      large: await fitWebpUnder(source, LARGE_MAX_WIDTH),
+      small: await fitWebpUnder(source, SMALL_MAX_WIDTH),
     };
   }
+  const thumbSource = await sharp(source)
+    .resize({ width: SMALL_MAX_WIDTH, withoutEnlargement: true })
+    .webp({ quality: 90 })
+    .toBuffer();
+  const large = await composeWatermark(source, mark, settings);
+  const small = await composeWatermark(thumbSource, mark, settings);
   return {
-    large: await composeWatermark(source, mark, settings),
-    small: await composeWatermark(thumbSource, mark, settings),
+    large: await fitWebpUnder(large, LARGE_MAX_WIDTH),
+    small: await fitWebpUnder(small, SMALL_MAX_WIDTH),
   };
 }

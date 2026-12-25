@@ -101,7 +101,7 @@ describe('product image watermark', () => {
     expect(existsSync(join(root, 'originals', `${dirId}.webp`))).toBe(true);
     expect(existsSync(join(uploads, dirId, 'source.webp'))).toBe(false);
     const meta = await sharp(readFileSync(abs)).metadata();
-    expect(meta.width).toBe(900);
+    expect(meta.width).toBe(800);
   });
 
   it('re-renders every image on apply and reverts to clean files when disabled', async () => {

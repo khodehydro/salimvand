@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join, resolve, sep } from 'node:path';
 import sharp = require('sharp');
 import { PrismaService } from '../../prisma.service';
 import { Prisma } from '@prisma/client';
@@ -66,7 +66,23 @@ export class MediaService {
       }),
       this.listSiteAssets(),
     ]);
-    return { ok: true, data: [...images, ...siteAssets] };
+    const sizes = await Promise.all(images.map((img) => this.localFileSize(img.path)));
+    const withSizes = images.map((img, i) => ({ ...img, sizeBytes: sizes[i] }));
+    return { ok: true, data: [...withSizes, ...siteAssets] };
+  }
+
+  /** Size in bytes of a locally stored upload (`/uploads/...`); null for
+   * external links or missing files. Only paths inside the uploads folder are read. */
+  private async localFileSize(publicPath: string): Promise<number | null> {
+    if (!publicPath.startsWith('/uploads/')) return null;
+    const base = resolve(this.uploadRoot, '..');
+    const file = resolve(base, publicPath.slice('/uploads/'.length));
+    if (!file.startsWith(base + sep)) return null;
+    try {
+      return (await stat(file)).size;
+    } catch {
+      return null;
+    }
   }
 
   /** Everything uploaded on the server must be visible in the media library:
@@ -80,11 +96,14 @@ export class MediaService {
     } catch {
       return [];
     }
-    return files
-      .filter((name) => /\.(png|jpe?g|webp|ico)$/i.test(name))
-      .map((name) => ({
+    const names = files.filter((name) => /\.(png|jpe?g|webp|ico)$/i.test(name));
+    const sizes = await Promise.all(
+      names.map((name) => this.localFileSize(`/uploads/site/${name}`)),
+    );
+    return names.map((name, i) => ({
         id: `site:${name}`,
         path: `/uploads/site/${name}`,
+        sizeBytes: sizes[i],
         kind: 'site' as const,
         label: name.startsWith('logo')
           ? 'لوگوی سایت'

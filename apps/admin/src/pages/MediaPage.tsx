@@ -24,7 +24,14 @@ type Media = {
   product: { id: string; name: string; slug?: string; code?: string } | null;
   kind?: 'product' | 'site';
   label?: string;
+  /** File size on the server; null for external links or missing files. */
+  sizeBytes?: number | null;
 };
+
+function sizeLabel(item: { path: string; sizeBytes?: number | null }): string {
+  if (item.sizeBytes == null) return item.path.startsWith('/uploads/') ? 'حجم نامشخص' : 'لینک خارجی';
+  return formatFileSize(item.sizeBytes);
+}
 
 type NoticeTone = 'ok' | 'warn' | 'danger' | 'info';
 type MediaTab = 'all' | 'products' | 'site' | 'primary';
@@ -761,6 +768,9 @@ export function MediaPage() {
                     <code className="mws-media-path" title={item.path}>
                       {item.path}
                     </code>
+                    <span className="mws-media-size" title="حجم فایل">
+                      {sizeLabel(item)}
+                    </span>
 
                     <div className="mws-media-actions">
                       {item.product && !item.isPrimary && (
@@ -807,6 +817,7 @@ export function MediaPage() {
                   <th>عنوان و مشخصات</th>
                   <th>نوع</th>
                   <th>نشانی فایل</th>
+                  <th>حجم</th>
                   <th>عملیات</th>
                 </tr>
               </thead>
@@ -851,6 +862,9 @@ export function MediaPage() {
                         <code className="mws-media-path" style={{ maxWidth: 260 }}>
                           {item.path}
                         </code>
+                      </td>
+                      <td>
+                        <span className="mws-media-size">{sizeLabel(item)}</span>
                       </td>
                       <td>
                         <div className="mws-list-row-actions">
