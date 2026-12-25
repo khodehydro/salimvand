@@ -249,6 +249,58 @@ it('exposes validated store.analytics in /public/meta and defaults to null when 
   expect((await malformed.service.meta()).data.analytics).toBeNull();
 });
 
+it('exposes safe default and validated merchantPolicies in /public/meta and exposes valid GS1 gtin without leaking barcode', async () => {
+  const { service, prisma } = makeCatalog();
+  const defaultMeta = await service.meta();
+  expect(defaultMeta.data.merchantPolicies).toEqual({
+    shipping: {
+      enabled: false,
+      country: 'IR',
+      rateRial: 0,
+      handlingMinDays: 0,
+      handlingMaxDays: 1,
+      transitMinDays: 1,
+      transitMaxDays: 4,
+    },
+    returns: {
+      enabled: false,
+      country: 'IR',
+      policyType: 'finite_window',
+      returnDays: 7,
+      returnMethod: 'both',
+      returnFees: 'customer_responsibility',
+      policyUrl: '',
+    },
+  });
+
+  prisma.setting.findMany.mockResolvedValue([
+    {
+      key: 'store.merchant_policies',
+      value: {
+        shipping: { enabled: true, country: 'IR', rateRial: 500000, handlingMinDays: 0, handlingMaxDays: 1, transitMinDays: 1, transitMaxDays: 3 },
+        returns: { enabled: true, country: 'IR', policyType: 'finite_window', returnDays: 7, returnMethod: 'both', returnFees: 'customer_responsibility', policyUrl: 'https://salimvand.ir/policies' },
+      },
+    },
+  ]);
+  const configuredMeta = await service.meta();
+  expect(configuredMeta.data.merchantPolicies.shipping.enabled).toBe(true);
+  expect(configuredMeta.data.merchantPolicies.returns.enabled).toBe(true);
+  assertPublic(configuredMeta.data);
+
+  // Valid GS1 EAN-13 barcode becomes public `gtin`, while internal invalid barcode stays hidden.
+  prisma.product.findMany.mockResolvedValue([
+    {
+      ...productRow,
+      inventoryItems: [{ quantity: 3, minStock: 1, brand: { name: 'ایساکو' }, salePrice: 100000n, barcode: '4006381333931' }],
+    },
+  ]);
+  prisma.product.count.mockResolvedValue(1);
+  const prodRes = await service.getPublicProduct('لنت-۲۰۶');
+  expect(prodRes.data.gtin).toBe('4006381333931');
+  assertPublic(prodRes.data);
+  expect(prodRes.data).not.toHaveProperty('barcode');
+});
+
 it('publishes public sitemap entries with primary images and consistent vehicle slugs', async () => {
   const { service, prisma } = makeCatalog();
   prisma.product.findMany.mockResolvedValue([

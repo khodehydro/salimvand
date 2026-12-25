@@ -53,6 +53,7 @@ export async function PublicFooter() {
           <a href="/#catalog">کاتالوگ قطعات</a>
           <a href="/vehicles">لوازم یدکی هر خودرو</a>
           <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
+          <a href="/policies">شرایط ارسال و مرجوعی</a>
           <a href="/#contact">تماس و آدرس</a>
         </nav>
       </footer>

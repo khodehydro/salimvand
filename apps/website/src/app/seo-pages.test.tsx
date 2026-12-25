@@ -11,6 +11,7 @@ import VehiclePage, { generateMetadata as vehicleMetadata } from './vehicle/[slu
 import CategoryPage, { generateMetadata as categoryMetadata } from './category/[slug]/page';
 import ProductPage, { generateMetadata as productMetadata } from './product/[slug]/page';
 import MiandoabPage, { generateMetadata as miandoabMetadata } from './location/miandoab/page';
+import StorePoliciesPage, { generateMetadata as policiesMetadata } from './policies/page';
 import { ProductCard } from './ProductCard';
 import { VehicleDirectory } from './VehicleDirectory';
 
@@ -78,13 +79,16 @@ const SAMPLE_PRODUCT = {
   category: { name: 'دستگیره سقف', slug: 'dst-1' },
 };
 
-function stubStoreApi(productPayload?: Record<string, unknown>) {
+function stubStoreApi(
+  productPayload?: Record<string, unknown>,
+  metaOverride?: Record<string, unknown>,
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.includes('/public/meta')) {
-        return Response.json({ ok: true, data: SAMPLE_META });
+        return Response.json({ ok: true, data: metaOverride ?? SAMPLE_META });
       }
       if (url.includes('/public/filters')) {
         return Response.json({ ok: true, data: SAMPLE_FILTERS });
@@ -161,6 +165,7 @@ describe('SEO upgrade across Iranian auto parts storefront', () => {
     const urls = entries.map((e) => e.url);
     expect(urls).toContain('https://salimvand.ir/vehicles');
     expect(urls).toContain('https://salimvand.ir/location/miandoab');
+    expect(urls).toContain('https://salimvand.ir/policies');
     expect(urls).toContain(
       `https://salimvand.ir/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶')}`,
     );
@@ -245,7 +250,7 @@ describe('SEO upgrade across Iranian auto parts storefront', () => {
     expect(html).toContain('"@type":"ItemList"');
   });
 
-  it('fixes absolute image URLs in Product JSON-LD & OpenGraph and renders related products on /product/[slug]', async () => {
+  it('emits clean ItemPage JSON-LD (no invalid Offer without price) for inquiry-only /product/[slug] and fixes absolute images', async () => {
     vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
     stubStoreApi(SAMPLE_PRODUCT);
 
@@ -258,10 +263,102 @@ describe('SEO upgrade across Iranian auto parts storefront', () => {
     ]);
 
     const html = renderToStaticMarkup(await ProductPage({ params }));
+    expect(html).toContain('"@type":"ItemPage"');
     expect(html).toContain('"image":["https://salimvand.ir/uploads/products/p1/large.webp"]');
-    expect(html).toContain('"@type":"AutoPartsStore"');
+    expect(html).not.toContain('"@type":"Offer"');
+    expect(html).not.toContain('"@type":"Product"');
     expect(html).toContain('سایر قطعات مرتبط');
     expect(html).toContain(`href="/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶')}"`);
+  });
+
+  it('emits Google Merchant Listing compliant Product + Offer JSON-LD with GPC CategoryCode, IRR price, GTIN and policies when priced', async () => {
+    vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
+    stubStoreApi(
+      {
+        ...SAMPLE_PRODUCT,
+        name: 'لنت ترمز جلو 206',
+        code: 'BRK-001',
+        price: '1250000',
+        gtin: '4006381333931',
+        category: { name: 'لوازم ترمز', slug: 'lozazem-tormoz' },
+      },
+      {
+        ...SAMPLE_META,
+        merchantPolicies: {
+          shipping: {
+            enabled: true,
+            country: 'IR',
+            rateRial: 650000,
+            handlingMinDays: 0,
+            handlingMaxDays: 1,
+            transitMinDays: 1,
+            transitMaxDays: 3,
+          },
+          returns: {
+            enabled: true,
+            country: 'IR',
+            policyType: 'finite_window',
+            returnDays: 7,
+            returnMethod: 'both',
+            returnFees: 'customer_responsibility',
+            policyUrl: 'https://salimvand.ir/policies',
+          },
+        },
+      },
+    );
+
+    const params = Promise.resolve({ slug: encodeURIComponent('دستگیره-سقف-206') });
+    const html = renderToStaticMarkup(await ProductPage({ params }));
+    expect(html).toContain('"@type":"Product"');
+    expect(html).toContain('"@type":"Offer"');
+    expect(html).toContain('"price":1250000');
+    expect(html).toContain('"priceCurrency":"IRR"');
+    expect(html).toContain('"@type":"CategoryCode"');
+    expect(html).toContain('"codeValue":"2977"');
+    expect(html).not.toContain('"category":"لوازم ترمز"');
+    expect(html).toContain('"gtin13":"4006381333931"');
+    expect(html).toContain('"@type":"OfferShippingDetails"');
+    expect(html).toContain('"@type":"MerchantReturnPolicy"');
+  });
+
+  it('renders /policies shipping & returns page and links Organization-level merchant policies when enabled', async () => {
+    vi.stubEnv('PUBLIC_SITE_URL', 'https://salimvand.ir');
+    stubStoreApi(undefined, {
+      ...SAMPLE_META,
+      merchantPolicies: {
+        shipping: {
+          enabled: true,
+          country: 'IR',
+          rateRial: 500000,
+          handlingMinDays: 0,
+          handlingMaxDays: 1,
+          transitMinDays: 1,
+          transitMaxDays: 3,
+        },
+        returns: {
+          enabled: true,
+          country: 'IR',
+          policyType: 'finite_window',
+          returnDays: 7,
+          returnMethod: 'both',
+          returnFees: 'customer_responsibility',
+          policyUrl: 'https://salimvand.ir/policies',
+        },
+      },
+    });
+    const meta = await policiesMetadata();
+    expect(meta.alternates?.canonical).toBe('/policies');
+    const html = renderToStaticMarkup(await StorePoliciesPage());
+    expect(html).toContain('شرایط و روش‌های ارسال قطعات');
+    expect(html).toContain('باربری و پست پیشتاز');
+    expect(html).toContain('"@type":"WebPage"');
+    expect(html).toContain('"@type":"MerchantReturnPolicy"');
+
+    const layoutHtml = renderToStaticMarkup(
+      await RootLayout({ children: React.createElement('div', null, 'ok') }),
+    );
+    expect(layoutHtml).toContain('"hasShippingService"');
+    expect(layoutHtml).toContain('"hasMerchantReturnPolicy"');
   });
 
   it('upgrades /location/miandoab with میاندوآب (قوشاچای), Google Maps entity, FAQPage AEO/GEO and vehicle links', async () => {

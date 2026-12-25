@@ -426,4 +426,6 @@ export * from './google-tag';
 
 export * from './seo';
 
+export * from './structured-data';
+
 export * from './vehicle-catalog';

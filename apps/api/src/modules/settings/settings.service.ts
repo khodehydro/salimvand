@@ -6,7 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma.service';
-import { parseStoreSlider, parseMiniAppSettings, parseGoogleTagSettings } from '@salimvand/shared';
+import {
+  parseStoreSlider,
+  parseMiniAppSettings,
+  parseGoogleTagSettings,
+  validateStoreMerchantPolicies,
+} from '@salimvand/shared';
 import { writeAudit } from '../../common/audit/audit-log';
 import {
   MESSAGING_SETTINGS_KEY,
@@ -17,6 +22,7 @@ import {
 const allowedKeys = new Set([
   'store.profile',
   'store.pricing',
+  'store.merchant_policies',
   'store.trust_video',
   'store.slider',
   'store.miniapp',
@@ -305,6 +311,11 @@ export class SettingsService {
           'تنظیمات گوگل آنالیتیکس نامعتبر است؛ نمونه شناسه معتبر: GTM-P4CGDZGR یا G-XXXXXXXXXX',
         );
       values = { ...values, 'store.analytics': analytics };
+    }
+    if ('store.merchant_policies' in values) {
+      const policies = validateStoreMerchantPolicies(values['store.merchant_policies']);
+      if (!policies.ok) throw new BadRequestException(policies.error);
+      values = { ...values, 'store.merchant_policies': policies.value };
     }
     const before = await this.prisma.setting.findMany({
       where: { key: { in: entries.map(([key]) => key) } },

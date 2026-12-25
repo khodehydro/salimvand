@@ -6,6 +6,9 @@ import {
   parseStoreSlider,
   parseMiniAppSettings,
   parseGoogleTagSettings,
+  parseStoreMerchantPolicies,
+  DEFAULT_MERCHANT_POLICIES,
+  extractValidGtin,
   vehicleSlug,
   vehicleMakeSlug,
   vehicleModelBareSlug,
@@ -42,6 +45,7 @@ type PublicProduct = {
     minStock: number | null;
     salePrice: bigint;
     priceUpdatedAt?: Date | null;
+    barcode?: string | null;
     brandId?: string | null;
     brand?: { id?: string; name: string } | null;
   }>;
@@ -115,6 +119,7 @@ const PUBLIC_PRODUCT_SELECT = {
       minStock: true,
       salePrice: true,
       priceUpdatedAt: true,
+      barcode: true,
       brandId: true,
       brand: { select: { id: true, name: true } },
     },
@@ -179,7 +184,24 @@ export class CatalogService {
       price: this.publicPrice(product, showPrices),
       priceUpdatedAtJalali: this.publicPriceDate(product, showPrices),
       brands,
+      gtin: this.publicGtin(product) ?? undefined,
     };
+  }
+
+  /** Extract a genuinely valid GS1 GTIN (8/12/13/14 digits with valid Mod-10 check digit)
+   * from active inventory lines for Google Product structured data, without exposing
+   * internal store barcodes. */
+  private publicGtin(product: PublicProduct): string | null {
+    for (const item of product.inventoryItems) {
+      if (item.quantity <= 0) continue;
+      const valid = extractValidGtin(item.barcode);
+      if (valid) return valid.value;
+    }
+    for (const item of product.inventoryItems) {
+      const valid = extractValidGtin(item.barcode);
+      if (valid) return valid.value;
+    }
+    return null;
   }
 
   async listPublicProducts(query: {
@@ -285,6 +307,7 @@ export class CatalogService {
               minStock: true,
               salePrice: true,
               priceUpdatedAt: true,
+              barcode: true,
               brand: { select: { name: true } },
             },
           },
@@ -302,7 +325,19 @@ export class CatalogService {
     return {
       ok: true,
       data: publicProducts.map((product) => ({
-        ...product,
+        id: product.id,
+        code: product.code,
+        slug: product.slug,
+        name: product.name,
+        description: product.description,
+        specs: product.specs,
+        partNumber: product.partNumber,
+        aparatVideoId: product.aparatVideoId,
+        seoTitle: product.seoTitle,
+        seoDescription: product.seoDescription,
+        status: product.status,
+        category: product.category,
+        compatibilities: product.compatibilities,
         images: product.images.map((image) => ({
           ...image,
           thumbnailPath: image.path.endsWith('/large.webp')
@@ -320,7 +355,7 @@ export class CatalogService {
             name: item.brand!.name,
             inStock: item.quantity > 0,
           })),
-        inventoryItems: undefined,
+        gtin: this.publicGtin(product) ?? undefined,
       })),
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     };
@@ -1362,6 +1397,7 @@ export class CatalogService {
             'store.miniapp',
             'store.analytics',
             'store.pricing',
+            'store.merchant_policies',
             'integrations.telegram',
             'integrations.bale',
           ],
@@ -1380,6 +1416,9 @@ export class CatalogService {
           showPrices:
             (values['store.pricing'] as { showPrices?: boolean } | undefined)?.showPrices === true,
         },
+        merchantPolicies:
+          parseStoreMerchantPolicies(values['store.merchant_policies']) ??
+          DEFAULT_MERCHANT_POLICIES,
         trustVideo: values['store.trust_video'] ?? null,
         miniapp: parseMiniAppSettings(values['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
         analytics: parseGoogleTagSettings(values['store.analytics']) ?? null,

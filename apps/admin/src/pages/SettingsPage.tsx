@@ -9,13 +9,18 @@ import { MediaImage } from '../components/MediaImage';
 import { StoreSliderEditor } from '../components/StoreSliderEditor';
 import { MiniAppSettingsEditor } from '../components/MiniAppSettingsEditor';
 import { GoogleTagSettingsEditor } from '../components/GoogleTagSettingsEditor';
+import { MerchantPoliciesSettingsEditor } from '../components/MerchantPoliciesSettingsEditor';
 import {
   DEFAULT_GOOGLE_TAG_SETTINGS,
+  DEFAULT_MERCHANT_POLICIES,
   DEFAULT_MINI_APP_SETTINGS,
   parseGoogleTagSettings,
   parseMiniAppSettings,
+  parseStoreMerchantPolicies,
+  validateStoreMerchantPolicies,
   type GoogleTagSettings,
   type MiniAppSettings,
+  type StoreMerchantPolicies,
 } from '@salimvand/shared';
 import type { StoreSliderSettings } from '@salimvand/shared';
 
@@ -118,6 +123,8 @@ type Settings = {
   /** Site-wide storefront price switch: off = inquiry-only (the default),
    * on = product prices render on the public site. */
   'store.pricing'?: { showPrices?: boolean };
+  /** Google Merchant shipping & return policies for structured data. */
+  'store.merchant_policies'?: StoreMerchantPolicies;
   'sms.templates'?: { invoice?: string; paid?: string; autoSend?: boolean };
   'integrations.telegram'?: { link?: string };
   'integrations.bale'?: { link?: string };
@@ -160,6 +167,10 @@ const initial: Settings = {
   },
   'store.trust_video': '',
   'store.pricing': { showPrices: false },
+  'store.merchant_policies': {
+    shipping: { ...DEFAULT_MERCHANT_POLICIES.shipping },
+    returns: { ...DEFAULT_MERCHANT_POLICIES.returns },
+  },
   'store.analytics': { ...DEFAULT_GOOGLE_TAG_SETTINGS },
   'sms.templates': { invoice: '', paid: '', autoSend: true },
   'integrations.telegram': { link: '' },
@@ -260,6 +271,12 @@ export function SettingsPage() {
             parseGoogleTagSettings(result.data['store.analytics']) ?? {
               ...DEFAULT_GOOGLE_TAG_SETTINGS,
             },
+          'store.merchant_policies': parseStoreMerchantPolicies(
+            result.data['store.merchant_policies'],
+          ) ?? {
+            shipping: { ...DEFAULT_MERCHANT_POLICIES.shipping },
+            returns: { ...DEFAULT_MERCHANT_POLICIES.returns },
+          },
         }),
       )
       .catch((error: Error) => {
@@ -517,7 +534,17 @@ export function SettingsPage() {
       );
       return;
     }
-    const payload: Settings = { ...settings, 'store.analytics': parsedAnalytics };
+    const merchantPoliciesDraft = settings['store.merchant_policies'] ?? DEFAULT_MERCHANT_POLICIES;
+    const validatedPolicies = validateStoreMerchantPolicies(merchantPoliciesDraft);
+    if (!validatedPolicies.ok) {
+      setMessage(validatedPolicies.error);
+      return;
+    }
+    const payload: Settings = {
+      ...settings,
+      'store.analytics': parsedAnalytics,
+      'store.merchant_policies': validatedPolicies.value,
+    };
     try {
       await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
       setSettings(payload);
@@ -774,6 +801,12 @@ export function SettingsPage() {
                   value={settings['store.analytics'] ?? DEFAULT_GOOGLE_TAG_SETTINGS}
                   onChange={(value) =>
                     setSettings((current) => ({ ...current, 'store.analytics': value }))
+                  }
+                />
+                <MerchantPoliciesSettingsEditor
+                  value={settings['store.merchant_policies'] ?? DEFAULT_MERCHANT_POLICIES}
+                  onChange={(value) =>
+                    setSettings((current) => ({ ...current, 'store.merchant_policies': value }))
                   }
                 />
               <div className="header-texts">

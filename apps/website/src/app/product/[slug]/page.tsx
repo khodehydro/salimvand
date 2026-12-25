@@ -9,10 +9,12 @@ import QRCode from 'qrcode';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {
+  buildProductPageJsonLd,
   buildProductSeoMeta,
   categoryHref,
   formatPersianNumber,
   formatRial,
+  serializeJsonLd,
   toAbsoluteUrl,
   vehicleHref,
   vehicleTrimHref,
@@ -42,6 +44,8 @@ type Product = {
   price?: string | null;
   /** Shamsi date of when the displayed price took effect (badge). */
   priceUpdatedAtJalali?: string | null;
+  /** Validated GS1 GTIN when a product carries a genuine manufacturer barcode. */
+  gtin?: string | null;
   brands: Array<{ name: string; inStock: boolean }>;
   images?: Array<{ path: string; thumbnailPath?: string; alt?: string }>;
   compatibilities?: Array<{
@@ -224,46 +228,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     margin: 1,
     errorCorrectionLevel: 'M',
   });
-  const absoluteImages = (product.images ?? [])
-    .map((image) => toAbsoluteUrl(siteUrl, image.path))
-    .filter((url): url is string => Boolean(url));
-  const inStock = product.availability === 'in_stock' || product.availability === 'low_stock';
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    '@id': `${canonicalUrl}#product`,
-    name: product.name,
-    sku: product.code,
-    description: seo.description,
-    image: absoluteImages.length ? absoluteImages : undefined,
-    brand: product.brands?.length ? { '@type': 'Brand', name: product.brands[0].name } : undefined,
-    category: product.category?.name,
-    mpn: product.partNumber ?? undefined,
-    additionalProperty: specs.length
-      ? specs.map((spec) => ({
-          '@type': 'PropertyValue',
-          name: spec.label,
-          value: spec.value,
-        }))
-      : undefined,
-    offers: {
-      '@type': 'Offer',
-      url: canonicalUrl,
-      itemCondition: 'https://schema.org/NewCondition',
-      seller: {
-        '@type': 'AutoPartsStore',
-        name: info.name,
-        url: siteUrl,
-      },
-      availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      ...(product.price != null
-        ? {
-            priceCurrency: 'IRR',
-            price: product.price,
-          }
-        : {}),
-    },
-  };
+  const statusLabel = availabilityLabels[product.availability] ?? 'استعلام موجودی';
   const breadcrumbItems: Array<{
     '@type': 'ListItem';
     position: number;
@@ -287,12 +252,33 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     name: product.name,
     item: canonicalUrl,
   });
-  const breadcrumb = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: breadcrumbItems,
-  };
-  const statusLabel = availabilityLabels[product.availability] ?? 'استعلام موجودی';
+  const jsonLd = buildProductPageJsonLd({
+    siteUrl,
+    canonicalUrl,
+    product: {
+      name: product.name,
+      code: product.code,
+      description: product.description,
+      partNumber: product.partNumber,
+      price: product.price,
+      availability: product.availability,
+      category: product.category,
+      brands: product.brands,
+      images: product.images,
+      specs,
+      compatibilities: compatibilities.map((entry) => ({
+        label: `${entry.model.make?.name ? `${entry.model.make.name} ` : ''}${entry.model.name}${
+          entry.trim?.name?.trim() ? ` ${entry.trim.name.trim()}` : ''
+        }`.trim(),
+      })),
+      gtin: product.gtin,
+    },
+    seoDescription: seo.description,
+    storeName: info.name,
+    availabilityLabel: statusLabel,
+    breadcrumbItems,
+    merchantPolicies: info.merchantPolicies,
+  });
   // low_stock shares the in_stock styling so the page shows a clean binary state.
   const displayAvailability =
     product.availability === 'low_stock' ? 'in_stock' : product.availability;
@@ -300,11 +286,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     <main className="shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <PublicSubHeader context="آذین خودرو · میاندوآب" showContact={false} />
       <article className="product-page">

@@ -52,6 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     { url: `${base}/vehicles`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/location/miandoab`, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${base}/policies`, changeFrequency: 'monthly', priority: 0.5 },
   ];
   try {
     // Revalidate hourly so Google always sees fresh product, category and car slugs;

@@ -158,3 +158,52 @@ describe('getStoreInfo analytics (Google Tag)', () => {
     expect((await getStoreInfo()).analytics).toBeNull();
   });
 });
+
+describe('getStoreInfo merchant policies (Google structured data)', () => {
+  it('defaults merchantPolicies to safely disabled and parses enabled policies from /public/meta', async () => {
+    stubMeta({});
+    const def = await getStoreInfo();
+    expect(def.merchantPolicies.shipping.enabled).toBe(false);
+    expect(def.merchantPolicies.returns.enabled).toBe(false);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                profile: {},
+                merchantPolicies: {
+                  shipping: {
+                    enabled: true,
+                    country: 'IR',
+                    rateRial: 750000,
+                    handlingMinDays: 0,
+                    handlingMaxDays: 1,
+                    transitMinDays: 1,
+                    transitMaxDays: 3,
+                  },
+                  returns: {
+                    enabled: true,
+                    country: 'IR',
+                    policyType: 'finite_window',
+                    returnDays: 7,
+                    returnMethod: 'both',
+                    returnFees: 'customer_responsibility',
+                    policyUrl: 'https://salimvand.ir/policies',
+                  },
+                },
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    const configured = await getStoreInfo();
+    expect(configured.merchantPolicies.shipping.enabled).toBe(true);
+    expect(configured.merchantPolicies.shipping.rateRial).toBe(750000);
+    expect(configured.merchantPolicies.returns.enabled).toBe(true);
+    expect(configured.merchantPolicies.returns.returnDays).toBe(7);
+  });
+});

@@ -1,8 +1,11 @@
 import {
+  DEFAULT_MERCHANT_POLICIES,
   extractAparatVideoId,
   parseGoogleTagSettings,
+  parseStoreMerchantPolicies,
   parseStoreSlider,
   type GoogleTagSettings,
+  type StoreMerchantPolicies,
   type StoreSliderSettings,
   extractMapEmbedUrl,
   formatPersianNumber,
@@ -62,6 +65,9 @@ export type StoreInfo = {
   /** Site-wide price display switch from the panel: when true, product prices
    * render on the storefront; when false (default) prices stay inquiry-only. */
   pricing: { showPrices: boolean };
+  /** Google Merchant shipping & return policy settings from the panel.
+   * Disabled by default so we never publish unverified claims to Google. */
+  merchantPolicies: StoreMerchantPolicies;
   /** Operator-configured Google Tag / GTM settings from the panel, or null
    * when not saved yet (in which case env / default GTM-P4CGDZGR applies). */
   analytics: GoogleTagSettings | null;
@@ -111,6 +117,10 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         'فروشگاه آذین خودرو سلیم وند در میاندوآب (قوشاچای)، آذربایجان غربی؛ مرکز فروش و استعلام قیمت لوازم داخلی و قطعات خودروهای ایران خودرو و سایپا با ارسال به سراسر ایران.',
     },
     pricing: { showPrices: false },
+    merchantPolicies: {
+      shipping: { ...DEFAULT_MERCHANT_POLICIES.shipping },
+      returns: { ...DEFAULT_MERCHANT_POLICIES.returns },
+    },
     analytics: null,
   };
   try {
@@ -122,6 +132,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         trustVideo?: string | null;
         slider?: unknown;
         pricing?: { showPrices?: boolean };
+        merchantPolicies?: unknown;
         analytics?: unknown;
         telegram?: Record<string, unknown>;
         bale?: Record<string, unknown>;
@@ -214,6 +225,10 @@ export async function getStoreInfo(): Promise<StoreInfo> {
       slider: parseStoreSlider(data.slider) ?? { slides: [] },
       pricing: {
         showPrices: ((data.pricing ?? {}) as { showPrices?: unknown }).showPrices === true,
+      },
+      merchantPolicies: parseStoreMerchantPolicies(data.merchantPolicies) ?? {
+        shipping: { ...DEFAULT_MERCHANT_POLICIES.shipping },
+        returns: { ...DEFAULT_MERCHANT_POLICIES.returns },
       },
       analytics: parseGoogleTagSettings(data.analytics),
     };

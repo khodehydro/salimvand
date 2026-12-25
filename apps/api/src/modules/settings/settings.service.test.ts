@@ -301,3 +301,61 @@ describe('store analytics (Google Tag) setting validation', () => {
     expect(result.data['store.analytics']).toEqual(disabled);
   });
 });
+
+describe('store merchant policies (Google structured data) setting validation', () => {
+  it('rejects invalid merchant policies and persists normalized shipping & return settings', async () => {
+    const service = new SettingsService({} as never);
+    await expect(
+      service.update({ 'store.merchant_policies': { shipping: { handlingMinDays: 5, handlingMaxDays: 1 } } }, 'manager'),
+    ).rejects.toThrow('حداکثر زمان آماده‌سازی');
+
+    const clean = {
+      shipping: {
+        enabled: true,
+        country: 'IR',
+        rateRial: 600000,
+        handlingMinDays: 0,
+        handlingMaxDays: 1,
+        transitMinDays: 1,
+        transitMaxDays: 3,
+      },
+      returns: {
+        enabled: true,
+        country: 'IR',
+        policyType: 'finite_window',
+        returnDays: 7,
+        returnMethod: 'both',
+        returnFees: 'customer_responsibility',
+        policyUrl: 'https://salimvand.ir/policies',
+      },
+    };
+    const upsert = vi.fn(async () => ({}));
+    const tx = {
+      setting: {
+        upsert,
+        findMany: vi.fn(async () => [{ key: 'store.merchant_policies', value: clean }]),
+      },
+    };
+    const prisma = {
+      setting: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    const result = await new SettingsService(prisma as never).update(
+      {
+        'store.merchant_policies': {
+          shipping: { ...clean.shipping, country: 'ir', extra: 'drop-me' },
+          returns: clean.returns,
+          unknownRoot: true,
+        },
+      },
+      'manager',
+    );
+    expect(upsert).toHaveBeenCalledWith({
+      where: { key: 'store.merchant_policies' },
+      update: { value: clean, updatedById: 'manager' },
+      create: { key: 'store.merchant_policies', value: clean, updatedById: 'manager' },
+    });
+    expect(result.data['store.merchant_policies']).toEqual(clean);
+    expect(JSON.stringify(upsert.mock.calls)).not.toContain('drop-me');
+  });
+});

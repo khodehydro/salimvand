@@ -5,7 +5,10 @@ import { buildVehicleGroups, getStoreFilters } from '../../seo-helpers';
 import type { Metadata } from 'next';
 import {
   buildLocalStoreFaqs,
+  buildMerchantReturnPolicyJsonLd,
+  buildOrganizationShippingServiceJsonLd,
   formatPersianNumber,
+  serializeJsonLd,
   STORE_GOOGLE_MAPS_CID_URL,
   STORE_GOOGLE_MAPS_URL,
   toAbsoluteUrl,
@@ -98,6 +101,14 @@ export default async function MiandoabPage() {
   });
 
   const vehicleGroups = buildVehicleGroups(filters.vehicles);
+  const hasShippingService = buildOrganizationShippingServiceJsonLd(
+    info.merchantPolicies.shipping,
+    info.shippingMethods,
+  );
+  const hasMerchantReturnPolicy = buildMerchantReturnPolicyJsonLd(
+    info.merchantPolicies.returns,
+    `${siteUrl}/policies`,
+  );
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -144,6 +155,8 @@ export default async function MiandoabPage() {
           { '@type': 'Country', name: 'ایران' },
         ],
         priceRange: '$$',
+        ...(hasShippingService ? { hasShippingService } : {}),
+        ...(hasMerchantReturnPolicy ? { hasMerchantReturnPolicy } : {}),
       },
       {
         '@type': 'FAQPage',
@@ -176,7 +189,7 @@ export default async function MiandoabPage() {
     <main className="shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <PublicSubHeader context="آذین خودرو · میاندوآب (قوشاچای)" />
       <article className="product-page">

@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import {
   buildGoogleTagSnippet,
+  buildStoreGraphJsonLd,
   resolveGoogleTagId,
+  serializeJsonLd,
   STORE_GOOGLE_MAPS_CID_URL,
   STORE_GOOGLE_MAPS_URL,
   toAbsoluteUrl,
@@ -141,125 +143,23 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       ...socialSameAs,
     ]),
   );
-  const phones = info.phones.map((phone) => phone.replace(/[^0-9+]/g, '')).filter(Boolean);
-  const logoUrl = toAbsoluteUrl(base, info.logoUrl);
-  const alternateNames = Array.from(
-    new Set([
-      'فروشگاه آذین خودرو سلیم وند',
-      'فروشگاه سلیم وند',
-      'آذین خودرو سلیم وند',
-      'لوازم یدکی سلیم وند میاندوآب (قوشاچای)',
-    ]),
-  );
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'AutoPartsStore',
-        '@id': `${base}/#store`,
-        name: info.name,
-        alternateName: alternateNames,
-        description: localSeoDescription,
-        url: base,
-        image: logoUrl || undefined,
-        logo: logoUrl ? { '@type': 'ImageObject', url: logoUrl } : undefined,
-        // Every configured phone number becomes indexable — the primary one
-        // also stays on `telephone` for rich-result compatibility.
-        telephone: phones[0] || undefined,
-        currenciesAccepted: 'IRR',
-        knowsAbout: [
-          'لوازم یدکی خودروهای ایرانی',
-          'لوازم داخلی خودرو',
-          'قطعات ایران خودرو',
-          'قطعات سایپا',
-          'لوازم یدکی خودرو میاندوآب',
-          'لوازم یدکی خودرو قوشاچای',
-          'پژو 206',
-          'پژو 405',
-          'پژو پارس',
-          'پژو 207',
-          'سمند',
-          'دنا',
-          'تارا',
-          'رانا',
-          'پراید',
-          'تیبا',
-          'ساینا',
-        ],
-        contactPoint: phones.map((phone) => ({
-          '@type': 'ContactPoint',
-          contactType: 'customer service',
-          telephone: phone,
-          areaServed: 'IR',
-          availableLanguage: 'fa-IR',
-        })),
-        address: {
-          '@type': 'PostalAddress',
-          streetAddress: info.address || undefined,
-          addressLocality: 'میاندوآب',
-          addressRegion: 'آذربایجان غربی',
-          addressCountry: 'IR',
-        },
-        // Exact verified coordinates (or panel-configured overrides) feed geo & Local SEO.
-        geo:
-          info.nav.lat != null && info.nav.lng != null
-            ? { '@type': 'GeoCoordinates', latitude: info.nav.lat, longitude: info.nav.lng }
-            : undefined,
-        hasMap: STORE_GOOGLE_MAPS_CID_URL,
-        openingHoursSpecification:
-          info.open && info.close
-            ? {
-                '@type': 'OpeningHoursSpecification',
-                dayOfWeek: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'],
-                opens: info.open,
-                closes: info.close,
-              }
-            : undefined,
-        // Verified Google Maps listing CID + Telegram / Bale / Instagram profiles.
-        sameAs,
-        areaServed: [
-          { '@type': 'City', name: 'میاندوآب', alternateName: 'قوشاچای' },
-          { '@type': 'AdministrativeArea', name: 'آذربایجان غربی' },
-          { '@type': 'City', name: 'ارومیه' },
-          { '@type': 'City', name: 'مهاباد' },
-          { '@type': 'City', name: 'بوکان' },
-          { '@type': 'City', name: 'شاهین‌دژ' },
-          { '@type': 'Country', name: 'ایران' },
-        ],
-        priceRange: '$$',
-      },
-      {
-        '@type': 'Organization',
-        '@id': `${base}/#organization`,
-        name: info.name,
-        alternateName: alternateNames,
-        url: base,
-        logo: logoUrl || undefined,
-        address: {
-          '@type': 'PostalAddress',
-          streetAddress: info.address || undefined,
-          addressLocality: 'میاندوآب',
-          addressRegion: 'آذربایجان غربی',
-          addressCountry: 'IR',
-        },
-        sameAs,
-      },
-      {
-        '@type': 'WebSite',
-        '@id': `${base}/#website`,
-        url: base,
-        name: info.name,
-        description: info.seo.description,
-        inLanguage: 'fa-IR',
-        publisher: { '@id': `${base}/#organization` },
-        potentialAction: {
-          '@type': 'SearchAction',
-          target: `${base}/?q={search_term_string}`,
-          'query-input': 'required name=search_term_string',
-        },
-      },
-    ],
-  };
+  const jsonLd = buildStoreGraphJsonLd({
+    siteUrl: base,
+    storeName: info.name,
+    localSeoDescription,
+    seoDescription: info.seo.description,
+    phones: info.phones,
+    address: info.address,
+    logoUrl: info.logoUrl,
+    lat: info.nav.lat,
+    lng: info.nav.lng,
+    open: info.open,
+    close: info.close,
+    sameAs,
+    googleMapsCidUrl: STORE_GOOGLE_MAPS_CID_URL,
+    shippingMethods: info.shippingMethods,
+    merchantPolicies: info.merchantPolicies,
+  });
   // Google tag / GTM snippet placed immediately inside <head> on every page as
   // instructed by Google Analytics. Defaults to GTM-P4CGDZGR and can be changed
   // or disabled in Admin Settings (or overridden with GOOGLE_TAG_ID in .env).
@@ -295,7 +195,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script dangerouslySetInnerHTML={{ __html: contentProtectionBootstrap }} />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
         {children}
       </body>
