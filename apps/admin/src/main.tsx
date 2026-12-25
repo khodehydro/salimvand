@@ -416,7 +416,7 @@ function App() {
               .map((id) => visibleItems.find((item) => item.id === id))
               .filter((item): item is NavItem => Boolean(item));
             if (!groupItems.length) return null;
-            const expanded = expandedGroups[group.label] ?? true;
+            const expanded = expandedGroups[group.label] ?? group.ids.includes(page);
             return (
               <div className={`nav-group ${expanded ? 'expanded' : 'collapsed'}`} key={group.label}>
                 <button
@@ -630,11 +630,15 @@ function App() {
           </button>
         ))}
       </nav>
-      {invoiceAccess.canCreate && page !== 'invoices' && page !== 'products' && page !== 'inventory' && (
-        <button className="admin-fab" onClick={() => navigate('invoices')}>
-          ＋ صدور فاکتور
-        </button>
-      )}
+      {invoiceAccess.canCreate &&
+        page !== 'invoices' &&
+        page !== 'products' &&
+        page !== 'inventory' &&
+        page !== 'settings' && (
+          <button className="admin-fab" onClick={() => navigate('invoices')}>
+            ＋ صدور فاکتور
+          </button>
+        )}
       <ToastStack />
     </div>
   );

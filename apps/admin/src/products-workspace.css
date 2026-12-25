@@ -15,7 +15,9 @@
 .dashboard-workspace,
 .reports-workspace,
 .messaging-workspace,
-.cashbox-workspace {
+.cashbox-workspace,
+.settings-workspace,
+.users-workspace {
   --pw-radius-card: 14px;
   --pw-radius-ctrl: 10px;
   --pw-radius-btn: 8px;
@@ -47,6 +49,9 @@
 .reports-workspace .sr-only,
 .messaging-workspace .sr-only,
 .cashbox-workspace .sr-only,
+.dashboard-workspace .sr-only,
+.settings-workspace .sr-only,
+.users-workspace .sr-only,
 .media-workspace .sr-only {
   position: absolute;
   width: 1px;
@@ -71,6 +76,9 @@
 .reports-workspace .notice,
 .messaging-workspace .notice,
 .cashbox-workspace .notice,
+.dashboard-workspace .notice,
+.settings-workspace .notice,
+.users-workspace .notice,
 .pw-modal-backdrop .notice {
   display: flex;
   align-items: center;
@@ -97,6 +105,9 @@
 .reports-workspace .notice.is-ok,
 .messaging-workspace .notice.is-ok,
 .cashbox-workspace .notice.is-ok,
+.dashboard-workspace .notice.is-ok,
+.settings-workspace .notice.is-ok,
+.users-workspace .notice.is-ok,
 .pw-modal-backdrop .notice.is-ok {
   border-color: var(--pw-ok-border);
   background: var(--sv-ok-soft);
@@ -114,6 +125,9 @@
 .reports-workspace .notice.is-warn,
 .messaging-workspace .notice.is-warn,
 .cashbox-workspace .notice.is-warn,
+.dashboard-workspace .notice.is-warn,
+.settings-workspace .notice.is-warn,
+.users-workspace .notice.is-warn,
 .pw-modal-backdrop .notice.is-warn {
   border-color: var(--pw-warn-border);
   background: var(--sv-warn-soft);
@@ -131,6 +145,9 @@
 .reports-workspace .notice.is-danger,
 .messaging-workspace .notice.is-danger,
 .cashbox-workspace .notice.is-danger,
+.dashboard-workspace .notice.is-danger,
+.settings-workspace .notice.is-danger,
+.users-workspace .notice.is-danger,
 .pw-modal-backdrop .notice.is-danger {
   border-color: var(--pw-danger-border);
   background: var(--sv-danger-soft);
@@ -148,6 +165,9 @@
 .reports-workspace .notice.is-info,
 .messaging-workspace .notice.is-info,
 .cashbox-workspace .notice.is-info,
+.dashboard-workspace .notice.is-info,
+.settings-workspace .notice.is-info,
+.users-workspace .notice.is-info,
 .pw-modal-backdrop .notice.is-info {
   border-color: var(--pw-brand-border);
   background: var(--pw-brand-soft);
@@ -174,6 +194,9 @@
 .reports-workspace .pw-icon,
 .messaging-workspace .pw-icon,
 .cashbox-workspace .pw-icon,
+.dashboard-workspace .pw-icon,
+.settings-workspace .pw-icon,
+.users-workspace .pw-icon,
 .pw-modal-backdrop .pw-icon {
   flex: 0 0 auto;
   display: block;
@@ -191,6 +214,9 @@
 .reports-workspace .pw-btn,
 .messaging-workspace .pw-btn,
 .cashbox-workspace .pw-btn,
+.dashboard-workspace .pw-btn,
+.settings-workspace .pw-btn,
+.users-workspace .pw-btn,
 .pw-modal-backdrop .pw-btn {
   display: inline-flex;
   align-items: center;
@@ -226,6 +252,9 @@
 .reports-workspace .pw-btn--md,
 .messaging-workspace .pw-btn--md,
 .cashbox-workspace .pw-btn--md,
+.dashboard-workspace .pw-btn--md,
+.settings-workspace .pw-btn--md,
+.users-workspace .pw-btn--md,
 .pw-modal-backdrop .pw-btn--md {
   min-height: var(--pw-h-md, 38px);
   padding: 0 14px;
@@ -244,6 +273,9 @@
 .reports-workspace .pw-btn--sm,
 .messaging-workspace .pw-btn--sm,
 .cashbox-workspace .pw-btn--sm,
+.dashboard-workspace .pw-btn--sm,
+.settings-workspace .pw-btn--sm,
+.users-workspace .pw-btn--sm,
 .pw-modal-backdrop .pw-btn--sm {
   min-height: var(--pw-h-sm, 30px);
   padding: 0 10px;
@@ -264,6 +296,9 @@
 .reports-workspace .pw-btn--xs,
 .messaging-workspace .pw-btn--xs,
 .cashbox-workspace .pw-btn--xs,
+.dashboard-workspace .pw-btn--xs,
+.settings-workspace .pw-btn--xs,
+.users-workspace .pw-btn--xs,
 .pw-modal-backdrop .pw-btn--xs {
   min-height: var(--pw-h-xs, 26px);
   padding: 0 8px;
@@ -284,6 +319,9 @@
 .reports-workspace .pw-btn:hover:not(:disabled),
 .messaging-workspace .pw-btn:hover:not(:disabled),
 .cashbox-workspace .pw-btn:hover:not(:disabled),
+.dashboard-workspace .pw-btn:hover:not(:disabled),
+.settings-workspace .pw-btn:hover:not(:disabled),
+.users-workspace .pw-btn:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn:hover:not(:disabled) {
   background: var(--sv-surface-2);
   border-color: var(--sv-primary);
@@ -302,6 +340,9 @@
 .reports-workspace .pw-btn:disabled,
 .messaging-workspace .pw-btn:disabled,
 .cashbox-workspace .pw-btn:disabled,
+.dashboard-workspace .pw-btn:disabled,
+.settings-workspace .pw-btn:disabled,
+.users-workspace .pw-btn:disabled,
 .pw-modal-backdrop .pw-btn:disabled {
   opacity: 0.52;
   cursor: not-allowed;
@@ -319,6 +360,9 @@
 .reports-workspace .pw-btn--primary,
 .messaging-workspace .pw-btn--primary,
 .cashbox-workspace .pw-btn--primary,
+.dashboard-workspace .pw-btn--primary,
+.settings-workspace .pw-btn--primary,
+.users-workspace .pw-btn--primary,
 .pw-modal-backdrop .pw-btn--primary {
   background: var(--sv-primary);
   border-color: var(--sv-primary);
@@ -339,6 +383,9 @@
 .reports-workspace .pw-btn--primary:hover:not(:disabled),
 .messaging-workspace .pw-btn--primary:hover:not(:disabled),
 .cashbox-workspace .pw-btn--primary:hover:not(:disabled),
+.dashboard-workspace .pw-btn--primary:hover:not(:disabled),
+.settings-workspace .pw-btn--primary:hover:not(:disabled),
+.users-workspace .pw-btn--primary:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--primary:hover:not(:disabled) {
   background: var(--sv-primary-hover);
   border-color: var(--sv-primary-hover);
@@ -357,6 +404,9 @@
 .reports-workspace .pw-btn--accent,
 .messaging-workspace .pw-btn--accent,
 .cashbox-workspace .pw-btn--accent,
+.dashboard-workspace .pw-btn--accent,
+.settings-workspace .pw-btn--accent,
+.users-workspace .pw-btn--accent,
 .pw-modal-backdrop .pw-btn--accent {
   background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
   border-color: var(--pw-brand-border, color-mix(in srgb, var(--sv-primary) 28%, var(--sv-border)));
@@ -376,6 +426,9 @@
 .reports-workspace .pw-btn--accent:hover:not(:disabled),
 .messaging-workspace .pw-btn--accent:hover:not(:disabled),
 .cashbox-workspace .pw-btn--accent:hover:not(:disabled),
+.dashboard-workspace .pw-btn--accent:hover:not(:disabled),
+.settings-workspace .pw-btn--accent:hover:not(:disabled),
+.users-workspace .pw-btn--accent:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--accent:hover:not(:disabled) {
   background: color-mix(in srgb, var(--sv-primary) 15%, var(--sv-surface));
   border-color: var(--sv-primary);
@@ -394,6 +447,9 @@
 .reports-workspace .pw-btn--secondary,
 .messaging-workspace .pw-btn--secondary,
 .cashbox-workspace .pw-btn--secondary,
+.dashboard-workspace .pw-btn--secondary,
+.settings-workspace .pw-btn--secondary,
+.users-workspace .pw-btn--secondary,
 .pw-modal-backdrop .pw-btn--secondary {
   background: var(--sv-surface);
   border-color: var(--sv-border-2);
@@ -412,6 +468,9 @@
 .reports-workspace .pw-btn--secondary:hover:not(:disabled),
 .messaging-workspace .pw-btn--secondary:hover:not(:disabled),
 .cashbox-workspace .pw-btn--secondary:hover:not(:disabled),
+.dashboard-workspace .pw-btn--secondary:hover:not(:disabled),
+.settings-workspace .pw-btn--secondary:hover:not(:disabled),
+.users-workspace .pw-btn--secondary:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--secondary:hover:not(:disabled) {
   background: var(--sv-surface-2);
   border-color: var(--sv-primary);
@@ -430,6 +489,9 @@
 .reports-workspace .pw-btn--ghost,
 .messaging-workspace .pw-btn--ghost,
 .cashbox-workspace .pw-btn--ghost,
+.dashboard-workspace .pw-btn--ghost,
+.settings-workspace .pw-btn--ghost,
+.users-workspace .pw-btn--ghost,
 .pw-modal-backdrop .pw-btn--ghost {
   background: transparent;
   border-color: transparent;
@@ -449,6 +511,9 @@
 .reports-workspace .pw-btn--ghost:hover:not(:disabled),
 .messaging-workspace .pw-btn--ghost:hover:not(:disabled),
 .cashbox-workspace .pw-btn--ghost:hover:not(:disabled),
+.dashboard-workspace .pw-btn--ghost:hover:not(:disabled),
+.settings-workspace .pw-btn--ghost:hover:not(:disabled),
+.users-workspace .pw-btn--ghost:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--ghost:hover:not(:disabled) {
   background: var(--sv-surface-2);
   border-color: var(--sv-border);
@@ -467,6 +532,9 @@
 .reports-workspace .pw-btn--danger,
 .messaging-workspace .pw-btn--danger,
 .cashbox-workspace .pw-btn--danger,
+.dashboard-workspace .pw-btn--danger,
+.settings-workspace .pw-btn--danger,
+.users-workspace .pw-btn--danger,
 .pw-modal-backdrop .pw-btn--danger {
   background: var(--sv-danger-soft);
   border-color: color-mix(in srgb, var(--sv-danger) 34%, transparent);
@@ -486,6 +554,9 @@
 .reports-workspace .pw-btn--danger:hover:not(:disabled),
 .messaging-workspace .pw-btn--danger:hover:not(:disabled),
 .cashbox-workspace .pw-btn--danger:hover:not(:disabled),
+.dashboard-workspace .pw-btn--danger:hover:not(:disabled),
+.settings-workspace .pw-btn--danger:hover:not(:disabled),
+.users-workspace .pw-btn--danger:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--danger:hover:not(:disabled) {
   background: var(--sv-danger);
   border-color: var(--sv-danger);
@@ -504,6 +575,9 @@
 .reports-workspace .pw-btn--danger-ghost,
 .messaging-workspace .pw-btn--danger-ghost,
 .cashbox-workspace .pw-btn--danger-ghost,
+.dashboard-workspace .pw-btn--danger-ghost,
+.settings-workspace .pw-btn--danger-ghost,
+.users-workspace .pw-btn--danger-ghost,
 .pw-modal-backdrop .pw-btn--danger-ghost {
   background: transparent;
   border-color: transparent;
@@ -523,6 +597,9 @@
 .reports-workspace .pw-btn--danger-ghost:hover:not(:disabled),
 .messaging-workspace .pw-btn--danger-ghost:hover:not(:disabled),
 .cashbox-workspace .pw-btn--danger-ghost:hover:not(:disabled),
+.dashboard-workspace .pw-btn--danger-ghost:hover:not(:disabled),
+.settings-workspace .pw-btn--danger-ghost:hover:not(:disabled),
+.users-workspace .pw-btn--danger-ghost:hover:not(:disabled),
 .pw-modal-backdrop .pw-btn--danger-ghost:hover:not(:disabled) {
   background: var(--sv-danger-soft);
   border-color: color-mix(in srgb, var(--sv-danger) 30%, transparent);
@@ -541,6 +618,9 @@
 .reports-workspace .pw-icon-btn,
 .messaging-workspace .pw-icon-btn,
 .cashbox-workspace .pw-icon-btn,
+.dashboard-workspace .pw-icon-btn,
+.settings-workspace .pw-icon-btn,
+.users-workspace .pw-icon-btn,
 .pw-modal-backdrop .pw-icon-btn {
   display: inline-grid;
   place-items: center;
@@ -567,6 +647,9 @@
 .reports-workspace .pw-icon-btn--sm,
 .messaging-workspace .pw-icon-btn--sm,
 .cashbox-workspace .pw-icon-btn--sm,
+.dashboard-workspace .pw-icon-btn--sm,
+.settings-workspace .pw-icon-btn--sm,
+.users-workspace .pw-icon-btn--sm,
 .pw-modal-backdrop .pw-icon-btn--sm {
   width: 30px;
   height: 30px;
@@ -584,6 +667,9 @@
 .reports-workspace .pw-icon-btn--xs,
 .messaging-workspace .pw-icon-btn--xs,
 .cashbox-workspace .pw-icon-btn--xs,
+.dashboard-workspace .pw-icon-btn--xs,
+.settings-workspace .pw-icon-btn--xs,
+.users-workspace .pw-icon-btn--xs,
 .pw-modal-backdrop .pw-icon-btn--xs {
   width: 26px;
   height: 26px;
@@ -602,6 +688,9 @@
 .reports-workspace .pw-icon-btn:hover:not(:disabled),
 .messaging-workspace .pw-icon-btn:hover:not(:disabled),
 .cashbox-workspace .pw-icon-btn:hover:not(:disabled),
+.dashboard-workspace .pw-icon-btn:hover:not(:disabled),
+.settings-workspace .pw-icon-btn:hover:not(:disabled),
+.users-workspace .pw-icon-btn:hover:not(:disabled),
 .pw-modal-backdrop .pw-icon-btn:hover:not(:disabled) {
   background: var(--sv-surface-2);
   border-color: var(--sv-primary);
@@ -620,6 +709,9 @@
 .reports-workspace .pw-icon-btn--danger:hover:not(:disabled),
 .messaging-workspace .pw-icon-btn--danger:hover:not(:disabled),
 .cashbox-workspace .pw-icon-btn--danger:hover:not(:disabled),
+.dashboard-workspace .pw-icon-btn--danger:hover:not(:disabled),
+.settings-workspace .pw-icon-btn--danger:hover:not(:disabled),
+.users-workspace .pw-icon-btn--danger:hover:not(:disabled),
 .pw-modal-backdrop .pw-icon-btn--danger:hover:not(:disabled) {
   background: var(--sv-danger-soft);
   border-color: var(--pw-danger-border, var(--sv-danger));
@@ -639,6 +731,9 @@
 .reports-workspace .pw-badge,
 .messaging-workspace .pw-badge,
 .cashbox-workspace .pw-badge,
+.dashboard-workspace .pw-badge,
+.settings-workspace .pw-badge,
+.users-workspace .pw-badge,
 .pw-modal-backdrop .pw-badge {
   display: inline-flex;
   align-items: center;
@@ -667,6 +762,9 @@
 .reports-workspace .pw-badge > span,
 .messaging-workspace .pw-badge > span,
 .cashbox-workspace .pw-badge > span,
+.dashboard-workspace .pw-badge > span,
+.settings-workspace .pw-badge > span,
+.users-workspace .pw-badge > span,
 .pw-modal-backdrop .pw-badge > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -684,6 +782,9 @@
 .reports-workspace .pw-badge-dot,
 .messaging-workspace .pw-badge-dot,
 .cashbox-workspace .pw-badge-dot,
+.dashboard-workspace .pw-badge-dot,
+.settings-workspace .pw-badge-dot,
+.users-workspace .pw-badge-dot,
 .pw-modal-backdrop .pw-badge-dot {
   width: 6px;
   height: 6px;
@@ -704,6 +805,9 @@
 .reports-workspace .pw-badge--neutral,
 .messaging-workspace .pw-badge--neutral,
 .cashbox-workspace .pw-badge--neutral,
+.dashboard-workspace .pw-badge--neutral,
+.settings-workspace .pw-badge--neutral,
+.users-workspace .pw-badge--neutral,
 .pw-modal-backdrop .pw-badge--neutral {
   background: var(--sv-surface-2);
   border-color: var(--sv-border);
@@ -722,6 +826,9 @@
 .reports-workspace .pw-badge--brand,
 .messaging-workspace .pw-badge--brand,
 .cashbox-workspace .pw-badge--brand,
+.dashboard-workspace .pw-badge--brand,
+.settings-workspace .pw-badge--brand,
+.users-workspace .pw-badge--brand,
 .pw-modal-backdrop .pw-badge--brand {
   background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 9%, var(--sv-surface)));
   border-color: color-mix(in srgb, var(--sv-primary) 22%, var(--sv-border));
@@ -740,6 +847,9 @@
 .reports-workspace .pw-badge--ok,
 .messaging-workspace .pw-badge--ok,
 .cashbox-workspace .pw-badge--ok,
+.dashboard-workspace .pw-badge--ok,
+.settings-workspace .pw-badge--ok,
+.users-workspace .pw-badge--ok,
 .pw-modal-backdrop .pw-badge--ok {
   background: var(--sv-ok-soft);
   border-color: var(--pw-ok-border, var(--sv-border));
@@ -758,6 +868,9 @@
 .reports-workspace .pw-badge--warn,
 .messaging-workspace .pw-badge--warn,
 .cashbox-workspace .pw-badge--warn,
+.dashboard-workspace .pw-badge--warn,
+.settings-workspace .pw-badge--warn,
+.users-workspace .pw-badge--warn,
 .pw-modal-backdrop .pw-badge--warn {
   background: var(--sv-warn-soft);
   border-color: var(--pw-warn-border, var(--sv-border));
@@ -776,6 +889,9 @@
 .reports-workspace .pw-badge--danger,
 .messaging-workspace .pw-badge--danger,
 .cashbox-workspace .pw-badge--danger,
+.dashboard-workspace .pw-badge--danger,
+.settings-workspace .pw-badge--danger,
+.users-workspace .pw-badge--danger,
 .pw-modal-backdrop .pw-badge--danger {
   background: var(--sv-danger-soft);
   border-color: var(--pw-danger-border, var(--sv-border));
@@ -795,6 +911,9 @@
 .reports-workspace .pw-switch,
 .messaging-workspace .pw-switch,
 .cashbox-workspace .pw-switch,
+.dashboard-workspace .pw-switch,
+.settings-workspace .pw-switch,
+.users-workspace .pw-switch,
 .pw-modal-backdrop .pw-switch {
   display: inline-flex;
   align-items: center;
@@ -824,6 +943,9 @@
 .reports-workspace .pw-switch:hover:not(:disabled),
 .messaging-workspace .pw-switch:hover:not(:disabled),
 .cashbox-workspace .pw-switch:hover:not(:disabled),
+.dashboard-workspace .pw-switch:hover:not(:disabled),
+.settings-workspace .pw-switch:hover:not(:disabled),
+.users-workspace .pw-switch:hover:not(:disabled),
 .pw-modal-backdrop .pw-switch:hover:not(:disabled) {
   border-color: var(--sv-border-2);
   background: var(--sv-surface-2);
@@ -841,6 +963,9 @@
 .reports-workspace .pw-switch-track,
 .messaging-workspace .pw-switch-track,
 .cashbox-workspace .pw-switch-track,
+.dashboard-workspace .pw-switch-track,
+.settings-workspace .pw-switch-track,
+.users-workspace .pw-switch-track,
 .pw-modal-backdrop .pw-switch-track {
   position: relative;
   width: 32px;
@@ -863,6 +988,9 @@
 .reports-workspace .pw-switch-track i,
 .messaging-workspace .pw-switch-track i,
 .cashbox-workspace .pw-switch-track i,
+.dashboard-workspace .pw-switch-track i,
+.settings-workspace .pw-switch-track i,
+.users-workspace .pw-switch-track i,
 .pw-modal-backdrop .pw-switch-track i {
   position: absolute;
   top: 3px;
@@ -887,6 +1015,9 @@
 .reports-workspace .pw-switch.is-on,
 .messaging-workspace .pw-switch.is-on,
 .cashbox-workspace .pw-switch.is-on,
+.dashboard-workspace .pw-switch.is-on,
+.settings-workspace .pw-switch.is-on,
+.users-workspace .pw-switch.is-on,
 .pw-modal-backdrop .pw-switch.is-on {
   color: var(--sv-ok);
   border-color: var(--pw-ok-border);
@@ -905,6 +1036,9 @@
 .reports-workspace .pw-switch.is-on .pw-switch-track,
 .messaging-workspace .pw-switch.is-on .pw-switch-track,
 .cashbox-workspace .pw-switch.is-on .pw-switch-track,
+.dashboard-workspace .pw-switch.is-on .pw-switch-track,
+.settings-workspace .pw-switch.is-on .pw-switch-track,
+.users-workspace .pw-switch.is-on .pw-switch-track,
 .pw-modal-backdrop .pw-switch.is-on .pw-switch-track {
   background: var(--sv-ok);
 }
@@ -921,6 +1055,9 @@
 .reports-workspace .pw-switch.is-on .pw-switch-track i,
 .messaging-workspace .pw-switch.is-on .pw-switch-track i,
 .cashbox-workspace .pw-switch.is-on .pw-switch-track i,
+.dashboard-workspace .pw-switch.is-on .pw-switch-track i,
+.settings-workspace .pw-switch.is-on .pw-switch-track i,
+.users-workspace .pw-switch.is-on .pw-switch-track i,
 .pw-modal-backdrop .pw-switch.is-on .pw-switch-track i {
   transform: translateX(-14px);
   background: #ffffff;
@@ -938,6 +1075,9 @@
 .reports-workspace .pw-switch-label,
 .messaging-workspace .pw-switch-label,
 .cashbox-workspace .pw-switch-label,
+.dashboard-workspace .pw-switch-label,
+.settings-workspace .pw-switch-label,
+.users-workspace .pw-switch-label,
 .pw-modal-backdrop .pw-switch-label {
   font-size: 11.5px;
   font-weight: 600;
@@ -1007,6 +1147,9 @@
 .reports-workspace .pw-input,
 .messaging-workspace .pw-input,
 .cashbox-workspace .pw-input,
+.dashboard-workspace .pw-input,
+.settings-workspace .pw-input,
+.users-workspace .pw-input,
 .products-workspace .pw-select,
 .invoices-workspace .pw-select,
 .labels-workspace .pw-select,
@@ -1019,6 +1162,8 @@
 .reports-workspace .pw-select,
 .messaging-workspace .pw-select,
 .cashbox-workspace .pw-select,
+.settings-workspace .pw-select,
+.users-workspace .pw-select,
 .pw-modal-backdrop .pw-input,
 .pw-modal-backdrop .pw-select {
   width: 100%;
@@ -1045,6 +1190,9 @@
 .reports-workspace .pw-input:focus,
 .messaging-workspace .pw-input:focus,
 .cashbox-workspace .pw-input:focus,
+.dashboard-workspace .pw-input:focus,
+.settings-workspace .pw-input:focus,
+.users-workspace .pw-input:focus,
 .products-workspace .pw-select:focus,
 .invoices-workspace .pw-select:focus,
 .labels-workspace .pw-select:focus,
@@ -1057,6 +1205,8 @@
 .reports-workspace .pw-select:focus,
 .messaging-workspace .pw-select:focus,
 .cashbox-workspace .pw-select:focus,
+.settings-workspace .pw-select:focus,
+.users-workspace .pw-select:focus,
 .pw-modal-backdrop .pw-input:focus,
 .pw-modal-backdrop .pw-select:focus {
   outline: none;
@@ -1076,6 +1226,9 @@
 .reports-workspace .pw-select,
 .messaging-workspace .pw-select,
 .cashbox-workspace .pw-select,
+.dashboard-workspace .pw-select,
+.settings-workspace .pw-select,
+.users-workspace .pw-select,
 .pw-modal-backdrop .pw-select {
   cursor: pointer;
   padding-inline-end: 10px;
@@ -1093,6 +1246,9 @@
 .reports-workspace .pw-header,
 .messaging-workspace .pw-header,
 .cashbox-workspace .pw-header,
+.dashboard-workspace .pw-header,
+.settings-workspace .pw-header,
+.users-workspace .pw-header,
 .media-workspace .pw-header {
   display: flex;
   align-items: center;
@@ -1118,6 +1274,9 @@
 .reports-workspace .pw-header-main,
 .messaging-workspace .pw-header-main,
 .cashbox-workspace .pw-header-main,
+.dashboard-workspace .pw-header-main,
+.settings-workspace .pw-header-main,
+.users-workspace .pw-header-main,
 .media-workspace .pw-header-main {
   min-width: 0;
   display: grid;
@@ -1135,6 +1294,9 @@
 .reports-workspace .pw-header-main h1,
 .messaging-workspace .pw-header-main h1,
 .cashbox-workspace .pw-header-main h1,
+.dashboard-workspace .pw-header-main h1,
+.settings-workspace .pw-header-main h1,
+.users-workspace .pw-header-main h1,
 .media-workspace .pw-header-main h1 {
   margin: 0;
   font-size: 20px;
@@ -1155,6 +1317,9 @@
 .reports-workspace .pw-header-title,
 .messaging-workspace .pw-header-title,
 .cashbox-workspace .pw-header-title,
+.dashboard-workspace .pw-header-title,
+.settings-workspace .pw-header-title,
+.users-workspace .pw-header-title,
 .media-workspace .pw-header-title {
   display: flex;
   align-items: center;
@@ -1173,6 +1338,9 @@
 .reports-workspace .pw-header-emblem,
 .messaging-workspace .pw-header-emblem,
 .cashbox-workspace .pw-header-emblem,
+.dashboard-workspace .pw-header-emblem,
+.settings-workspace .pw-header-emblem,
+.users-workspace .pw-header-emblem,
 .media-workspace .pw-header-emblem {
   width: 42px;
   height: 42px;
@@ -1196,6 +1364,9 @@
 .reports-workspace .pw-header-text,
 .messaging-workspace .pw-header-text,
 .cashbox-workspace .pw-header-text,
+.dashboard-workspace .pw-header-text,
+.settings-workspace .pw-header-text,
+.users-workspace .pw-header-text,
 .media-workspace .pw-header-text {
   min-width: 0;
 }
@@ -1211,6 +1382,8 @@
 .reports-workspace .pw-header-text h1,
 .messaging-workspace .pw-header-text h1,
 .cashbox-workspace .pw-header-text h1,
+.settings-workspace .pw-header-text h1,
+.users-workspace .pw-header-text h1,
 .media-workspace .pw-header-text h1 {
   margin: 0;
   font-size: 19px;
@@ -1231,6 +1404,9 @@
 .reports-workspace .pw-header-sub,
 .messaging-workspace .pw-header-sub,
 .cashbox-workspace .pw-header-sub,
+.dashboard-workspace .pw-header-sub,
+.settings-workspace .pw-header-sub,
+.users-workspace .pw-header-sub,
 .media-workspace .pw-header-sub {
   display: flex;
   align-items: center;
@@ -1252,6 +1428,9 @@
 .reports-workspace .pw-header-dot,
 .messaging-workspace .pw-header-dot,
 .cashbox-workspace .pw-header-dot,
+.dashboard-workspace .pw-header-dot,
+.settings-workspace .pw-header-dot,
+.users-workspace .pw-header-dot,
 .media-workspace .pw-header-dot {
   color: var(--sv-text-3);
 }
@@ -1267,6 +1446,8 @@
 .reports-workspace .pw-header-actions,
 .messaging-workspace .pw-header-actions,
 .cashbox-workspace .pw-header-actions,
+.settings-workspace .pw-header-actions,
+.users-workspace .pw-header-actions,
 .media-workspace .pw-header-actions {
   display: flex;
   align-items: center;
@@ -1341,6 +1522,9 @@
 .reports-workspace .pw-kpis,
 .messaging-workspace .pw-kpis,
 .cashbox-workspace .pw-kpis,
+.dashboard-workspace .pw-kpis,
+.settings-workspace .pw-kpis,
+.users-workspace .pw-kpis,
 .media-workspace .pw-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1359,6 +1543,9 @@
 .reports-workspace .pw-kpi,
 .messaging-workspace .pw-kpi,
 .cashbox-workspace .pw-kpi,
+.dashboard-workspace .pw-kpi,
+.settings-workspace .pw-kpi,
+.users-workspace .pw-kpi,
 .media-workspace .pw-kpi {
   display: flex;
   align-items: center;
@@ -1389,6 +1576,9 @@
 .reports-workspace .pw-kpi.is-clickable,
 .messaging-workspace .pw-kpi.is-clickable,
 .cashbox-workspace .pw-kpi.is-clickable,
+.dashboard-workspace .pw-kpi.is-clickable,
+.settings-workspace .pw-kpi.is-clickable,
+.users-workspace .pw-kpi.is-clickable,
 .media-workspace .pw-kpi.is-clickable {
   cursor: pointer;
 }
@@ -1404,6 +1594,8 @@
 .reports-workspace .pw-kpi.is-clickable:hover:not(:disabled),
 .messaging-workspace .pw-kpi.is-clickable:hover:not(:disabled),
 .cashbox-workspace .pw-kpi.is-clickable:hover:not(:disabled),
+.settings-workspace .pw-kpi.is-clickable:hover:not(:disabled),
+.users-workspace .pw-kpi.is-clickable:hover:not(:disabled),
 .media-workspace .pw-kpi.is-clickable:hover:not(:disabled) {
   border-color: var(--sv-primary);
   background: var(--sv-surface-2);
@@ -1427,12 +1619,16 @@
 .reports-workspace .pw-kpi.is-active,
 .messaging-workspace .pw-kpi.is-active,
 .cashbox-workspace .pw-kpi.is-active,
+.settings-workspace .pw-kpi.is-active,
+.users-workspace .pw-kpi.is-active,
 .suppliers-workspace .pw-kpi.is-active:hover:not(:disabled),
 .content-studio-workspace .pw-kpi.is-active:hover:not(:disabled),
 .dashboard-workspace .pw-kpi.is-active:hover:not(:disabled),
 .reports-workspace .pw-kpi.is-active:hover:not(:disabled),
 .messaging-workspace .pw-kpi.is-active:hover:not(:disabled),
 .cashbox-workspace .pw-kpi.is-active:hover:not(:disabled),
+.settings-workspace .pw-kpi.is-active:hover:not(:disabled),
+.users-workspace .pw-kpi.is-active:hover:not(:disabled),
 .media-workspace .pw-kpi.is-active:hover:not(:disabled) {
   border-color: var(--sv-primary);
   background: var(--pw-brand-soft);
@@ -1450,6 +1646,9 @@
 .reports-workspace .pw-kpi.is-alert,
 .messaging-workspace .pw-kpi.is-alert,
 .cashbox-workspace .pw-kpi.is-alert,
+.dashboard-workspace .pw-kpi.is-alert,
+.settings-workspace .pw-kpi.is-alert,
+.users-workspace .pw-kpi.is-alert,
 .media-workspace .pw-kpi.is-alert {
   border-color: var(--pw-danger-border);
 }
@@ -1465,6 +1664,8 @@
 .reports-workspace .pw-kpi-icon,
 .messaging-workspace .pw-kpi-icon,
 .cashbox-workspace .pw-kpi-icon,
+.settings-workspace .pw-kpi-icon,
+.users-workspace .pw-kpi-icon,
 .media-workspace .pw-kpi-icon {
   width: 38px;
   height: 38px;
@@ -1485,6 +1686,9 @@
 .reports-workspace .pw-kpi-icon--brand,
 .messaging-workspace .pw-kpi-icon--brand,
 .cashbox-workspace .pw-kpi-icon--brand,
+.dashboard-workspace .pw-kpi-icon--brand,
+.settings-workspace .pw-kpi-icon--brand,
+.users-workspace .pw-kpi-icon--brand,
 .media-workspace .pw-kpi-icon--brand {
   background: var(--pw-brand-soft);
   color: var(--sv-link);
@@ -1500,6 +1704,8 @@
 .reports-workspace .pw-kpi-icon--ok,
 .messaging-workspace .pw-kpi-icon--ok,
 .cashbox-workspace .pw-kpi-icon--ok,
+.settings-workspace .pw-kpi-icon--ok,
+.users-workspace .pw-kpi-icon--ok,
 .media-workspace .pw-kpi-icon--ok {
   background: var(--sv-ok-soft);
   color: var(--sv-ok);
@@ -1515,6 +1721,8 @@
 .reports-workspace .pw-kpi-icon--neutral,
 .messaging-workspace .pw-kpi-icon--neutral,
 .cashbox-workspace .pw-kpi-icon--neutral,
+.settings-workspace .pw-kpi-icon--neutral,
+.users-workspace .pw-kpi-icon--neutral,
 .media-workspace .pw-kpi-icon--neutral {
   background: var(--sv-surface-2);
   color: var(--sv-text-2);
@@ -1531,6 +1739,9 @@
 .reports-workspace .pw-kpi-icon--warn,
 .messaging-workspace .pw-kpi-icon--warn,
 .cashbox-workspace .pw-kpi-icon--warn,
+.dashboard-workspace .pw-kpi-icon--warn,
+.settings-workspace .pw-kpi-icon--warn,
+.users-workspace .pw-kpi-icon--warn,
 .media-workspace .pw-kpi-icon--warn {
   background: var(--sv-warn-soft);
   color: var(--sv-warn);
@@ -1546,6 +1757,8 @@
 .reports-workspace .pw-kpi-icon--danger,
 .messaging-workspace .pw-kpi-icon--danger,
 .cashbox-workspace .pw-kpi-icon--danger,
+.settings-workspace .pw-kpi-icon--danger,
+.users-workspace .pw-kpi-icon--danger,
 .media-workspace .pw-kpi-icon--danger {
   background: var(--sv-danger-soft);
   color: var(--sv-danger);
@@ -1562,6 +1775,9 @@
 .reports-workspace .pw-kpi-body,
 .messaging-workspace .pw-kpi-body,
 .cashbox-workspace .pw-kpi-body,
+.dashboard-workspace .pw-kpi-body,
+.settings-workspace .pw-kpi-body,
+.users-workspace .pw-kpi-body,
 .media-workspace .pw-kpi-body {
   display: grid;
   gap: 2px;
@@ -1580,6 +1796,9 @@
 .reports-workspace .pw-kpi-body small,
 .messaging-workspace .pw-kpi-body small,
 .cashbox-workspace .pw-kpi-body small,
+.dashboard-workspace .pw-kpi-body small,
+.settings-workspace .pw-kpi-body small,
+.users-workspace .pw-kpi-body small,
 .media-workspace .pw-kpi-body small {
   color: var(--sv-text-2);
   font-size: 11.5px;
@@ -1597,6 +1816,9 @@
 .reports-workspace .pw-kpi-body strong,
 .messaging-workspace .pw-kpi-body strong,
 .cashbox-workspace .pw-kpi-body strong,
+.dashboard-workspace .pw-kpi-body strong,
+.settings-workspace .pw-kpi-body strong,
+.users-workspace .pw-kpi-body strong,
 .media-workspace .pw-kpi-body strong {
   color: var(--sv-text);
   font-size: 17.5px;
@@ -1619,6 +1841,9 @@
 .reports-workspace .pw-kpi.is-alert .pw-kpi-body strong,
 .messaging-workspace .pw-kpi.is-alert .pw-kpi-body strong,
 .cashbox-workspace .pw-kpi.is-alert .pw-kpi-body strong,
+.dashboard-workspace .pw-kpi.is-alert .pw-kpi-body strong,
+.settings-workspace .pw-kpi.is-alert .pw-kpi-body strong,
+.users-workspace .pw-kpi.is-alert .pw-kpi-body strong,
 .media-workspace .pw-kpi.is-alert .pw-kpi-body strong {
   color: var(--sv-danger);
 }
@@ -1634,6 +1859,8 @@
 .reports-workspace .pw-kpi-body em,
 .messaging-workspace .pw-kpi-body em,
 .cashbox-workspace .pw-kpi-body em,
+.settings-workspace .pw-kpi-body em,
+.users-workspace .pw-kpi-body em,
 .media-workspace .pw-kpi-body em {
   color: var(--sv-text-3);
   font-size: 11px;
@@ -1655,6 +1882,9 @@
 .reports-workspace .pw-nav-bar,
 .messaging-workspace .pw-nav-bar,
 .cashbox-workspace .pw-nav-bar,
+.dashboard-workspace .pw-nav-bar,
+.settings-workspace .pw-nav-bar,
+.users-workspace .pw-nav-bar,
 .media-workspace .pw-nav-bar {
   display: flex;
   align-items: center;
@@ -1675,6 +1905,9 @@
 .reports-workspace .pw-nav-tabs,
 .messaging-workspace .pw-nav-tabs,
 .cashbox-workspace .pw-nav-tabs,
+.dashboard-workspace .pw-nav-tabs,
+.settings-workspace .pw-nav-tabs,
+.users-workspace .pw-nav-tabs,
 .media-workspace .pw-nav-tabs {
   display: inline-flex;
   align-items: center;
@@ -1699,6 +1932,9 @@
 .reports-workspace .pw-nav-tab,
 .messaging-workspace .pw-nav-tab,
 .cashbox-workspace .pw-nav-tab,
+.dashboard-workspace .pw-nav-tab,
+.settings-workspace .pw-nav-tab,
+.users-workspace .pw-nav-tab,
 .media-workspace .pw-nav-tab {
   display: inline-flex;
   align-items: center;
@@ -1731,6 +1967,9 @@
 .reports-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
 .messaging-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
 .cashbox-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
+.dashboard-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
+.settings-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
+.users-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled),
 .media-workspace .pw-nav-tab:hover:not(.is-active):not(:disabled) {
   background: var(--sv-surface-2);
   border-color: transparent;
@@ -1754,12 +1993,16 @@
 .reports-workspace .pw-nav-tab.is-active,
 .messaging-workspace .pw-nav-tab.is-active,
 .cashbox-workspace .pw-nav-tab.is-active,
+.settings-workspace .pw-nav-tab.is-active,
+.users-workspace .pw-nav-tab.is-active,
 .suppliers-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .content-studio-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .dashboard-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .reports-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .messaging-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .cashbox-workspace .pw-nav-tab.is-active:hover:not(:disabled),
+.settings-workspace .pw-nav-tab.is-active:hover:not(:disabled),
+.users-workspace .pw-nav-tab.is-active:hover:not(:disabled),
 .media-workspace .pw-nav-tab.is-active:hover:not(:disabled) {
   background: var(--sv-primary);
   border-color: var(--sv-primary);
@@ -1778,6 +2021,9 @@
 .reports-workspace .pw-nav-tab .pw-nav-count,
 .messaging-workspace .pw-nav-tab .pw-nav-count,
 .cashbox-workspace .pw-nav-tab .pw-nav-count,
+.dashboard-workspace .pw-nav-tab .pw-nav-count,
+.settings-workspace .pw-nav-tab .pw-nav-count,
+.users-workspace .pw-nav-tab .pw-nav-count,
 .media-workspace .pw-nav-tab .pw-nav-count {
   display: inline-flex;
   align-items: center;
@@ -1802,6 +2048,9 @@
 .reports-workspace .pw-nav-tab.is-active .pw-nav-count,
 .messaging-workspace .pw-nav-tab.is-active .pw-nav-count,
 .cashbox-workspace .pw-nav-tab.is-active .pw-nav-count,
+.dashboard-workspace .pw-nav-tab.is-active .pw-nav-count,
+.settings-workspace .pw-nav-tab.is-active .pw-nav-count,
+.users-workspace .pw-nav-tab.is-active .pw-nav-count,
 .media-workspace .pw-nav-tab.is-active .pw-nav-count {
   background: color-mix(in srgb, var(--sv-primary-fg) 22%, transparent);
   color: var(--sv-primary-fg) !important;
@@ -1818,6 +2067,9 @@
 .reports-workspace .pw-nav-meta,
 .messaging-workspace .pw-nav-meta,
 .cashbox-workspace .pw-nav-meta,
+.dashboard-workspace .pw-nav-meta,
+.settings-workspace .pw-nav-meta,
+.users-workspace .pw-nav-meta,
 .media-workspace .pw-nav-meta {
   display: flex;
   align-items: center;
@@ -1840,6 +2092,9 @@
 .reports-workspace .pw-filter-bar ,
 .messaging-workspace .pw-filter-bar ,
 .cashbox-workspace .pw-filter-bar ,
+.dashboard-workspace .pw-filter-bar ,
+.settings-workspace .pw-filter-bar ,
+.users-workspace .pw-filter-bar ,
 .pw-modal-backdrop .pw-filter-bar  {
   display: grid;
   gap: 10px;
@@ -1862,6 +2117,9 @@
 .reports-workspace .pw-search-row ,
 .messaging-workspace .pw-search-row ,
 .cashbox-workspace .pw-search-row ,
+.dashboard-workspace .pw-search-row ,
+.settings-workspace .pw-search-row ,
+.users-workspace .pw-search-row ,
 .pw-modal-backdrop .pw-search-row  {
   display: flex;
   align-items: center;
@@ -1881,6 +2139,9 @@
 .reports-workspace .pw-search ,
 .messaging-workspace .pw-search ,
 .cashbox-workspace .pw-search ,
+.dashboard-workspace .pw-search ,
+.settings-workspace .pw-search ,
+.users-workspace .pw-search ,
 .pw-modal-backdrop .pw-search  {
   flex: 1 1 340px;
   display: flex;
@@ -1906,6 +2167,9 @@
 .reports-workspace .pw-search:focus-within ,
 .messaging-workspace .pw-search:focus-within ,
 .cashbox-workspace .pw-search:focus-within ,
+.dashboard-workspace .pw-search:focus-within ,
+.settings-workspace .pw-search:focus-within ,
+.users-workspace .pw-search:focus-within ,
 .pw-modal-backdrop .pw-search:focus-within  {
   background: var(--sv-surface);
   border-color: var(--sv-primary);
@@ -1924,6 +2188,9 @@
 .reports-workspace .pw-search > .pw-icon ,
 .messaging-workspace .pw-search > .pw-icon ,
 .cashbox-workspace .pw-search > .pw-icon ,
+.dashboard-workspace .pw-search > .pw-icon ,
+.settings-workspace .pw-search > .pw-icon ,
+.users-workspace .pw-search > .pw-icon ,
 .pw-modal-backdrop .pw-search > .pw-icon  {
   color: var(--sv-text-3);
 }
@@ -1940,6 +2207,9 @@
 .reports-workspace .pw-search:focus-within > .pw-icon ,
 .messaging-workspace .pw-search:focus-within > .pw-icon ,
 .cashbox-workspace .pw-search:focus-within > .pw-icon ,
+.dashboard-workspace .pw-search:focus-within > .pw-icon ,
+.settings-workspace .pw-search:focus-within > .pw-icon ,
+.users-workspace .pw-search:focus-within > .pw-icon ,
 .pw-modal-backdrop .pw-search:focus-within > .pw-icon  {
   color: var(--sv-primary);
 }
@@ -1956,6 +2226,9 @@
 .reports-workspace .pw-search input ,
 .messaging-workspace .pw-search input ,
 .cashbox-workspace .pw-search input ,
+.dashboard-workspace .pw-search input ,
+.settings-workspace .pw-search input ,
+.users-workspace .pw-search input ,
 .pw-modal-backdrop .pw-search input  {
   flex: 1;
   min-width: 0;
@@ -1979,6 +2252,9 @@
 .reports-workspace .pw-search input::placeholder ,
 .messaging-workspace .pw-search input::placeholder ,
 .cashbox-workspace .pw-search input::placeholder ,
+.dashboard-workspace .pw-search input::placeholder ,
+.settings-workspace .pw-search input::placeholder ,
+.users-workspace .pw-search input::placeholder ,
 .pw-modal-backdrop .pw-search input::placeholder  {
   color: var(--sv-text-3);
 }
@@ -1995,6 +2271,9 @@
 .reports-workspace .pw-search-clear ,
 .messaging-workspace .pw-search-clear ,
 .cashbox-workspace .pw-search-clear ,
+.dashboard-workspace .pw-search-clear ,
+.settings-workspace .pw-search-clear ,
+.users-workspace .pw-search-clear ,
 .pw-modal-backdrop .pw-search-clear  {
   width: 24px;
   height: 24px;
@@ -2020,6 +2299,9 @@
 .reports-workspace .pw-search-clear:hover ,
 .messaging-workspace .pw-search-clear:hover ,
 .cashbox-workspace .pw-search-clear:hover ,
+.dashboard-workspace .pw-search-clear:hover ,
+.settings-workspace .pw-search-clear:hover ,
+.users-workspace .pw-search-clear:hover ,
 .pw-modal-backdrop .pw-search-clear:hover  {
   background: var(--sv-border);
   color: var(--sv-text);
@@ -2037,6 +2319,9 @@
 .reports-workspace .pw-search-summary ,
 .messaging-workspace .pw-search-summary ,
 .cashbox-workspace .pw-search-summary ,
+.dashboard-workspace .pw-search-summary ,
+.settings-workspace .pw-search-summary ,
+.users-workspace .pw-search-summary ,
 .pw-modal-backdrop .pw-search-summary  {
   color: var(--sv-text-2);
   font-size: 12px;
@@ -2056,6 +2341,9 @@
 .reports-workspace .pw-filter-controls ,
 .messaging-workspace .pw-filter-controls ,
 .cashbox-workspace .pw-filter-controls ,
+.dashboard-workspace .pw-filter-controls ,
+.settings-workspace .pw-filter-controls ,
+.users-workspace .pw-filter-controls ,
 .pw-modal-backdrop .pw-filter-controls  {
   display: flex;
   align-items: center;
@@ -2075,6 +2363,9 @@
 .reports-workspace .pw-filter-select ,
 .messaging-workspace .pw-filter-select ,
 .cashbox-workspace .pw-filter-select ,
+.dashboard-workspace .pw-filter-select ,
+.settings-workspace .pw-filter-select ,
+.users-workspace .pw-filter-select ,
 .pw-modal-backdrop .pw-filter-select  {
   position: relative;
   display: inline-flex;
@@ -2101,6 +2392,9 @@
 .reports-workspace .pw-filter-select.is-active ,
 .messaging-workspace .pw-filter-select.is-active ,
 .cashbox-workspace .pw-filter-select.is-active ,
+.dashboard-workspace .pw-filter-select.is-active ,
+.settings-workspace .pw-filter-select.is-active ,
+.users-workspace .pw-filter-select.is-active ,
 .pw-modal-backdrop .pw-filter-select.is-active  {
   border-color: var(--sv-primary);
   background: var(--pw-brand-soft);
@@ -2119,6 +2413,9 @@
 .reports-workspace .pw-filter-select select ,
 .messaging-workspace .pw-filter-select select ,
 .cashbox-workspace .pw-filter-select select ,
+.dashboard-workspace .pw-filter-select select ,
+.settings-workspace .pw-filter-select select ,
+.users-workspace .pw-filter-select select ,
 .pw-modal-backdrop .pw-filter-select select  {
   border: 0;
   outline: 0;
@@ -2144,6 +2441,9 @@
 .reports-workspace .pw-filter-select select option ,
 .messaging-workspace .pw-filter-select select option ,
 .cashbox-workspace .pw-filter-select select option ,
+.dashboard-workspace .pw-filter-select select option ,
+.settings-workspace .pw-filter-select select option ,
+.users-workspace .pw-filter-select select option ,
 .pw-modal-backdrop .pw-filter-select select option  {
   background: var(--sv-surface);
   color: var(--sv-text);
@@ -2161,6 +2461,9 @@
 .reports-workspace .pw-filter-spacer ,
 .messaging-workspace .pw-filter-spacer ,
 .cashbox-workspace .pw-filter-spacer ,
+.dashboard-workspace .pw-filter-spacer ,
+.settings-workspace .pw-filter-spacer ,
+.users-workspace .pw-filter-spacer ,
 .pw-modal-backdrop .pw-filter-spacer  {
   flex: 1 1 auto;
 }
@@ -2177,6 +2480,9 @@
 .reports-workspace .pw-toggle-chip ,
 .messaging-workspace .pw-toggle-chip ,
 .cashbox-workspace .pw-toggle-chip ,
+.dashboard-workspace .pw-toggle-chip ,
+.settings-workspace .pw-toggle-chip ,
+.users-workspace .pw-toggle-chip ,
 .pw-modal-backdrop .pw-toggle-chip  {
   display: inline-flex;
   align-items: center;
@@ -2206,6 +2512,9 @@
 .reports-workspace .pw-toggle-chip:hover ,
 .messaging-workspace .pw-toggle-chip:hover ,
 .cashbox-workspace .pw-toggle-chip:hover ,
+.dashboard-workspace .pw-toggle-chip:hover ,
+.settings-workspace .pw-toggle-chip:hover ,
+.users-workspace .pw-toggle-chip:hover ,
 .pw-modal-backdrop .pw-toggle-chip:hover  {
   border-color: var(--sv-primary);
   color: var(--sv-primary);
@@ -2223,6 +2532,9 @@
 .reports-workspace .pw-toggle-chip.is-active ,
 .messaging-workspace .pw-toggle-chip.is-active ,
 .cashbox-workspace .pw-toggle-chip.is-active ,
+.dashboard-workspace .pw-toggle-chip.is-active ,
+.settings-workspace .pw-toggle-chip.is-active ,
+.users-workspace .pw-toggle-chip.is-active ,
 .pw-modal-backdrop .pw-toggle-chip.is-active  {
   border-color: var(--sv-warn);
   background: var(--sv-warn-soft);
@@ -2716,6 +3028,9 @@
 .reports-workspace .pw-empty,
 .messaging-workspace .pw-empty,
 .cashbox-workspace .pw-empty,
+.dashboard-workspace .pw-empty,
+.settings-workspace .pw-empty,
+.users-workspace .pw-empty,
 .pw-modal-backdrop .pw-empty {
   display: grid;
   justify-items: center;
@@ -2737,6 +3052,9 @@
 .reports-workspace .pw-empty-icon,
 .messaging-workspace .pw-empty-icon,
 .cashbox-workspace .pw-empty-icon,
+.dashboard-workspace .pw-empty-icon,
+.settings-workspace .pw-empty-icon,
+.users-workspace .pw-empty-icon,
 .pw-modal-backdrop .pw-empty-icon {
   width: 48px;
   height: 48px;
@@ -2760,6 +3078,9 @@
 .reports-workspace .pw-empty strong,
 .messaging-workspace .pw-empty strong,
 .cashbox-workspace .pw-empty strong,
+.dashboard-workspace .pw-empty strong,
+.settings-workspace .pw-empty strong,
+.users-workspace .pw-empty strong,
 .pw-modal-backdrop .pw-empty strong {
   font-size: 14px;
   color: var(--sv-text);
@@ -2777,6 +3098,9 @@
 .reports-workspace .pw-empty p,
 .messaging-workspace .pw-empty p,
 .cashbox-workspace .pw-empty p,
+.dashboard-workspace .pw-empty p,
+.settings-workspace .pw-empty p,
+.users-workspace .pw-empty p,
 .pw-modal-backdrop .pw-empty p {
   margin: 0;
   font-size: 12.5px;
@@ -2816,6 +3140,10 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+.pw-modal--sm {
+  width: min(500px, 96vw);
 }
 
 .pw-modal--lg {
@@ -4191,6 +4519,9 @@
   .reports-workspace,
   .messaging-workspace,
   .cashbox-workspace,
+  .dashboard-workspace,
+  .settings-workspace,
+  .users-workspace,
   .media-workspace {
     padding: 14px;
   }
@@ -4205,6 +4536,8 @@
   .reports-workspace .pw-kpis,
   .messaging-workspace .pw-kpis,
   .cashbox-workspace .pw-kpis,
+  .settings-workspace .pw-kpis,
+  .users-workspace .pw-kpis,
   .media-workspace .pw-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4255,6 +4588,9 @@
   .reports-workspace .pw-kpis,
   .messaging-workspace .pw-kpis,
   .cashbox-workspace .pw-kpis,
+  .dashboard-workspace .pw-kpis,
+  .settings-workspace .pw-kpis,
+  .users-workspace .pw-kpis,
   .media-workspace .pw-kpis {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -4270,7 +4606,10 @@
   .dashboard-workspace .pw-header,
   .reports-workspace .pw-header,
   .messaging-workspace .pw-header,
-  .cashbox-workspace .pw-header {
+  .cashbox-workspace .pw-header,
+  .dashboard-workspace .pw-header,
+  .settings-workspace .pw-header,
+  .users-workspace .pw-header {
     padding: 14px;
   }
   .products-workspace .pw-header-actions,
@@ -4284,7 +4623,9 @@
   .dashboard-workspace .pw-header-actions,
   .reports-workspace .pw-header-actions,
   .messaging-workspace .pw-header-actions,
-  .cashbox-workspace .pw-header-actions {
+  .cashbox-workspace .pw-header-actions,
+  .settings-workspace .pw-header-actions,
+  .users-workspace .pw-header-actions {
     width: 100%;
   }
   .products-workspace .pw-header-actions > .pw-btn,
@@ -4298,7 +4639,9 @@
   .dashboard-workspace .pw-header-actions > .pw-btn,
   .reports-workspace .pw-header-actions > .pw-btn,
   .messaging-workspace .pw-header-actions > .pw-btn,
-  .cashbox-workspace .pw-header-actions > .pw-btn {
+  .cashbox-workspace .pw-header-actions > .pw-btn,
+  .settings-workspace .pw-header-actions > .pw-btn,
+  .users-workspace .pw-header-actions > .pw-btn {
     flex: 1 1 auto;
   }
   .bp-scope-grid,
@@ -4326,6 +4669,9 @@
 .reports-workspace .pw-panel,
 .messaging-workspace .pw-panel,
 .cashbox-workspace .pw-panel,
+.dashboard-workspace .pw-panel,
+.settings-workspace .pw-panel,
+.users-workspace .pw-panel,
 .pw-modal .pw-panel {
   background: var(--sv-surface);
   border: 1px solid var(--sv-border);
@@ -4341,6 +4687,8 @@
 .reports-workspace .pw-panel-head,
 .messaging-workspace .pw-panel-head,
 .cashbox-workspace .pw-panel-head,
+.settings-workspace .pw-panel-head,
+.users-workspace .pw-panel-head,
 .pw-modal .pw-panel-head {
   display: flex;
   align-items: center;
@@ -4358,6 +4706,9 @@
 .reports-workspace .pw-panel-title,
 .messaging-workspace .pw-panel-title,
 .cashbox-workspace .pw-panel-title,
+.dashboard-workspace .pw-panel-title,
+.settings-workspace .pw-panel-title,
+.users-workspace .pw-panel-title,
 .pw-modal .pw-panel-title {
   display: flex;
   align-items: center;
@@ -4371,6 +4722,8 @@
 .reports-workspace .pw-panel-title h2,
 .messaging-workspace .pw-panel-title h2,
 .cashbox-workspace .pw-panel-title h2,
+.settings-workspace .pw-panel-title h2,
+.users-workspace .pw-panel-title h2,
 .pw-modal .pw-panel-title h2 {
   margin: 0;
   font-size: 14.5px;
@@ -4385,6 +4738,8 @@
 .reports-workspace .pw-panel-title p,
 .messaging-workspace .pw-panel-title p,
 .cashbox-workspace .pw-panel-title p,
+.settings-workspace .pw-panel-title p,
+.users-workspace .pw-panel-title p,
 .pw-modal .pw-panel-title p {
   margin: 2px 0 0;
   font-size: 12px;
@@ -4398,6 +4753,8 @@
 .reports-workspace .pw-panel-icon,
 .messaging-workspace .pw-panel-icon,
 .cashbox-workspace .pw-panel-icon,
+.settings-workspace .pw-panel-icon,
+.users-workspace .pw-panel-icon,
 .pw-modal .pw-panel-icon {
   width: 34px;
   height: 34px;
@@ -4416,6 +4773,9 @@
 .reports-workspace .pw-panel-body,
 .messaging-workspace .pw-panel-body,
 .cashbox-workspace .pw-panel-body,
+.dashboard-workspace .pw-panel-body,
+.settings-workspace .pw-panel-body,
+.users-workspace .pw-panel-body,
 .pw-modal .pw-panel-body {
   padding: 16px;
   display: grid;
@@ -4429,6 +4789,8 @@
 .reports-workspace .pw-table-wrap,
 .messaging-workspace .pw-table-wrap,
 .cashbox-workspace .pw-table-wrap,
+.settings-workspace .pw-table-wrap,
+.users-workspace .pw-table-wrap,
 .pw-modal .pw-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -4441,6 +4803,8 @@
 .reports-workspace table.pw-table,
 .messaging-workspace table.pw-table,
 .cashbox-workspace table.pw-table,
+.settings-workspace table.pw-table,
+.users-workspace table.pw-table,
 .pw-modal table.pw-table {
   width: 100%;
   border-collapse: collapse;
@@ -4454,6 +4818,8 @@
 .reports-workspace table.pw-table th,
 .messaging-workspace table.pw-table th,
 .cashbox-workspace table.pw-table th,
+.settings-workspace table.pw-table th,
+.users-workspace table.pw-table th,
 .pw-modal table.pw-table th {
   text-align: right;
   padding: 10px 12px;
@@ -4471,6 +4837,9 @@
 .reports-workspace table.pw-table td,
 .messaging-workspace table.pw-table td,
 .cashbox-workspace table.pw-table td,
+.dashboard-workspace table.pw-table td,
+.settings-workspace table.pw-table td,
+.users-workspace table.pw-table td,
 .pw-modal table.pw-table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--sv-border);
@@ -4484,6 +4853,8 @@
 .reports-workspace table.pw-table tbody tr:last-child td,
 .messaging-workspace table.pw-table tbody tr:last-child td,
 .cashbox-workspace table.pw-table tbody tr:last-child td,
+.settings-workspace table.pw-table tbody tr:last-child td,
+.users-workspace table.pw-table tbody tr:last-child td,
 .pw-modal table.pw-table tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -4494,6 +4865,8 @@
 .reports-workspace table.pw-table tbody tr:hover td,
 .messaging-workspace table.pw-table tbody tr:hover td,
 .cashbox-workspace table.pw-table tbody tr:hover td,
+.settings-workspace table.pw-table tbody tr:hover td,
+.users-workspace table.pw-table tbody tr:hover td,
 .pw-modal table.pw-table tbody tr:hover td {
   background: var(--sv-surface-2);
 }
@@ -4504,6 +4877,8 @@
 .reports-workspace .pw-field-grid,
 .messaging-workspace .pw-field-grid,
 .cashbox-workspace .pw-field-grid,
+.settings-workspace .pw-field-grid,
+.users-workspace .pw-field-grid,
 .pw-modal .pw-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4516,6 +4891,8 @@
 .reports-workspace .pw-field,
 .messaging-workspace .pw-field,
 .cashbox-workspace .pw-field,
+.settings-workspace .pw-field,
+.users-workspace .pw-field,
 .pw-modal .pw-field {
   display: grid;
   gap: 6px;
@@ -4531,6 +4908,8 @@
 .reports-workspace .pw-field--full,
 .messaging-workspace .pw-field--full,
 .cashbox-workspace .pw-field--full,
+.settings-workspace .pw-field--full,
+.users-workspace .pw-field--full,
 .pw-modal .pw-field--full {
   grid-column: 1 / -1;
 }
@@ -4541,8 +4920,6 @@
 .invoices-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
 .invoices-workspace .pw-field select,
 .invoices-workspace .pw-field textarea,
-.dashboard-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
-.dashboard-workspace .pw-field select,
 .dashboard-workspace .pw-field textarea,
 .reports-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
 .reports-workspace .pw-field select,
@@ -4551,8 +4928,15 @@
 .messaging-workspace .pw-field select,
 .messaging-workspace .pw-field textarea,
 .cashbox-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
+.dashboard-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
+.settings-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
+.users-workspace .pw-field input:not([type="checkbox"]):not([type="radio"]),
 .cashbox-workspace .pw-field select,
+.settings-workspace .pw-field select,
+.users-workspace .pw-field select,
 .cashbox-workspace .pw-field textarea,
+.settings-workspace .pw-field textarea,
+.users-workspace .pw-field textarea,
 .pw-modal .pw-field input:not([type="checkbox"]):not([type="radio"]),
 .pw-modal .pw-field select,
 .pw-modal .pw-field textarea {
@@ -4574,6 +4958,9 @@
 .reports-workspace .pw-field textarea,
 .messaging-workspace .pw-field textarea,
 .cashbox-workspace .pw-field textarea,
+.dashboard-workspace .pw-field textarea,
+.settings-workspace .pw-field textarea,
+.users-workspace .pw-field textarea,
 .pw-modal .pw-field textarea {
   min-height: 76px;
   resize: vertical;
@@ -4586,8 +4973,6 @@
 .invoices-workspace .pw-field input:focus,
 .invoices-workspace .pw-field select:focus,
 .invoices-workspace .pw-field textarea:focus,
-.dashboard-workspace .pw-field input:focus,
-.dashboard-workspace .pw-field select:focus,
 .dashboard-workspace .pw-field textarea:focus,
 .reports-workspace .pw-field input:focus,
 .reports-workspace .pw-field select:focus,
@@ -4596,8 +4981,15 @@
 .messaging-workspace .pw-field select:focus,
 .messaging-workspace .pw-field textarea:focus,
 .cashbox-workspace .pw-field input:focus,
+.dashboard-workspace .pw-field input:focus,
+.settings-workspace .pw-field input:focus,
+.users-workspace .pw-field input:focus,
 .cashbox-workspace .pw-field select:focus,
+.settings-workspace .pw-field select:focus,
+.users-workspace .pw-field select:focus,
 .cashbox-workspace .pw-field textarea:focus,
+.settings-workspace .pw-field textarea:focus,
+.users-workspace .pw-field textarea:focus,
 .pw-modal .pw-field input:focus,
 .pw-modal .pw-field select:focus,
 .pw-modal .pw-field textarea:focus {

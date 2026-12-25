@@ -249,9 +249,7 @@ export function MerchantPoliciesSettingsEditor({
             'در حالت غیرفعال، هیچ هزینهٔ ارسال یا شرط مرجوعی حدسی به گوگل ارسال نمی‌شود. برای رفع هشدارهای غیربحرانی Merchant listings گوگل، تنها در صورت تطابق با رویهٔ واقعی فروشگاه یکی یا هر دو گزینه را تکمیل و فعال کنید.'
           )
         ) : (
-          <span style={{ color: 'var(--sv-danger, #dc2626)', fontWeight: 600 }}>
-            {validation.error}
-          </span>
+          <span className="sw-error-text">{validation.error}</span>
         )}
       </p>
     </div>

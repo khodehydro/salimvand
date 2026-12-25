@@ -1,0 +1,939 @@
+/* Scoped styles for the harmonized Settings workspace (.settings-workspace).
+   Uses exclusively --sv-* / --pw-* design tokens for strict Light & Dark parity
+   and full visual cohesion with Products, Invoices, Reports, Cashbox, Users & Dashboard. */
+
+.settings-workspace {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 88px;
+}
+
+.settings-workspace .sw-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-primary);
+  margin-bottom: 2px;
+}
+
+.settings-workspace .sw-eyebrow-sep {
+  color: var(--sv-text-3);
+}
+
+.settings-workspace .pw-notice {
+  margin: 0;
+}
+
+.settings-workspace .pw-nav-hint {
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+  font-weight: 600;
+}
+
+/* Form & balanced grids */
+.settings-workspace .sw-form {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-workspace .pw-field--full {
+  grid-column: 1 / -1;
+}
+
+.settings-workspace .sw-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.settings-workspace .sw-grid-2b {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* Sub-blocks inside pw-panel */
+.settings-workspace .sw-subblock {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sv-border);
+}
+
+.settings-workspace .sw-subblock:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-workspace .sw-subblock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .sw-subblock-head strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-subblock-head small {
+  display: block;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  margin-top: 2px;
+  line-height: 1.65;
+}
+
+/* Switch / toggle card (consistent with .pw-switch) */
+.settings-workspace .sw-switch-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.settings-workspace .sw-switch-card:hover {
+  border-color: var(--sv-border-2);
+}
+
+.settings-workspace .sw-switch-card input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--sv-primary);
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.settings-workspace .sw-switch-card span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-workspace .sw-switch-card b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-switch-card small {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.6;
+}
+
+.settings-workspace .sw-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.7;
+}
+
+.settings-workspace .sw-hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text);
+  font-size: 11.5px;
+}
+
+/* Google SERP Live Preview */
+.settings-workspace .sw-serp-preview {
+  display: grid;
+  gap: 4px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .sw-serp-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sv-text-3);
+}
+
+.settings-workspace .sw-serp-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sv-link);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.settings-workspace .sw-serp-url {
+  font-size: 11.5px;
+  color: var(--sv-ok);
+  direction: ltr;
+  text-align: right;
+}
+
+.settings-workspace .sw-serp-desc {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+  line-height: 1.65;
+}
+
+/* Site logo & favicon cards */
+.settings-workspace .sw-assets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-workspace .sw-asset-card {
+  display: grid;
+  gap: 11px;
+  padding: 14px;
+  border-radius: 11px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .sw-asset-card > small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-text-2);
+}
+
+.settings-workspace .sw-asset-preview {
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  border: 1px dashed var(--sv-border-2);
+  background: var(--sv-surface);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--sv-primary);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.settings-workspace .sw-asset-preview.is-sq {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+
+.settings-workspace .sw-asset-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.settings-workspace .sw-asset-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-workspace .sw-file-input {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  max-width: 100%;
+}
+
+.settings-workspace .sw-file-input::file-selector-button {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  margin-inline-end: 8px;
+  cursor: pointer;
+}
+
+.settings-workspace .sw-asset-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .sw-visibility-box {
+  padding: 12px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--pw-brand-border);
+  background: var(--pw-brand-soft);
+  display: grid;
+  gap: 8px;
+}
+
+.settings-workspace .sw-visibility-box > small {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sv-link);
+}
+
+.settings-workspace .sw-visibility-box ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--sv-text);
+  line-height: 1.7;
+}
+
+/* Sub-editors embedded inside Settings panels */
+.settings-workspace .header-texts {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sv-border);
+}
+
+.settings-workspace .header-texts > small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.settings-workspace .header-texts .field-hint {
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.settings-workspace .store-slider-editor,
+.settings-workspace .miniapp-settings {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.settings-workspace .store-slider-editor > legend,
+.settings-workspace .miniapp-settings > legend {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  margin-bottom: 6px;
+}
+
+.settings-workspace .store-slider-editor .muted,
+.settings-workspace .miniapp-settings .muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.65;
+}
+
+.settings-workspace .store-slider-editor > label,
+.settings-workspace .miniapp-settings-platform > label,
+.settings-workspace .miniapp-settings > label:not(.switch-row),
+.settings-workspace .header-texts label:not(.switch-row) {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.settings-workspace .store-slider-editor input[type='text'],
+.settings-workspace .store-slider-editor input:not([type='file']),
+.settings-workspace .miniapp-settings input:not([type='checkbox']),
+.settings-workspace .header-texts input:not([type='checkbox']),
+.settings-workspace .header-texts select,
+.settings-workspace .pw-field input,
+.settings-workspace .pw-field select,
+.settings-workspace .pw-field textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  box-sizing: border-box;
+}
+
+.settings-workspace .pw-field textarea {
+  min-height: 90px;
+  resize: vertical;
+  line-height: 1.65;
+}
+
+.settings-workspace .store-slider-editor input:focus,
+.settings-workspace .miniapp-settings input:focus,
+.settings-workspace .header-texts input:focus,
+.settings-workspace .header-texts select:focus,
+.settings-workspace .pw-field input:focus,
+.settings-workspace .pw-field select:focus,
+.settings-workspace .pw-field textarea:focus {
+  outline: none;
+  border-color: var(--sv-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-primary) 16%, transparent);
+}
+
+.settings-workspace .two-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-workspace .header-texts label:not(.switch-row) {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.settings-workspace .header-texts label:not(.switch-row) > input,
+.settings-workspace .header-texts label:not(.switch-row) > select {
+  margin-top: 5px;
+}
+
+.settings-workspace .header-texts label:not(.switch-row) > .fa-num-input-wrap {
+  margin-top: 5px;
+}
+
+.settings-workspace .header-texts label:not(.switch-row) > .fa-num-input-wrap input {
+  margin-top: 0;
+}
+
+/* Switch rows inside sub-editors (GoogleTagSettingsEditor, MerchantPoliciesSettingsEditor, MiniAppSettingsEditor) */
+.settings-workspace .switch-row {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sv-text);
+  cursor: pointer;
+}
+
+.settings-workspace .switch-row input[type='checkbox'] {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  border: 2px solid var(--sv-border-2);
+  background: var(--sv-surface-3);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-workspace .switch-row input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sv-text-3);
+  transition: inset-inline-start 0.15s ease, background 0.15s ease;
+}
+
+.settings-workspace .switch-row input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--sv-primary);
+}
+
+.settings-workspace .switch-row input[type='checkbox']:checked {
+  border-color: var(--sv-primary);
+  background: color-mix(in srgb, var(--sv-primary) 22%, var(--sv-surface-3));
+}
+
+.settings-workspace .switch-row input[type='checkbox']:checked::after {
+  inset-inline-start: 20px;
+  background: var(--sv-primary);
+}
+
+.settings-workspace .sw-switch-card input[type='checkbox'] {
+  appearance: auto;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--sv-primary);
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.settings-workspace .sw-error-text {
+  color: var(--sv-danger);
+  font-weight: 700;
+}
+
+.settings-workspace .settings-help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.7;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+}
+
+.settings-workspace .settings-help code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text);
+  font-size: 11.5px;
+}
+
+/* Store slider list */
+.settings-workspace .store-slider-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.settings-workspace .store-slider-list > li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px;
+  border-radius: 11px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .store-slider-list img {
+  width: 110px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--sv-border);
+}
+
+.settings-workspace .store-slider-order {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .store-slider-order button,
+.settings-workspace .miniapp-settings-actions button,
+.settings-workspace .miniapp-settings > section > button,
+.settings-workspace .miniapp-settings-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.settings-workspace .store-slider-order button:hover:not(:disabled),
+.settings-workspace .miniapp-settings-actions button:hover,
+.settings-workspace .miniapp-settings > section > button:hover,
+.settings-workspace .miniapp-settings-actions a:hover {
+  border-color: var(--sv-primary);
+  color: var(--sv-primary);
+}
+
+.settings-workspace .store-slider-order button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* MiniApp platform cards */
+.settings-workspace .miniapp-settings-platform {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .miniapp-settings-platform h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .miniapp-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Map tab: radio choice cards + preview */
+.settings-workspace .sw-choice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-workspace .sw-choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.settings-workspace .sw-choice-card.is-active {
+  border-color: var(--sv-primary);
+  background: var(--pw-brand-soft);
+}
+
+.settings-workspace .sw-choice-card input[type='radio'] {
+  margin-top: 3px;
+  accent-color: var(--sv-primary);
+  flex: 0 0 auto;
+}
+
+.settings-workspace .sw-choice-card span {
+  display: grid;
+  gap: 3px;
+}
+
+.settings-workspace .sw-choice-card b {
+  font-size: 13.5px;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-choice-card small {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.6;
+}
+
+.settings-workspace .sw-map-frame {
+  border-radius: 12px;
+  border: 1px solid var(--sv-border);
+  overflow: hidden;
+  background: var(--sv-surface-2);
+  height: 290px;
+}
+
+.settings-workspace .sw-map-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+/* SMS variable chips */
+.settings-workspace .sw-var-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .sw-var-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--pw-brand-border);
+  background: var(--pw-brand-soft);
+  color: var(--sv-link);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-workspace .sw-var-chip:hover {
+  border-color: var(--sv-primary);
+}
+
+/* Queue mini-KPIs & Integration health */
+.settings-workspace .sw-mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-workspace .sw-mini-kpi {
+  display: grid;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .sw-mini-kpi small {
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+  font-weight: 600;
+}
+
+.settings-workspace .sw-mini-kpi strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--sv-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-workspace .sw-mini-kpi.is-danger strong {
+  color: var(--sv-danger);
+}
+
+.settings-workspace .sw-health-list {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-workspace .sw-health-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .sw-health-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-workspace .sw-health-meta b {
+  font-size: 13px;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-health-meta small {
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+}
+
+.settings-workspace .sw-failed-job {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--pw-danger-border);
+  background: var(--sv-danger-soft);
+  color: var(--sv-text);
+  font-size: 12.5px;
+}
+
+.settings-workspace .sw-failed-job span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-workspace .sw-failed-job small {
+  color: var(--sv-text-2);
+  font-size: 11.5px;
+}
+
+/* Backup status & scheduler panels */
+.settings-workspace .sw-status-card {
+  display: grid;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .sw-status-card.is-ok {
+  border-color: var(--pw-ok-border);
+  background: var(--sv-ok-soft);
+}
+
+.settings-workspace .sw-status-card.is-danger {
+  border-color: var(--pw-danger-border);
+  background: var(--sv-danger-soft);
+}
+
+.settings-workspace .sw-status-card.is-warn {
+  border-color: var(--pw-warn-border);
+  background: var(--sv-warn-soft);
+}
+
+.settings-workspace .sw-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .sw-status-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-status-sub {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  word-break: break-word;
+}
+
+.settings-workspace .sw-scheduler-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-workspace .sw-jobs-list {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-workspace .sw-job-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  font-size: 12.5px;
+}
+
+.settings-workspace .sw-job-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .sw-job-row code {
+  font-size: 11.5px;
+  color: var(--sv-text-2);
+  overflow-wrap: anywhere;
+}
+
+.settings-workspace .sw-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Sticky save bar (Light & Dark clean) */
+.settings-workspace .settings-save-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--sv-border-2);
+  background: color-mix(in srgb, var(--sv-surface) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--sv-shadow-2);
+}
+
+.settings-workspace .settings-save-bar > span {
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+}
+
+/* Loading skeleton inside settings-workspace */
+.settings-workspace .sw-skeleton {
+  height: 110px;
+  border-radius: 14px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  animation: sw-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sw-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* Ensure FaNumberInput fits cleanly inside pw-field and sub-editors */
+.settings-workspace .pw-field .fa-num-input-wrap,
+.settings-workspace .header-texts .fa-num-input-wrap {
+  display: block;
+  width: 100%;
+}
+
+.settings-workspace .pw-field .fa-num-input-wrap input,
+.settings-workspace .header-texts .fa-num-input-wrap input {
+  width: 100%;
+}
+
+@media (max-width: 1080px) {
+  .settings-workspace .sw-grid-2,
+  .settings-workspace .sw-grid-2b {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .settings-workspace .two-fields,
+  .settings-workspace .sw-assets-grid,
+  .settings-workspace .sw-choice-cards,
+  .settings-workspace .sw-scheduler-grid {
+    grid-template-columns: 1fr;
+  }
+  .settings-workspace .sw-mini-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-workspace .store-slider-list > li {
+    grid-template-columns: 1fr;
+  }
+  .settings-workspace .settings-save-bar {
+    bottom: 8px;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+}

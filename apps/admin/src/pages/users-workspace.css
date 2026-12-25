@@ -1,0 +1,485 @@
+/* Scoped styles for the harmonized Users & Roles workspace (.users-workspace).
+   Uses exclusively --sv-* / --pw-* design tokens for strict Light & Dark parity
+   and zero collision with legacy global styles. */
+
+.users-workspace {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 28px;
+}
+
+.users-workspace .uw-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-primary);
+  margin-bottom: 2px;
+}
+
+.users-workspace .uw-eyebrow-sep {
+  color: var(--sv-text-3);
+}
+
+.users-workspace .pw-notice {
+  margin: 0;
+}
+
+/* Filter segmented row inside .users-workspace */
+.users-workspace .uw-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+}
+
+.users-workspace .uw-search-wrap {
+  flex: 1 1 280px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.users-workspace .uw-search-wrap:focus-within {
+  border-color: var(--sv-primary);
+  background: var(--sv-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-primary) 13%, transparent);
+}
+
+.users-workspace .uw-search-wrap > .pw-icon {
+  color: var(--sv-text-3);
+  flex: 0 0 auto;
+}
+
+.users-workspace .uw-search-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--sv-text);
+  font-family: inherit;
+  font-size: 13px;
+  box-shadow: none;
+  padding: 0;
+  min-height: 36px;
+}
+
+.users-workspace .uw-search-wrap input::placeholder {
+  color: var(--sv-text-3);
+}
+
+.users-workspace .uw-search-clear {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sv-surface-3);
+  color: var(--sv-text-2);
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.users-workspace .uw-search-clear:hover {
+  background: var(--sv-border-2);
+  color: var(--sv-text);
+}
+
+.users-workspace .uw-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.users-workspace .uw-select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.users-workspace .uw-select:focus {
+  outline: none;
+  border-color: var(--sv-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-primary) 13%, transparent);
+}
+
+/* Users table cells */
+.users-workspace .uw-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.users-workspace table.uw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 780px;
+}
+
+.users-workspace table.uw-table th {
+  text-align: right;
+  padding: 10px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--sv-text-2);
+  background: var(--sv-surface-2);
+  border-bottom: 1px solid var(--sv-border);
+  white-space: nowrap;
+}
+
+.users-workspace table.uw-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sv-border);
+  vertical-align: middle;
+  color: var(--sv-text);
+}
+
+.users-workspace table.uw-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.users-workspace table.uw-table tbody tr {
+  transition: background 0.12s ease;
+}
+
+.users-workspace table.uw-table tbody tr:hover td {
+  background: var(--sv-surface-2);
+}
+
+.users-workspace table.uw-table tbody tr.is-inactive td {
+  opacity: 0.72;
+}
+
+.users-workspace .uw-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.users-workspace .uw-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+  flex: 0 0 auto;
+  background: var(--pw-brand-soft, color-mix(in srgb, var(--sv-primary) 10%, var(--sv-surface)));
+  color: var(--sv-link);
+  border: 1px solid var(--pw-brand-border, var(--sv-border));
+}
+
+.users-workspace .uw-avatar.is-role-admin {
+  background: color-mix(in srgb, var(--sv-primary) 16%, var(--sv-surface));
+  color: var(--sv-primary);
+  border-color: color-mix(in srgb, var(--sv-primary) 34%, var(--sv-border));
+}
+
+.users-workspace .uw-avatar.is-inactive {
+  background: var(--sv-surface-2);
+  color: var(--sv-text-3);
+  border-color: var(--sv-border);
+}
+
+.users-workspace .uw-user-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.users-workspace .uw-user-meta strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+
+.users-workspace .uw-user-meta small {
+  font-size: 11.5px;
+  color: var(--sv-text-3);
+}
+
+.users-workspace .uw-username {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text-2);
+  font-family: var(--sv-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.users-workspace .uw-role-cell {
+  display: grid;
+  gap: 3px;
+}
+
+.users-workspace .uw-role-cell small {
+  font-size: 11px;
+  color: var(--sv-text-3);
+}
+
+.users-workspace .uw-last-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  white-space: nowrap;
+}
+
+.users-workspace .uw-last-login.is-never {
+  color: var(--sv-text-3);
+}
+
+.users-workspace .uw-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Roles reference cards */
+.users-workspace .uw-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.users-workspace .uw-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+  min-width: 0;
+}
+
+.users-workspace .uw-role-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.users-workspace .uw-role-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--sv-text-2);
+}
+
+/* Modal styling shared with pw-modal */
+.pw-modal-backdrop .uw-pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pw-modal-backdrop .uw-pwd-wrap input {
+  padding-inline-end: 42px;
+}
+
+.pw-modal-backdrop .uw-pwd-toggle {
+  position: absolute;
+  inset-inline-end: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sv-text-3);
+  cursor: pointer;
+  padding: 0;
+  box-shadow: none;
+}
+
+.pw-modal-backdrop .uw-pwd-toggle:hover {
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+}
+
+.pw-modal-backdrop .uw-modal-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+}
+
+.pw-modal-backdrop .uw-modal-hero-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pw-modal-backdrop .uw-modal-hero-info strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.pw-modal-backdrop .uw-modal-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+
+.pw-modal-backdrop .uw-activity-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pw-modal-backdrop .uw-act-kpi {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+  display: grid;
+  gap: 3px;
+}
+
+.pw-modal-backdrop .uw-act-kpi small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sv-text-2);
+}
+
+.pw-modal-backdrop .uw-act-kpi strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--sv-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-modal-backdrop .uw-activity-section {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.pw-modal-backdrop .uw-activity-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--sv-border);
+  background: var(--sv-surface-2);
+}
+
+.pw-modal-backdrop .uw-activity-section-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pw-modal-backdrop .uw-activity-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pw-modal-backdrop .uw-activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--sv-border);
+  font-size: 12.5px;
+}
+
+.pw-modal-backdrop .uw-activity-row:last-child {
+  border-bottom: 0;
+}
+
+.pw-modal-backdrop .uw-activity-empty {
+  margin: 0;
+  padding: 18px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sv-text-3);
+}
+
+.pw-modal-backdrop .uw-delta-pos {
+  color: var(--sv-ok);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-modal-backdrop .uw-delta-neg {
+  color: var(--sv-danger);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-modal-backdrop .uw-confirm-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--sv-text);
+}
+
+@media (max-width: 1020px) {
+  .users-workspace .uw-roles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .users-workspace .uw-roles-grid,
+  .pw-modal-backdrop .uw-activity-kpis {
+    grid-template-columns: 1fr;
+  }
+  .users-workspace .uw-filter-bar {
+    padding: 10px 12px;
+  }
+}

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DashboardPage } from './DashboardPage';
@@ -109,7 +111,7 @@ describe('DashboardPage harmonized workspace', () => {
 
   it('renders harmonized workspace header, operational KPIs, debtors, and records quick debtor payment', async () => {
     const onNavigate = vi.fn();
-    const { container } = render(<DashboardPage onNavigate={onNavigate} />);
+    const { container } = render(<DashboardPage canBackup onNavigate={onNavigate} />);
 
     await waitFor(() => expect(screen.getByText('علی احمدی')).toBeTruthy());
 
@@ -132,5 +134,14 @@ describe('DashboardPage harmonized workspace', () => {
         expect.objectContaining({ method: 'POST' }),
       ),
     );
+
+    // Backup modal opens cleanly in harmonized style
+    fireEvent.click(screen.getByRole('button', { name: 'پشتیبان‌گیری' }));
+    expect(screen.getByRole('dialog', { name: 'پشتیبان‌گیری کامل' })).toBeTruthy();
+  });
+
+  it('keeps dashboard-workspace.css strictly token-clean with zero raw hex colors', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, './dashboard-workspace.css'), 'utf8');
+    expect(css.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
   });
 });

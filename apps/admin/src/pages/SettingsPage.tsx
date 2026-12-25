@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
+import '../products-workspace.css';
+import './settings-workspace.css';
 import { extractMapEmbedUrl, formatPersianNumber, parseStoreSlider } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
 import { api } from '../lib/api';
@@ -11,6 +13,16 @@ import { MiniAppSettingsEditor } from '../components/MiniAppSettingsEditor';
 import { GoogleTagSettingsEditor } from '../components/GoogleTagSettingsEditor';
 import { MerchantPoliciesSettingsEditor } from '../components/MerchantPoliciesSettingsEditor';
 import {
+  PwBadge,
+  PwButton,
+  PwIcon,
+  PwIconButton,
+  PwKpiCard,
+  PwModalBackdrop,
+  type PwIconName,
+  type PwTone,
+} from '../components/products-ui';
+import {
   DEFAULT_GOOGLE_TAG_SETTINGS,
   DEFAULT_MERCHANT_POLICIES,
   DEFAULT_MINI_APP_SETTINGS,
@@ -21,8 +33,8 @@ import {
   type GoogleTagSettings,
   type MiniAppSettings,
   type StoreMerchantPolicies,
+  type StoreSliderSettings,
 } from '@salimvand/shared';
-import type { StoreSliderSettings } from '@salimvand/shared';
 
 type BackupJob = {
   id: string;
@@ -34,6 +46,7 @@ type BackupJob = {
   finishedAt?: string | null;
   error?: string | null;
 };
+
 type GithubBackupConfig = {
   enabled: boolean;
   repo: string;
@@ -131,6 +144,7 @@ type Settings = {
   'inventory.default_min_stock'?: number;
   'backup.schedule'?: { enabled?: boolean };
 };
+
 const initial: Settings = {
   'store.profile': {
     name: '',
@@ -194,6 +208,14 @@ const relativeTime = (value?: string | null) => {
 const tehranTime = (value?: string | null) =>
   value ? new Date(value).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', hour12: false }) : '—';
 
+const SMS_VARS = [
+  { token: '{customer_name}', label: 'نام مشتری' },
+  { token: '{invoice_number}', label: 'شماره فاکتور' },
+  { token: '{amount}', label: 'مبلغ فاکتور' },
+  { token: '{link}', label: 'لینک فاکتور' },
+  { token: '{store}', label: 'نام فروشگاه' },
+] as const;
+
 export function SettingsPage() {
   const [testChannel, setTestChannel] = useState('sms');
   const [testMobile, setTestMobile] = useState('');
@@ -204,6 +226,7 @@ export function SettingsPage() {
   const [importInspecting, setImportInspecting] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importRestoring, setImportRestoring] = useState(false);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [importPreview, setImportPreview] = useState<{
     filename: string;
     sizeBytes: number;
@@ -258,6 +281,7 @@ export function SettingsPage() {
   // mid-deploy) the form must NOT render with the in-code defaults — saving
   // that state would wipe the operator's real settings back to defaults.
   const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
     void api<{ data: Settings }>('/settings')
       .then((result) =>
@@ -267,10 +291,9 @@ export function SettingsPage() {
           'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] },
           'store.miniapp':
             parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
-          'store.analytics':
-            parseGoogleTagSettings(result.data['store.analytics']) ?? {
-              ...DEFAULT_GOOGLE_TAG_SETTINGS,
-            },
+          'store.analytics': parseGoogleTagSettings(result.data['store.analytics']) ?? {
+            ...DEFAULT_GOOGLE_TAG_SETTINGS,
+          },
           'store.merchant_policies': parseStoreMerchantPolicies(
             result.data['store.merchant_policies'],
           ) ?? {
@@ -318,6 +341,7 @@ export function SettingsPage() {
     const poll = setInterval(load, 30_000);
     return () => clearInterval(poll);
   }, []);
+
   useEffect(() => {
     if (!backupJobs.some((job) => job.status === 'running')) return;
     const timer = window.setInterval(() => {
@@ -333,11 +357,13 @@ export function SettingsPage() {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [backupJobs]);
+
   const updateProfile = (key: keyof NonNullable<Settings['store.profile']>, value: string) =>
     setSettings((current) => ({
       ...current,
       'store.profile': { ...current['store.profile'], [key]: value },
     }));
+
   const updateHeaderText = (
     key: keyof NonNullable<NonNullable<Settings['store.profile']>['header']>,
     value: string,
@@ -349,6 +375,7 @@ export function SettingsPage() {
         header: { ...(current['store.profile']?.header ?? {}), [key]: value },
       },
     }));
+
   const updateSeoText = (
     key: keyof NonNullable<NonNullable<Settings['store.profile']>['seo']>,
     value: string,
@@ -360,9 +387,22 @@ export function SettingsPage() {
         seo: { ...(current['store.profile']?.seo ?? {}), [key]: value },
       },
     }));
+
+  const insertSmsVar = (token: string) => {
+    setSettings((current) => ({
+      ...current,
+      'sms.templates': {
+        ...current['sms.templates'],
+        invoice: `${current['sms.templates']?.invoice ?? ''}${token}`,
+      },
+    }));
+  };
+
   const sendTest = async () => {
-    if (!testMessage.trim() || (testChannel === 'sms' && !isValidIranMobile(testMobile)))
-      return setMessage('برای تست، متن و مقصد معتبر وارد کنید.');
+    if (!testMessage.trim() || (testChannel === 'sms' && !isValidIranMobile(testMobile))) {
+      setMessage('برای تست، متن و مقصد معتبر وارد کنید.');
+      return;
+    }
     setTestSending(true);
     try {
       await api('/notifications/test', {
@@ -380,6 +420,7 @@ export function SettingsPage() {
       setTestSending(false);
     }
   };
+
   const runBackup = async () => {
     setBackupRunning(true);
     try {
@@ -407,7 +448,7 @@ export function SettingsPage() {
   const saveGithubConfig = async () => {
     if (!githubCfg) return;
     try {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         enabled: githubCfg.enabled,
         repo: githubCfg.repo,
         branch: githubCfg.branch,
@@ -460,12 +501,14 @@ export function SettingsPage() {
       setGithubChecking(false);
     }
   };
+
   const runGithubBackup = async () => {
     setGithubRunning(true);
     try {
-      const result = await api<{ data: { file: string; url: string; sizeMB: number } }>('/settings/github-backup/run', {
-        method: 'POST',
-      });
+      const result = await api<{ data: { file: string; url: string; sizeMB: number } }>(
+        '/settings/github-backup/run',
+        { method: 'POST' },
+      );
       setMessage(`بکاپ محصولات به گیت‌هاب ارسال شد: ${result.data.file} (${result.data.sizeMB}MB)`);
       void api<{ data: GithubBackupConfig }>('/settings/github-backup')
         .then((r) => setGithubCfg(r.data))
@@ -479,6 +522,7 @@ export function SettingsPage() {
       setGithubRunning(false);
     }
   };
+
   const inspectImport = async (file: File) => {
     setImportInspecting(true);
     setImportPreview(null);
@@ -502,13 +546,10 @@ export function SettingsPage() {
       setImportInspecting(false);
     }
   };
-  const restoreImport = async () => {
-    if (
-      !importFile ||
-      !importPreview ||
-      !window.confirm('این عملیات اطلاعات فعلی را جایگزین می‌کند. ادامه می‌دهید؟')
-    )
-      return;
+
+  const executeRestore = async () => {
+    if (!importFile || !importPreview) return;
+    setRestoreConfirmOpen(false);
     setImportRestoring(true);
     try {
       const body = new FormData();
@@ -523,6 +564,7 @@ export function SettingsPage() {
       setImportRestoring(false);
     }
   };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sliderBusy) return;
@@ -555,6 +597,7 @@ export function SettingsPage() {
       setMessage((error as Error).message);
     }
   };
+
   // Mirrors the website's fullMapUrl(): accepts the full iframe code, a bare
   // embed URL or a bare Google Maps pb code, exactly like the storefront.
   const mapInput = () =>
@@ -567,6 +610,7 @@ export function SettingsPage() {
     ) ||
     'https://www.openstreetmap.org/export/embed.html?bbox=46.06%2C36.94%2C46.16%2C37.00&layer=mapnik&marker=36.9692%2C46.1027';
   const mapIsEmbeddable = () => !mapInput() || Boolean(mapResolvedUrl().match(/^https?:\/\//));
+
   // Automatic OpenStreetMap embed centered on the store coordinates — used
   // when the operator picks «نقشهٔ خودکار» (Google embeds do not load for
   // every visitor, coordinates always render).
@@ -582,8 +626,12 @@ export function SettingsPage() {
 
   const [sliderBusy, setSliderBusy] = useState(false);
   const [assetBusy, setAssetBusy] = useState<'logo' | 'favicon' | null>(null);
+
   const uploadSiteAsset = async (kind: 'logo' | 'favicon', file: File | null) => {
-    if (!file) return setMessage('ابتدا یک فایل تصویر انتخاب کنید.');
+    if (!file) {
+      setMessage('ابتدا یک فایل تصویر انتخاب کنید.');
+      return;
+    }
     setAssetBusy(kind);
     try {
       const data = new FormData();
@@ -600,56 +648,96 @@ export function SettingsPage() {
       setAssetBusy(null);
     }
   };
+
   const clearSiteAsset = (kind: 'logo' | 'favicon') => {
     updateProfile(kind === 'logo' ? 'logoUrl' : 'faviconUrl', '');
     setMessage('برای حذف کامل، تنظیمات را ذخیره کنید.');
   };
 
-  if (loading)
+  if (loading) {
     return (
-      <section>
-        <div className="skeleton-block" />
-        <div className="skeleton-block" />
+      <section className="settings-workspace">
+        <header className="pw-header">
+          <div className="pw-header-title">
+            <span className="pw-header-emblem" aria-hidden="true">
+              <PwIcon name="settings" size={20} />
+            </span>
+            <div className="pw-header-text">
+              <span className="sw-eyebrow">مدیریت · پیکربندی</span>
+              <h1>تنظیمات سیستم</h1>
+              <p className="pw-header-sub">در حال بارگذاری پیکربندی فروشگاه و سیستم...</p>
+            </div>
+          </div>
+        </header>
+        <div className="sw-skeleton" />
+        <div className="sw-skeleton" />
       </section>
     );
+  }
 
-  if (loadFailed)
+  if (loadFailed) {
     return (
-      <section>
-        <h1>تنظیمات</h1>
-        <p className="field-error">
-          تنظیمات از سرور بارگذاری نشد؛ برای جلوگیری از بازنویسیٔ تصادفی مقادیر پیش‌فرض روی تنظیمات
-          واقعی، فرم نمایش داده نمی‌شود.
-        </p>
-        {message && <p className="muted">{message}</p>}
-        <button className="button-primary" onClick={() => window.location.reload()}>
-          تلاش دوباره
-        </button>
+      <section className="settings-workspace">
+        <header className="pw-header">
+          <div className="pw-header-title">
+            <span className="pw-header-emblem" aria-hidden="true">
+              <PwIcon name="settings" size={20} />
+            </span>
+            <div className="pw-header-text">
+              <span className="sw-eyebrow">مدیریت · پیکربندی</span>
+              <h1>تنظیمات سیستم</h1>
+              <p className="pw-header-sub">خطا در دریافت تنظیمات از سرور</p>
+            </div>
+          </div>
+        </header>
+        <div className="notice is-danger" role="alert">
+          <span className="pw-notice-body">
+            <PwIcon name="alert" size={16} />
+            <span>
+              تنظیمات از سرور بارگذاری نشد؛ برای جلوگیری از بازنویسیٔ تصادفی مقادیر پیش‌فرض روی
+              تنظیمات واقعی، فرم نمایش داده نمی‌شود.
+              {message ? ` (${message})` : ''}
+            </span>
+          </span>
+          <PwButton variant="secondary" size="sm" icon="refresh" onClick={() => window.location.reload()}>
+            تلاش دوباره
+          </PwButton>
+        </div>
       </section>
     );
+  }
 
-  const tabs = [
+  const tabs: Array<{
+    id: 'store' | 'map' | 'contact' | 'system';
+    label: string;
+    hint: string;
+    icon: PwIconName;
+  }> = [
     {
       id: 'store',
       label: 'اطلاعات فروشگاه',
-      hint: 'نام، تماس‌ها، ساعت کاری، لوگو و متن‌های سایت',
+      hint: 'نام، تماس‌ها، ساعت کاری، لوگو، سئو و متن‌های سایت',
+      icon: 'store',
     },
     {
       id: 'map',
       label: 'نقشه و مسیریابی',
       hint: 'نقشهٔ بخش تماس سایت و دکمهٔ مسیریابی موبایل',
+      icon: 'map-pin',
     },
     {
       id: 'contact',
       label: 'ارتباطات و پیامک',
-      hint: 'تلگرام، بله، قالب پیامک‌ها و تست ارسال',
+      hint: 'تلگرام، بله، قالب پیامک‌ها، صف و تست ارسال',
+      icon: 'sms',
     },
     {
       id: 'system',
       label: 'سیستم و پشتیبان',
-      hint: 'آستانهٔ انبار، پشتیبان‌گیری و صف پیام‌ها',
+      hint: 'آستانهٔ انبار، پشتیبان‌گیری محلی و GitHub',
+      icon: 'server',
     },
-  ] as const;
+  ];
   const activeTab = tabs.find((item) => item.id === tab) ?? tabs[0];
 
   // Live scheduler box: the polled status when available, otherwise the config
@@ -675,102 +763,510 @@ export function SettingsPage() {
         }
       : null);
 
+  const configuredChannelsCount = integrationHealth
+    ? (['sms', 'telegram', 'bale'] as const).filter(
+        (ch) => integrationHealth.channels[ch]?.configured,
+      ).length
+    : 0;
+  const showPrices = settings['store.pricing']?.showPrices ?? false;
+  const hasCoords = Boolean(settings['store.profile']?.navLat && settings['store.profile']?.navLng);
+  const isErrorMessage =
+    /نامعتبر|ناموفق|نشد|خطا|وارد کنید|مناسب نیست/.test(message);
+
+  const seoPreviewTitle =
+    settings['store.profile']?.seo?.title?.trim() || 'قطعات یدکی خودرو | فروشگاه سلیم‌وند';
+  const seoPreviewDesc =
+    settings['store.profile']?.seo?.description?.trim() ||
+    'کاتالوگ قطعات یدکی خودرو با اعلام وضعیت موجودی و برندهای موجود در میاندوآب.';
+
   return (
-    <section className="settings-page">
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">مدیریت</span>
-          <h1>تنظیمات سیستم</h1>
-          <p className="muted">{activeTab.hint}</p>
+    <section className="settings-workspace">
+      {/* 1) Unified Workspace Header */}
+      <header className="pw-header">
+        <div className="pw-header-title">
+          <span className="pw-header-emblem" aria-hidden="true">
+            <PwIcon name="settings" size={20} />
+          </span>
+          <div className="pw-header-text">
+            <span className="sw-eyebrow">
+              <span>مدیریت</span>
+              <span className="sw-eyebrow-sep">·</span>
+              <span>پیکربندی فروشگاه و سیستم</span>
+            </span>
+            <h1>تنظیمات سیستم</h1>
+            <p className="pw-header-sub">{activeTab.hint}</p>
+          </div>
         </div>
-        <button className="button-primary" form="settings-form" disabled={sliderBusy}>
-          ✓ ذخیره تنظیمات
-        </button>
-      </div>
-      {message && <div className="notice">{message}</div>}
-      <nav className="settings-tabs" aria-label="بخش‌های تنظیمات">
-        {tabs.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            className={tab === item.id ? 'active' : ''}
+
+        <div className="pw-header-actions">
+          <PwButton
+            type="submit"
+            form="settings-form"
+            variant="primary"
+            icon="check-circle"
             disabled={sliderBusy}
-            onClick={() => setTab(item.id)}
-            aria-current={tab === item.id ? 'true' : undefined}
           >
-            <b>{item.label}</b>
-            <small>{item.hint}</small>
-          </button>
-        ))}
+            {sliderBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
+          </PwButton>
+        </div>
+      </header>
+
+      {/* Notice */}
+      {message && (
+        <div className={`notice ${isErrorMessage ? 'is-danger' : 'is-ok'}`} role={isErrorMessage ? 'alert' : 'status'}>
+          <span className="pw-notice-body">
+            <PwIcon name={isErrorMessage ? 'alert' : 'check-circle'} size={16} />
+            <span>{message}</span>
+          </span>
+          <PwIconButton icon="x" size="xs" label="بستن پیام" onClick={() => setMessage('')} />
+        </div>
+      )}
+
+      {/* 2) Unified 4-card Configuration Health KPI Strip (clickable quick jump) */}
+      <section className="pw-kpis" aria-label="خلاصهٔ وضعیت تنظیمات">
+        <PwKpiCard
+          icon="store"
+          tone="brand"
+          label="فروشگاه و قیمت‌ها"
+          value={settings['store.profile']?.name?.trim() || 'فروشگاه سلیم‌وند'}
+          hint={showPrices ? 'نمایش قیمت در سایت: فعال' : 'قیمت‌ها: فقط با استعلام'}
+          onClick={() => setTab('store')}
+        />
+        <PwKpiCard
+          icon="sms"
+          tone={(queue?.failed ?? 0) > 0 ? 'warn' : 'ok'}
+          label="پیام‌رسان‌ها و صف"
+          value={
+            integrationHealth
+              ? `${formatPersianNumber(configuredChannelsCount)} از ۳ کانال فعال`
+              : 'در حال بررسی'
+          }
+          hint={
+            queue
+              ? `در انتظار: ${formatPersianNumber(queue.waiting)} · ناموفق: ${formatPersianNumber(queue.failed)}`
+              : 'وضعیت پیامک، تلگرام و بله'
+          }
+          alert={(queue?.failed ?? 0) > 0}
+          onClick={() => setTab('contact')}
+        />
+        <PwKpiCard
+          icon="database"
+          tone={backupStatus?.status === 'failed' || ghStatus?.lastRunStatus === 'failed' ? 'warn' : 'ok'}
+          label="پشتیبان و زمان‌بند"
+          value={
+            ghStatus?.enabled
+              ? ghStatus.schedulerAlive
+                ? 'بکاپ GitHub فعال'
+                : 'نیازمند بررسی زمان‌بند'
+              : backupStatus?.status === 'success'
+                ? 'آخرین بکاپ موفق'
+                : 'پشتیبان دستی/خودکار'
+          }
+          hint={
+            ghStatus?.lastRunAt
+              ? `آخرین بکاپ GitHub: ${relativeTime(ghStatus.lastRunAt)}`
+              : backupStatus?.createdAt
+                ? `آخرین بکاپ سرور: ${relativeTime(backupStatus.createdAt)}`
+                : 'هنوز بکاپی ثبت نشده'
+          }
+          alert={backupStatus?.status === 'failed' || (ghStatus?.enabled && !ghStatus.schedulerAlive)}
+          onClick={() => setTab('system')}
+        />
+        <PwKpiCard
+          icon="map-pin"
+          tone="brand"
+          label="نقشه و مسیریابی"
+          value={mapSource() === 'coords' ? 'نقشهٔ خودکار مختصات' : 'نقشهٔ کد iframe'}
+          hint={hasCoords ? 'مختصات مسیریابی ثبت شده' : 'مختصات مسیریابی خالی است'}
+          onClick={() => setTab('map')}
+        />
+      </section>
+
+      {/* 3) Unified Navigation Tabs */}
+      <nav className="pw-nav-bar" aria-label="بخش‌های تنظیمات">
+        <div className="pw-nav-tabs">
+          {tabs.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={`pw-nav-tab ${tab === item.id ? 'is-active' : ''}`.trim()}
+              disabled={sliderBusy}
+              onClick={() => setTab(item.id)}
+              aria-current={tab === item.id ? 'true' : undefined}
+            >
+              <PwIcon name={item.icon} size={15} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+        <span className="pw-nav-hint">{activeTab.hint}</span>
       </nav>
-      <form id="settings-form" className="settings-grid" onSubmit={submit}>
+
+      {/* 4) Settings Form */}
+      <form id="settings-form" className="sw-form" onSubmit={submit}>
+        {/* TAB 1: STORE */}
         {tab === 'store' && (
           <>
-            <fieldset>
-              <legend>مشخصات فروشگاه</legend>
-              <div className="two-fields">
-                <label>
-                  نام فروشگاه
-                  <input
-                    value={settings['store.profile']?.name ?? ''}
-                    onChange={(e) => updateProfile('name', e.target.value)}
-                  />
-                </label>
-                <label>
-                  شماره‌های تماس (با «،» جدا کنید)
-                  <input
-                    value={settings['store.profile']?.phones ?? ''}
-                    onChange={(e) => updateProfile('phones', e.target.value)}
-                    placeholder="۰۹۱۲...، ۰۴۴..."
-                  />
-                </label>
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="store" size={17} />
+                  </span>
+                  <div>
+                    <h2>مشخصات فروشگاه و متن‌های هدر سایت</h2>
+                    <p>اطلاعات تماس، ساعات کاری، روش‌های ارسال، شبکهٔ اجتماعی و تیترهای صفحهٔ اصلی</p>
+                  </div>
+                </div>
               </div>
-              <label>
-                آدرس
-                <input
-                  value={settings['store.profile']?.address ?? ''}
-                  onChange={(e) => updateProfile('address', e.target.value)}
-                />
-              </label>
-              <div className="two-fields">
-                <label>
-                  شروع کار
-                  <input
-                    type="time"
-                    value={settings['store.profile']?.open ?? ''}
-                    onChange={(e) => updateProfile('open', e.target.value)}
-                  />
-                </label>
-                <label>
-                  پایان کار
-                  <input
-                    type="time"
-                    value={settings['store.profile']?.close ?? ''}
-                    onChange={(e) => updateProfile('close', e.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="two-fields">
-                <label>
-                  روش‌های ارسال شهرستان (با «،» جدا کنید)
-                  <input
-                    value={settings['store.profile']?.shippingMethods ?? ''}
-                    onChange={(e) => updateProfile('shippingMethods', e.target.value)}
-                    placeholder="باربری، پست پیشتاز، اتوبار"
-                  />
-                </label>
-                <label>
-                  اینستاگرام
-                  <input
-                    dir="ltr"
-                    value={settings['store.profile']?.instagram ?? ''}
-                    onChange={(e) => updateProfile('instagram', e.target.value)}
-                    placeholder="https://instagram.com/..."
-                  />
-                </label>
-              </div>
+              <div className="pw-panel-body">
+                <div className="pw-field-grid">
+                  <label className="pw-field">
+                    <span>نام فروشگاه</span>
+                    <input
+                      value={settings['store.profile']?.name ?? ''}
+                      onChange={(e) => updateProfile('name', e.target.value)}
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>شماره‌های تماس (با «،» جدا کنید)</span>
+                    <input
+                      value={settings['store.profile']?.phones ?? ''}
+                      onChange={(e) => updateProfile('phones', e.target.value)}
+                      placeholder="۰۹۱۲...، ۰۴۴..."
+                    />
+                  </label>
+                  <label className="pw-field pw-field--full">
+                    <span>آدرس فروشگاه</span>
+                    <input
+                      value={settings['store.profile']?.address ?? ''}
+                      onChange={(e) => updateProfile('address', e.target.value)}
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>ساعت شروع کار</span>
+                    <input
+                      type="time"
+                      value={settings['store.profile']?.open ?? ''}
+                      onChange={(e) => updateProfile('open', e.target.value)}
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>ساعت پایان کار</span>
+                    <input
+                      type="time"
+                      value={settings['store.profile']?.close ?? ''}
+                      onChange={(e) => updateProfile('close', e.target.value)}
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>روش‌های ارسال شهرستان (با «،» جدا کنید)</span>
+                    <input
+                      value={settings['store.profile']?.shippingMethods ?? ''}
+                      onChange={(e) => updateProfile('shippingMethods', e.target.value)}
+                      placeholder="باربری، پست پیشتاز، اتوبار"
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>صفحهٔ اینستاگرام</span>
+                    <input
+                      dir="ltr"
+                      value={settings['store.profile']?.instagram ?? ''}
+                      onChange={(e) => updateProfile('instagram', e.target.value)}
+                      placeholder="https://instagram.com/..."
+                    />
+                  </label>
+                </div>
+
                 <div className="header-texts">
-                  <small>موتور جستجو (SEO) — عنوان تب مرورگر و توضیح گوگل؛ خالی بماند، پیش‌فرض استفاده می‌شود</small>
+                  <div className="sw-subblock-head">
+                    <div>
+                      <strong>متن‌های هدر سایت</strong>
+                      <small>در صورت خالی گذاشتن هر مورد، متن پیش‌فرض فروشگاه استفاده می‌شود.</small>
+                    </div>
+                  </div>
+                  <div className="two-fields">
+                    <label>
+                      زیرنویس لوگو
+                      <input
+                        value={settings['store.profile']?.header?.tagline ?? ''}
+                        onChange={(e) => updateHeaderText('tagline', e.target.value)}
+                        placeholder="قطعات یدکی خودرو"
+                      />
+                    </label>
+                    <label>
+                      متن دکمهٔ هدر
+                      <input
+                        value={settings['store.profile']?.header?.cta ?? ''}
+                        onChange={(e) => updateHeaderText('cta', e.target.value)}
+                        placeholder="تماس سریع"
+                      />
+                    </label>
+                  </div>
+                  <div className="two-fields">
+                    <label>
+                      منو: کاتالوگ
+                      <input
+                        value={settings['store.profile']?.header?.navCatalog ?? ''}
+                        onChange={(e) => updateHeaderText('navCatalog', e.target.value)}
+                        placeholder="کاتالوگ"
+                      />
+                    </label>
+                    <label>
+                      منو: تصاویر فروشگاه
+                      <input
+                        value={settings['store.profile']?.header?.navVideo ?? ''}
+                        onChange={(e) => updateHeaderText('navVideo', e.target.value)}
+                        placeholder="تصاویر فروشگاه"
+                      />
+                    </label>
+                  </div>
+                  <div className="two-fields">
+                    <label>
+                      تیتر اصلی هدر
+                      <input
+                        value={settings['store.profile']?.header?.heroHeadline ?? ''}
+                        onChange={(e) => updateHeaderText('heroHeadline', e.target.value)}
+                        placeholder="قطعهٔ ماشینت رو پیدا کن، بقیه‌اش با ماست"
+                      />
+                    </label>
+                    <label>
+                      توضیح زیر تیتر هدر
+                      <input
+                        value={settings['store.profile']?.header?.heroSubheadline ?? ''}
+                        onChange={(e) => updateHeaderText('heroSubheadline', e.target.value)}
+                        placeholder="کاتالوگ قطعات یدکی خودرو"
+                      />
+                    </label>
+                  </div>
+                  <div className="two-fields">
+                    <label>
+                      عدد سابقه
+                      <input
+                        value={settings['store.profile']?.header?.experienceYears ?? ''}
+                        onChange={(e) => updateHeaderText('experienceYears', e.target.value)}
+                        placeholder="۱۸ سال"
+                      />
+                    </label>
+                    <label>
+                      توضیح سابقه
+                      <input
+                        value={settings['store.profile']?.header?.experienceLabel ?? ''}
+                        onChange={(e) => updateHeaderText('experienceLabel', e.target.value)}
+                        placeholder="سابقهٔ تأمین قطعات یدکی"
+                      />
+                    </label>
+                  </div>
+                  <div className="two-fields">
+                    <label>
+                      منو: تماس
+                      <input
+                        value={settings['store.profile']?.header?.navContact ?? ''}
+                        onChange={(e) => updateHeaderText('navContact', e.target.value)}
+                        placeholder="تماس"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="image" size={17} />
+                  </span>
+                  <div>
+                    <h2>لوگو، آیکون و نمایش قیمت‌ها در سایت</h2>
+                    <p>هویت بصری سایت عمومی و شیوهٔ نمایش قیمت محصولات</p>
+                  </div>
+                </div>
+                <PwBadge tone={showPrices ? 'ok' : 'neutral'}>
+                  {showPrices ? 'نمایش قیمت فعال' : 'فقط استعلام'}
+                </PwBadge>
+              </div>
+              <div className="pw-panel-body">
+                <label className="sw-switch-card">
+                  <input
+                    type="checkbox"
+                    checked={showPrices}
+                    onChange={(e) =>
+                      setSettings((current) => ({
+                        ...current,
+                        'store.pricing': {
+                          ...(current['store.pricing'] ?? {}),
+                          showPrices: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  <span>
+                    <b>نمایش قیمت محصولات در سایت</b>
+                    <small>
+                      خاموش: قیمت‌ها فقط با استعلام اعلام می‌شوند (حالت پیش‌فرض). روشن: ارزان‌ترین
+                      قیمت اقلام فعال هر محصول روی سایت نمایش داده می‌شود. هر محصول می‌تواند در تب
+                      «پایه و سئو» این حالت را بازنویسی کند.
+                    </small>
+                  </span>
+                </label>
+
+                <div className="sw-subblock">
+                  <div className="sw-subblock-head">
+                    <div>
+                      <strong>لوگو و آیکون سایت</strong>
+                      <small>
+                        فرمت‌های مجاز: PNG، JPG، WebP و ICO — حداکثر ۹۰۰ کیلوبایت. آیکون مربعی
+                        ۶۴×۶۴ یا فایل ico بهترین نتیجه را می‌دهد.
+                      </small>
+                    </div>
+                  </div>
+
+                  <div className="sw-assets-grid">
+                    <div className="sw-asset-card">
+                      <small>لوگوی سایت (هدر صفحهٔ اصلی و صفحات محصول)</small>
+                      <div className="sw-asset-preview">
+                        {settings['store.profile']?.logoUrl ? (
+                          <MediaImage src={settings['store.profile'].logoUrl} alt="لوگوی سایت" />
+                        ) : (
+                          <span>س</span>
+                        )}
+                      </div>
+                      <div className="sw-asset-controls">
+                        <input
+                          className="sw-file-input"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={(e) => void uploadSiteAsset('logo', e.target.files?.[0] ?? null)}
+                        />
+                        <div className="sw-asset-actions">
+                          <PwButton
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            icon="image"
+                            disabled={assetBusy === 'logo'}
+                            onClick={() => setPickerFor('logo')}
+                          >
+                            انتخاب از رسانه‌ها
+                          </PwButton>
+                          {settings['store.profile']?.logoUrl && (
+                            <PwButton
+                              type="button"
+                              variant="danger"
+                              size="xs"
+                              icon="trash"
+                              onClick={() => clearSiteAsset('logo')}
+                            >
+                              حذف
+                            </PwButton>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="sw-asset-card">
+                      <small>آیکون سایت (نشانک تب مرورگر)</small>
+                      <div className="sw-asset-preview is-sq">
+                        {settings['store.profile']?.faviconUrl ? (
+                          <MediaImage
+                            src={settings['store.profile'].faviconUrl}
+                            alt="آیکون سایت"
+                          />
+                        ) : (
+                          <span>س</span>
+                        )}
+                      </div>
+                      <div className="sw-asset-controls">
+                        <input
+                          className="sw-file-input"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/x-icon"
+                          onChange={(e) =>
+                            void uploadSiteAsset('favicon', e.target.files?.[0] ?? null)
+                          }
+                        />
+                        <div className="sw-asset-actions">
+                          <PwButton
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            icon="image"
+                            disabled={assetBusy === 'favicon'}
+                            onClick={() => setPickerFor('favicon')}
+                          >
+                            انتخاب از رسانه‌ها
+                          </PwButton>
+                          {settings['store.profile']?.faviconUrl && (
+                            <PwButton
+                              type="button"
+                              variant="danger"
+                              size="xs"
+                              icon="trash"
+                              onClick={() => clearSiteAsset('favicon')}
+                            >
+                              حذف
+                            </PwButton>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sw-visibility-box">
+                  <small>پس از ذخیره، این اطلاعات در سایت عمومی دیده می‌شود:</small>
+                  <ul>
+                    <li>
+                      تلفن‌ها در دکمهٔ «تماس سریع»، بخش تماس و صفحهٔ هر محصول:{' '}
+                      <b dir="ltr">{settings['store.profile']?.phones || 'ثبت نشده'}</b>
+                    </li>
+                    <li>آدرس و نقشه در بخش «تماس و آدرس» صفحهٔ اصلی و صفحات دسته‌بندی و خودرو</li>
+                    <li>لوگو در هدر سایت و آیکون در تب مرورگر (پس از آپلود و ذخیره)</li>
+                    <li>
+                      روش‌های ارسال در بخش تماس:{' '}
+                      <b>{settings['store.profile']?.shippingMethods || 'باربری و پست پیشتاز'}</b>
+                    </li>
+                    <li>
+                      ساعات کاری:{' '}
+                      <b>
+                        {settings['store.profile']?.open || '—'} تا{' '}
+                        {settings['store.profile']?.close || '—'}
+                      </b>
+                    </li>
+                    <li>
+                      تلگرام و بله در دکمه‌های تماس و فوتر سایت — در صورت خالی بودن، دکمه‌ها پنهان
+                      می‌شوند
+                    </li>
+                    <li>
+                      اسلایدر تصاویر فروشگاه در صفحهٔ اصلی و ویدئوی اختصاصی هر محصول در صفحهٔ آن
+                      محصول
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="globe" size={17} />
+                  </span>
+                  <div>
+                    <h2>سئو (SEO)، گوگل آنالیتیکس و سیاست‌های Merchant</h2>
+                    <p>عنوان و توضیح گوگل، تگ رهگیری Google Analytics و ساختار شرایط ارسال و مرجوعی</p>
+                  </div>
+                </div>
+              </div>
+              <div className="pw-panel-body">
+                <div className="sw-subblock">
+                  <div className="sw-subblock-head">
+                    <div>
+                      <strong>موتور جستجو (SEO)</strong>
+                      <small>عنوان تب مرورگر و توضیح متا؛ خالی بماند، مقادیر پیش‌فرض سایت استفاده می‌شود.</small>
+                    </div>
+                  </div>
                   <div className="two-fields">
                     <label>
                       عنوان تب مرورگر سایت (Title)
@@ -780,8 +1276,7 @@ export function SettingsPage() {
                         placeholder="قطعات یدکی خودرو | فروشگاه سلیم وند"
                       />
                       <small className="field-hint">
-                        همین متن در تب مرورگر و نتیجهٔ گوگل نمایش داده می‌شود. برای دیدن نتیجه، صفحهٔ
-                        سایت را یک‌بار رفرش کنید.
+                        پیشنهاد: ۳۰ تا ۶۰ نویسه ({formatPersianNumber((settings['store.profile']?.seo?.title ?? '').length)} نویسه)
                       </small>
                     </label>
                     <label>
@@ -792,878 +1287,1053 @@ export function SettingsPage() {
                         placeholder="کاتالوگ قطعات یدکی خودرو با اعلام وضعیت موجودی و برندهای موجود در میاندوآب."
                       />
                       <small className="field-hint">
-                        توضیحی که زیر نام سایت در نتایج جستجوی گوگل می‌آید (پیشنهاد: ۱۲۰ تا ۱۶۰ نویسه).
+                        پیشنهاد: ۱۲۰ تا ۱۶۰ نویسه ({formatPersianNumber((settings['store.profile']?.seo?.description ?? '').length)} نویسه)
                       </small>
                     </label>
                   </div>
+                  <div className="sw-serp-preview" aria-label="پیش‌نمایش در نتایج گوگل">
+                    <span className="sw-serp-label">پیش‌نمایش در نتایج جستجوی گوگل</span>
+                    <span className="sw-serp-title">{seoPreviewTitle}</span>
+                    <span className="sw-serp-url">https://salimvand.ir</span>
+                    <p className="sw-serp-desc">{seoPreviewDesc}</p>
+                  </div>
                 </div>
+
                 <GoogleTagSettingsEditor
                   value={settings['store.analytics'] ?? DEFAULT_GOOGLE_TAG_SETTINGS}
                   onChange={(value) =>
                     setSettings((current) => ({ ...current, 'store.analytics': value }))
                   }
                 />
+
                 <MerchantPoliciesSettingsEditor
                   value={settings['store.merchant_policies'] ?? DEFAULT_MERCHANT_POLICIES}
                   onChange={(value) =>
                     setSettings((current) => ({ ...current, 'store.merchant_policies': value }))
                   }
                 />
-              <div className="header-texts">
-                <small>متن‌های هدر سایت — خالی بماند، پیش‌فرض استفاده می‌شود</small>
-                <div className="two-fields">
-                  <label>
-                    زیرنویس لوگو
-                    <input
-                      value={settings['store.profile']?.header?.tagline ?? ''}
-                      onChange={(e) => updateHeaderText('tagline', e.target.value)}
-                      placeholder="قطعات یدکی خودرو"
-                    />
-                  </label>
-                  <label>
-                    متن دکمهٔ هدر
-                    <input
-                      value={settings['store.profile']?.header?.cta ?? ''}
-                      onChange={(e) => updateHeaderText('cta', e.target.value)}
-                      placeholder="تماس سریع"
-                    />
-                  </label>
-                </div>
-                <div className="two-fields">
-                  <label>
-                    منو: کاتالوگ
-                    <input
-                      value={settings['store.profile']?.header?.navCatalog ?? ''}
-                      onChange={(e) => updateHeaderText('navCatalog', e.target.value)}
-                      placeholder="کاتالوگ"
-                    />
-                  </label>
-                  <label>
-                    منو: تصاویر فروشگاه
-                    <input
-                      value={settings['store.profile']?.header?.navVideo ?? ''}
-                      onChange={(e) => updateHeaderText('navVideo', e.target.value)}
-                      placeholder="تصاویر فروشگاه"
-                    />
-                  </label>
-                </div>
-                <div className="two-fields">
-                  <label>
-                    تیتر اصلی هدر
-                    <input
-                      value={settings['store.profile']?.header?.heroHeadline ?? ''}
-                      onChange={(e) => updateHeaderText('heroHeadline', e.target.value)}
-                      placeholder="قطعهٔ ماشینت رو پیدا کن، بقیه‌اش با ماست"
-                    />
-                  </label>
-                  <label>
-                    توضیح زیر تیتر هدر
-                    <input
-                      value={settings['store.profile']?.header?.heroSubheadline ?? ''}
-                      onChange={(e) => updateHeaderText('heroSubheadline', e.target.value)}
-                      placeholder="کاتالوگ قطعات یدکی خودرو"
-                    />
-                  </label>
-                </div>
-                <div className="two-fields">
-                  <label>
-                    عدد سابقه
-                    <input
-                      value={settings['store.profile']?.header?.experienceYears ?? ''}
-                      onChange={(e) => updateHeaderText('experienceYears', e.target.value)}
-                      placeholder="۱۸ سال"
-                    />
-                  </label>
-                  <label>
-                    توضیح سابقه
-                    <input
-                      value={settings['store.profile']?.header?.experienceLabel ?? ''}
-                      onChange={(e) => updateHeaderText('experienceLabel', e.target.value)}
-                      placeholder="سابقهٔ تأمین قطعات یدکی"
-                    />
-                  </label>
-                </div>
-                <div className="two-fields">
-                  <label>
-                    منو: تماس
-                    <input
-                      value={settings['store.profile']?.header?.navContact ?? ''}
-                      onChange={(e) => updateHeaderText('navContact', e.target.value)}
-                      placeholder="تماس"
-                    />
-                  </label>
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="sliders" size={17} />
+                  </span>
+                  <div>
+                    <h2>اسلایدر تصاویر فروشگاه</h2>
+                    <p>مدیریت تصاویر افقی صفحهٔ اصلی فروشگاه</p>
+                  </div>
                 </div>
               </div>
-            </fieldset>
-            <StoreSliderEditor
-              value={settings['store.slider'] ?? { slides: [] }}
-              onBusyChange={setSliderBusy}
-              onChange={(value) => setSettings((current) => ({ ...current, 'store.slider': value }))}
-            />
-            <MiniAppSettingsEditor
-              value={settings['store.miniapp'] ?? DEFAULT_MINI_APP_SETTINGS}
-              onChange={(value) => setSettings((current) => ({ ...current, 'store.miniapp': value }))}
-            />
-            <fieldset>
-              <legend>قیمت‌ها در سایت</legend>
-              <label className="switch-row">
-                <input
-                  type="checkbox"
-                  checked={settings['store.pricing']?.showPrices ?? false}
-                  onChange={(e) =>
-                    setSettings((current) => ({
-                      ...current,
-                      'store.pricing': {
-                        ...(current['store.pricing'] ?? {}),
-                        showPrices: e.target.checked,
-                      },
-                    }))
-                  }
+              <div className="pw-panel-body">
+                <StoreSliderEditor
+                  value={settings['store.slider'] ?? { slides: [] }}
+                  onBusyChange={setSliderBusy}
+                  onChange={(value) => setSettings((current) => ({ ...current, 'store.slider': value }))}
                 />
-                نمایش قیمت محصولات در سایت
-              </label>
-              <p className="settings-help">
-                خاموش: قیمت‌ها فقط با استعلام اعلام می‌شوند (حالت پیش‌فرض). روشن: ارزان‌ترین قیمت
-                اقلام فعال هر محصول روی سایت نمایش داده می‌شود. هر محصول می‌تواند در تب «پایه و سئو»
-                این حالت را برای خودش بازنویسی کند (مطابق سایت / همیشه نمایش / همیشه پنهان).
-              </p>
-            </fieldset>
-            <fieldset>
-              <legend>لوگو و آیکون سایت</legend>
-              <div className="site-assets">
-                <div className="asset-field">
-                  <small>لوگوی سایت (هدر صفحهٔ اصلی و صفحات محصول)</small>
-                  <div className="asset-preview">
-                    {settings['store.profile']?.logoUrl ? (
-                      <MediaImage src={settings['store.profile'].logoUrl} alt="لوگوی سایت" />
-                    ) : (
-                      <span>س</span>
-                    )}
-                  </div>
-                  <div className="asset-actions">
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => void uploadSiteAsset('logo', e.target.files?.[0] ?? null)}
-                    />
-                    <button
-                      type="button"
-                      className="outline"
-                      disabled={assetBusy === 'logo'}
-                      onClick={() => setPickerFor('logo')}
-                    >
-                      انتخاب از رسانه‌ها
-                    </button>
-                    {settings['store.profile']?.logoUrl && (
-                      <button
-                        type="button"
-                        className="asset-clear outline"
-                        onClick={() => clearSiteAsset('logo')}
-                      >
-                        حذف
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="asset-field">
-                  <small>آیکون سایت (نشانک تب مرورگر)</small>
-                  <div className="asset-preview asset-preview-sq">
-                    {settings['store.profile']?.faviconUrl ? (
-                      <MediaImage src={settings['store.profile'].faviconUrl} alt="آیکون سایت" />
-                    ) : (
-                      <span>س</span>
-                    )}
-                  </div>
-                  <div className="asset-actions">
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/x-icon"
-                      onChange={(e) => void uploadSiteAsset('favicon', e.target.files?.[0] ?? null)}
-                    />
-                    <button
-                      type="button"
-                      className="outline"
-                      disabled={assetBusy === 'favicon'}
-                      onClick={() => setPickerFor('favicon')}
-                    >
-                      انتخاب از رسانه‌ها
-                    </button>
-                    {settings['store.profile']?.faviconUrl && (
-                      <button
-                        type="button"
-                        className="asset-clear outline"
-                        onClick={() => clearSiteAsset('favicon')}
-                      >
-                        حذف
-                      </button>
-                    )}
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="send" size={17} />
+                  </span>
+                  <div>
+                    <h2>مینی‌اپ فروشگاه در تلگرام و بله</h2>
+                    <p>کاتالوگ مشترک و دکمهٔ کانال برای پیام‌رسان‌ها</p>
                   </div>
                 </div>
               </div>
-              <p className="settings-help">
-                فرمت‌های مجاز: PNG، JPG، WebP و ICO — حداکثر ۹۰۰ کیلوبایت. لوگو به‌صورت مربعی در هدر
-                نمایش داده می‌شود؛ آیکون مربعی ۶۴×۶۴ یا فایل ico بهترین نتیجه را می‌دهد.
-              </p>
-              <div className="site-visibility">
-                <small>پس از ذخیره، این اطلاعات در سایت عمومی دیده می‌شود:</small>
-                <ul>
-                  <li>
-                    تلفن‌ها در دکمهٔ «تماس سریع»، بخش تماس و صفحهٔ هر محصول:{' '}
-                    <b dir="ltr">{settings['store.profile']?.phones || 'ثبت نشده'}</b>
-                  </li>
-                  <li>آدرس و نقشه در بخش «تماس و آدرس» صفحهٔ اصلی و صفحات دسته‌بندی و خودرو</li>
-                  <li>لوگو در هدر سایت و آیکون در تب مرورگر (پس از آپلود و ذخیره)</li>
-                  <li>
-                    روش‌های ارسال در بخش تماس:{' '}
-                    <b>{settings['store.profile']?.shippingMethods || 'باربری و پست پیشتاز'}</b>
-                  </li>
-                  <li>
-                    ساعات کاری:{' '}
-                    <b>
-                      {settings['store.profile']?.open || '—'} تا{' '}
-                      {settings['store.profile']?.close || '—'}
-                    </b>
-                  </li>
-                  <li>
-                    تلگرام و بله در دکمه‌های تماس و فوتر سایت — در صورت خالی بودن، دکمه‌ها پنهان
-                    می‌شوند
-                  </li>
-                  <li>اسلایدر تصاویر فروشگاه در صفحهٔ اصلی و ویدئوی اختصاصی هر محصول در صفحهٔ آن محصول</li>
-                </ul>
+              <div className="pw-panel-body">
+                <MiniAppSettingsEditor
+                  value={settings['store.miniapp'] ?? DEFAULT_MINI_APP_SETTINGS}
+                  onChange={(value) => setSettings((current) => ({ ...current, 'store.miniapp': value }))}
+                />
               </div>
-            </fieldset>
+            </article>
           </>
         )}
 
+        {/* TAB 2: MAP */}
         {tab === 'map' && (
-          <fieldset>
-            <legend>نقشه و مسیریابی</legend>
-            <div className="map-source-row" role="radiogroup" aria-label="منبع نقشهٔ سایت">
-              <label className={mapSource() === 'embed' ? 'active' : ''}>
-                <input
-                  type="radio"
-                  name="mapSource"
-                  checked={mapSource() === 'embed'}
-                  onChange={() => updateProfile('mapSource', 'embed')}
-                />
-                <span>
-                  <b>کد iframe نقشه</b>
-                  <small>کد جاسازی گوگل‌مپ یا هر سرویس دیگر را خودتان وارد می‌کنید</small>
-                </span>
-              </label>
-              <label className={mapSource() === 'coords' ? 'active' : ''}>
-                <input
-                  type="radio"
-                  name="mapSource"
-                  checked={mapSource() === 'coords'}
-                  onChange={() => updateProfile('mapSource', 'coords')}
-                />
-                <span>
-                  <b>نقشهٔ خودکار از مختصات</b>
-                  <small>
-                    همیشه نمایش داده می‌شود؛ مناسب وقتی iframe گوگل‌مپ برای بازدیدکننده باز نمی‌شود
-                  </small>
-                </span>
-              </label>
-            </div>
-            {mapSource() === 'embed' && (
-              <>
-                <label className="wide-row">
-                  کد یا لینک iframe نقشه (گوگل‌مپ یا هر سرویس دیگر)
-                  <textarea
-                    dir="ltr"
-                    rows={3}
-                    value={settings['store.profile']?.mapUrl ?? ''}
-                    onChange={(e) => updateProfile('mapUrl', e.target.value)}
-                    placeholder={`<iframe src="https://www.google.com/maps/embed?pb=..." ...></iframe>`}
-                  />
-                </label>
-                {!mapIsEmbeddable() && (
-                  <p className="settings-help map-warn">
-                    این لینک برای جاسازی مناسب نیست — لینک‌های اشتراکی گوگل‌مپ (maps.app.goo.gl یا
-                    /maps/place) داخل سایت باز نمی‌شوند. در گوگل‌مپ روی «اشتراک‌گذاری ← Embed a map»
-                    کلیک کنید و کل کد iframe را همین‌جا بچسبانید.
+          <>
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="map-pin" size={17} />
+                  </span>
+                  <div>
+                    <h2>منبع نقشهٔ سایت و پیش‌نمایش زنده</h2>
+                    <p>پس از ذخیره، همین نقشه در بخش «تماس و آدرس» صفحهٔ اصلی و صفحات عمومی نمایش داده می‌شود</p>
+                  </div>
+                </div>
+                <PwBadge tone={mapIsEmbeddable() ? 'ok' : 'warn'}>
+                  {mapIsEmbeddable() ? 'قابل نمایش' : 'نیازمند بررسی لینک'}
+                </PwBadge>
+              </div>
+              <div className="pw-panel-body">
+                <div className="sw-choice-cards" role="radiogroup" aria-label="منبع نقشهٔ سایت">
+                  <label className={`sw-choice-card ${mapSource() === 'embed' ? 'is-active' : ''}`.trim()}>
+                    <input
+                      type="radio"
+                      name="mapSource"
+                      checked={mapSource() === 'embed'}
+                      onChange={() => updateProfile('mapSource', 'embed')}
+                    />
+                    <span>
+                      <b>کد iframe نقشه</b>
+                      <small>کد جاسازی گوگل‌مپ یا هر سرویس دیگر را خودتان وارد می‌کنید</small>
+                    </span>
+                  </label>
+                  <label className={`sw-choice-card ${mapSource() === 'coords' ? 'is-active' : ''}`.trim()}>
+                    <input
+                      type="radio"
+                      name="mapSource"
+                      checked={mapSource() === 'coords'}
+                      onChange={() => updateProfile('mapSource', 'coords')}
+                    />
+                    <span>
+                      <b>نقشهٔ خودکار از مختصات</b>
+                      <small>
+                        همیشه نمایش داده می‌شود؛ مناسب وقتی iframe گوگل‌مپ برای بازدیدکننده باز نمی‌شود
+                      </small>
+                    </span>
+                  </label>
+                </div>
+
+                {mapSource() === 'embed' && (
+                  <label className="pw-field">
+                    <span>کد یا لینک iframe نقشه (گوگل‌مپ یا هر سرویس دیگر)</span>
+                    <textarea
+                      dir="ltr"
+                      rows={3}
+                      value={settings['store.profile']?.mapUrl ?? ''}
+                      onChange={(e) => updateProfile('mapUrl', e.target.value)}
+                      placeholder={`<iframe src="https://www.google.com/maps/embed?pb=..." ...></iframe>`}
+                    />
+                  </label>
+                )}
+
+                {mapSource() === 'embed' && !mapIsEmbeddable() && (
+                  <div className="notice is-warn" role="alert">
+                    <span className="pw-notice-body">
+                      <PwIcon name="alert" size={16} />
+                      <span>
+                        این لینک برای جاسازی مناسب نیست — لینک‌های اشتراکی گوگل‌مپ (maps.app.goo.gl
+                        یا /maps/place) داخل سایت باز نمی‌شوند. در گوگل‌مپ روی «اشتراک‌گذاری ← Embed a
+                        map» کلیک کنید و کل کد iframe را همین‌جا بچسبانید.
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                {mapSource() === 'coords' && (
+                  <p className="settings-help">
+                    نقشه از مختصات همین صفحه ساخته می‌شود
+                    {autoMapUrl() ? '' : ' — مختصات را در پایین همین بخش وارد کنید'}.
                   </p>
                 )}
-              </>
-            )}
-            {mapSource() === 'coords' && (
-              <p className="settings-help">
-                نقشه از مختصات همین صفحه ساخته می‌شود
-                {autoMapUrl() ? '' : ' — مختصات را در پایین همین بخش وارد کنید'}.
-              </p>
-            )}
-            <div className="map-preview">
-              <small>
-                پیش‌نمایش نقشهٔ سایت — پس از ذخیره، همین نقشه در بخش «تماس و آدرس» صفحهٔ اصلی و
-                صفحات عمومی نمایش داده می‌شود.
-              </small>
-              <div className="map-preview-frame">
-                <iframe
-                  title="پیش‌نمایش نقشه"
-                  src={activeMapUrl()}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
-              </div>
-            </div>
-            <div className="header-texts">
-              <label className="wide-row">
-                لینک مستقیم فروشگاه در گوگل‌مپ (دکمهٔ «مشاهده در گوگل‌مپ» و سئوی محلی)
-                <input
-                  dir="ltr"
-                  value={settings['store.profile']?.googleMapsUrl ?? ''}
-                  onChange={(e) => updateProfile('googleMapsUrl', e.target.value)}
-                  placeholder="https://maps.app.goo.gl/ZEqomRn36pcoajEg7"
-                />
-              </label>
-              <small>
-                مسیریابی موبایل — دکمهٔ «مسیریابی» کنار دکمهٔ تماس سریع نسخهٔ موبایل سایت
-              </small>
-              <div className="two-fields">
-                <label>
-                  عرض جغرافیایی فروشگاه (Latitude)
-                  <input
-                    dir="ltr"
-                    value={settings['store.profile']?.navLat ?? ''}
-                    onChange={(e) => updateProfile('navLat', e.target.value)}
-                    placeholder="36.9692"
+
+                <div className="sw-map-frame">
+                  <iframe
+                    title="پیش‌نمایش نقشه"
+                    src={activeMapUrl()}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
                   />
-                </label>
-                <label>
-                  طول جغرافیایی فروشگاه (Longitude)
-                  <input
-                    dir="ltr"
-                    value={settings['store.profile']?.navLng ?? ''}
-                    onChange={(e) => updateProfile('navLng', e.target.value)}
-                    placeholder="46.0885"
-                  />
-                </label>
+                </div>
               </div>
-              <label>
-                برنامهٔ مسیریابی
-                <select
-                  value={settings['store.profile']?.navApp ?? 'both'}
-                  onChange={(e) => updateProfile('navApp', e.target.value)}
-                >
-                  <option value="both">هر دو — بازدیدکننده انتخاب کند (نشان / بلد)</option>
-                  <option value="neshan">فقط نشان</option>
-                  <option value="balad">فقط بلد</option>
-                </select>
-              </label>
-              <small>
-                مختصات را از گوگل‌مپ کپی کنید: روی موقعیت فروشگاه راست‌کلیک → عدد اول Latitude و عدد
-                دوم Longitude است. سفر به‌صورت خودکار از موقعیت فعلی بازدیدکننده شروع می‌شود؛ اگر
-                مختصات خالی باشد دکمهٔ مسیریابی نمایش داده نمی‌شود.
-              </small>
-            </div>
-          </fieldset>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="navigation" size={17} />
+                  </span>
+                  <div>
+                    <h2>لینک گوگل‌مپ و مسیریابی موبایل</h2>
+                    <p>دکمهٔ «مشاهده در گوگل‌مپ»، سئوی محلی و دکمهٔ مسیریابی نسخهٔ موبایل</p>
+                  </div>
+                </div>
+                <PwBadge tone={hasCoords ? 'ok' : 'neutral'}>
+                  {hasCoords ? 'مختصات ثبت شده' : 'بدون مختصات'}
+                </PwBadge>
+              </div>
+              <div className="pw-panel-body">
+                <div className="pw-field-grid">
+                  <label className="pw-field pw-field--full">
+                    <span>لینک مستقیم فروشگاه در گوگل‌مپ (دکمهٔ «مشاهده در گوگل‌مپ» و سئوی محلی)</span>
+                    <input
+                      dir="ltr"
+                      value={settings['store.profile']?.googleMapsUrl ?? ''}
+                      onChange={(e) => updateProfile('googleMapsUrl', e.target.value)}
+                      placeholder="https://maps.app.goo.gl/ZEqomRn36pcoajEg7"
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>عرض جغرافیایی فروشگاه (Latitude)</span>
+                    <input
+                      dir="ltr"
+                      value={settings['store.profile']?.navLat ?? ''}
+                      onChange={(e) => updateProfile('navLat', e.target.value)}
+                      placeholder="36.9692"
+                    />
+                  </label>
+                  <label className="pw-field">
+                    <span>طول جغرافیایی فروشگاه (Longitude)</span>
+                    <input
+                      dir="ltr"
+                      value={settings['store.profile']?.navLng ?? ''}
+                      onChange={(e) => updateProfile('navLng', e.target.value)}
+                      placeholder="46.0885"
+                    />
+                  </label>
+                  <label className="pw-field pw-field--full">
+                    <span>برنامهٔ مسیریابی</span>
+                    <select
+                      value={settings['store.profile']?.navApp ?? 'both'}
+                      onChange={(e) => updateProfile('navApp', e.target.value)}
+                    >
+                      <option value="both">هر دو — بازدیدکننده انتخاب کند (نشان / بلد)</option>
+                      <option value="neshan">فقط نشان</option>
+                      <option value="balad">فقط بلد</option>
+                    </select>
+                  </label>
+                </div>
+                <p className="sw-hint">
+                  مختصات را از گوگل‌مپ کپی کنید: روی موقعیت فروشگاه راست‌کلیک → عدد اول Latitude و عدد
+                  دوم Longitude است. سفر به‌صورت خودکار از موقعیت فعلی بازدیدکننده شروع می‌شود؛ اگر
+                  مختصات خالی باشد دکمهٔ مسیریابی نمایش داده نمی‌شود.
+                </p>
+              </div>
+            </article>
+          </>
         )}
 
+        {/* TAB 3: CONTACT & SMS */}
         {tab === 'contact' && (
           <>
-            <fieldset>
-              <legend>پیام‌رسان‌ها</legend>
-              <div className="two-fields">
-                <label>
-                  لینک تلگرام
-                  <input
-                    dir="ltr"
-                    value={settings['integrations.telegram']?.link ?? ''}
-                    onChange={(e) =>
-                      setSettings((current) => ({
-                        ...current,
-                        'integrations.telegram': { link: e.target.value },
-                      }))
-                    }
-                    placeholder="https://t.me/..."
-                  />
-                </label>
-                <label>
-                  لینک کانال بله
-                  <input
-                    dir="ltr"
-                    value={settings['integrations.bale']?.link ?? ''}
-                    onChange={(e) =>
-                      setSettings((current) => ({
-                        ...current,
-                        'integrations.bale': { link: e.target.value },
-                      }))
-                    }
-                    placeholder="https://ble.ir/..."
-                  />
-                </label>
-              </div>
-              <p className="settings-help">
-                لینک تلگرام و بله در دکمه‌های تماس و فوتر سایت نمایش داده می‌شود؛ توکن ربات و chat
-                id فقط در Environment سرور نگهداری می‌شود.
-              </p>
-            </fieldset>
-            <fieldset>
-              <legend>قالب پیامک</legend>
-              <label>
-                قالب فاکتور
-                <textarea
-                  value={settings['sms.templates']?.invoice ?? ''}
-                  onChange={(e) =>
-                    setSettings((current) => ({
-                      ...current,
-                      'sms.templates': { ...current['sms.templates'], invoice: e.target.value },
-                    }))
-                  }
-                  placeholder={
-                    '{customer_name}\n\nفاکتور شماره {invoice_number} شما صادر شد\n\nمشاهده:\n{link}\n\nبا تشکر از خرید شما'
-                  }
-                  rows={4}
-                />
-              </label>
-              <p className="settings-help">
-                متغیرهای قابل استفاده: <code dir="ltr">{'{customer_name}'}</code>{' '}
-                <code dir="ltr">{'{invoice_number}'}</code> <code dir="ltr">{'{amount}'}</code>{' '}
-                <code dir="ltr">{'{link}'}</code> <code dir="ltr">{'{store}'}</code>. متغیر{' '}
-                <code dir="ltr">{'{customer_name}'}</code> به شکل «نام + عزیز» جایگذاری می‌شود و اگر
-                نام مشتری ثبت نشده باشد، «مشتری گرامی» قرار می‌گیرد. برای جدا کردن خطوط، بین آن‌ها
-                اینتر بزنید (خط خالی هم مجاز است). قالب خالی باشد، متن پیش‌فرض ارسال می‌شود. پیامک
-                فقط هنگام صدور فاکتور و ارسال مجدد (یادآوری بدهی) فرستاده می‌شود؛ با ثبت پرداخت،
-                پیامکی ارسال نمی‌شود.
-              </p>
-              <label className="switch-row">
-                <input
-                  type="checkbox"
-                  checked={settings['sms.templates']?.autoSend ?? false}
-                  onChange={(e) =>
-                    setSettings((current) => ({
-                      ...current,
-                      'sms.templates': { ...current['sms.templates'], autoSend: e.target.checked },
-                    }))
-                  }
-                />{' '}
-                ارسال خودکار لینک فاکتور
-              </label>
-            </fieldset>
-            <fieldset>
-              <legend>ارسال پیام آزمایشی</legend>
-              <div className="two-fields">
-                <label>
-                  provider
-                  <select value={testChannel} onChange={(e) => setTestChannel(e.target.value)}>
-                    <option value="sms">پیامک</option>
-                    <option value="telegram">تلگرام</option>
-                    <option value="bale">بله</option>
-                  </select>
-                </label>
-                {testChannel === 'sms' && (
-                  <label>
-                    شماره مقصد
-                    <input
-                      dir="ltr"
-                      placeholder="09123456789"
-                      value={testMobile}
-                      onChange={(e) => setTestMobile(e.target.value)}
-                    />
-                  </label>
-                )}
-              </div>
-              <label>
-                متن پیام
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  value={testMessage}
-                  onChange={(e) => setTestMessage(e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="outline"
-                disabled={testSending}
-                onClick={() => void sendTest()}
-              >
-                {testSending ? 'در حال ارسال...' : 'قرار دادن در صف تست'}
-              </button>
-              <p className="settings-help">
-                برای Telegram و Bale پیام به chat id تنظیم‌شده در Environment ارسال می‌شود.
-              </p>
-            </fieldset>
-            <fieldset>
-              <legend>صف پیام‌رسانی</legend>
-              <div className="queue-stats">
-                در انتظار: {queue ? formatPersianNumber(queue.waiting) : '—'} · فعال:{' '}
-                {queue ? formatPersianNumber(queue.active) : '—'} · انجام‌شده:{' '}
-                {queue ? formatPersianNumber(queue.completed) : '—'} · ناموفق:{' '}
-                {queue ? formatPersianNumber(queue.failed) : '—'}
-              </div>
-              {failedJobs.length ? (
-                failedJobs.map((job) => (
-                  <div className="queue-job" key={job.id}>
-                    <span>
-                      {job.type} · {formatPersianNumber(job.mobile ?? 'بدون شماره')}
-                      <small>
-                        {job.failedReason} · تلاش {formatPersianNumber(job.attemptsMade)}
-                      </small>
+            <div className="sw-grid-2">
+              <article className="pw-panel">
+                <div className="pw-panel-head">
+                  <div className="pw-panel-title">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="send" size={17} />
                     </span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await api(`/notifications/failed/${job.id}/retry`, { method: 'POST' });
-                          setFailedJobs((current) => current.filter((item) => item.id !== job.id));
-                          setMessage('ارسال مجدد در صف قرار گرفت.');
-                        } catch (error) {
-                          setMessage((error as Error).message);
-                        }
-                      }}
-                    >
-                      تلاش مجدد
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className="settings-help">پیام ناموفقی در صف وجود ندارد.</p>
-              )}
-            </fieldset>
-            <fieldset>
-              <legend>سلامت یکپارچه‌سازی‌ها</legend>
-              <div className="integration-health">
-                {(['sms', 'telegram', 'bale'] as const).map((channel) => {
-                  const item = integrationHealth?.channels[channel];
-                  return (
-                    <div key={channel}>
-                      <span>
-                        {channel === 'sms' ? 'پیامک' : channel === 'telegram' ? 'تلگرام' : 'بله'}
-                      </span>
-                      <b className={item?.configured ? 'status-chip' : 'low-stock'}>
-                        {item?.configured ? 'پیکربندی شده' : 'تنظیم نشده'}
-                      </b>
-                      <small>{item?.provider ?? '—'}</small>
+                    <div>
+                      <h2>پیام‌رسان‌ها و سلامت یکپارچه‌سازی‌ها</h2>
+                      <p>لینک‌های عمومی تلگرام و بله در سایت و وضعیت اتصال سرویس‌ها</p>
                     </div>
-                  );
-                })}
-              </div>
-              <p className="settings-help">
-                وضعیت بالا بدون نمایش کلیدها و اطلاعات محرمانه گزارش می‌شود.
-              </p>
-            </fieldset>
-          </>
-        )}
-
-        {tab === 'system' && (
-          <>
-          <fieldset>
-            <legend>انبار و پشتیبان‌گیری</legend>
-            <label>
-              آستانهٔ پیش‌فرض کمبود
-              <FaNumberInput
-                group={false}
-                value={String(settings['inventory.default_min_stock'] ?? 0)}
-                onChange={(plain) =>
-                  setSettings((current) => ({
-                    ...current,
-                    'inventory.default_min_stock': Number(plain || 0),
-                  }))
-                }
-              />
-            </label>
-            {backupStatus ? (
-              <div className="backup-status">
-                <b className={backupStatus.status === 'success' ? 'status-chip' : 'low-stock'}>
-                  {backupStatus.status === 'success' ? 'آخرین Backup موفق' : 'آخرین Backup ناموفق'}
-                </b>
-                <span>{new Date(backupStatus.createdAt).toLocaleString('fa-IR')}</span>
-                <small>
-                  {backupStatus.file || 'فایل ثبت نشده'} ·{' '}
-                  {backupStatus.encrypted ? 'رمزنگاری‌شده' : 'بدون رمزنگاری'}
-                </small>
-              </div>
-            ) : (
-              <p className="settings-help">هنوز وضعیت Backup ثبت نشده است.</p>
-            )}
-            <button
-              type="button"
-              className="outline"
-              disabled={backupRunning || backupJobs.some((job) => job.status === 'running')}
-              onClick={() => void runBackup()}
-            >
-              {backupRunning ? 'در حال آغاز…' : 'اجرای پشتیبان‌گیری اکنون'}
-            </button>
-            <label className="outline" style={{ display: 'inline-flex', cursor: 'pointer' }}>
-              {importInspecting ? 'در حال بررسی فایل…' : 'واردکردن فایل پشتیبان'}
-              <input
-                type="file"
-                accept=".tar.gz,.gpg"
-                hidden
-                disabled={importInspecting}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) {
-                    setImportFile(file);
-                    void inspectImport(file);
-                  }
-                  event.currentTarget.value = '';
-                }}
-              />
-            </label>
-            {importPreview && (
-              <div className="backup-status">
-                <b className="status-chip">Backup معتبر</b>
-                <span>{importPreview.filename}</span>
-                <small>
-                  {formatPersianNumber(importPreview.entries)} فایل · نسخهٔ{' '}
-                  {formatPersianNumber(importPreview.version ?? 0)} ·{' '}
-                  {importPreview.mediaIncluded ? 'رسانه دارد' : 'بدون رسانه'}
-                </small>
-                <p className="settings-help">
-                  Restore واقعی فقط با فعال‌سازی امن روی سرور اجرا می‌شود.
-                </p>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={importRestoring}
-                  onClick={() => void restoreImport()}
-                >
-                  {importRestoring ? 'در حال Restore…' : 'تأیید و Restore اطلاعات'}
-                </button>
-              </div>
-            )}
-            <label className="switch-row">
-              <input
-                type="checkbox"
-                checked={settings['backup.schedule']?.enabled ?? false}
-                onChange={(e) =>
-                  setSettings((current) => ({
-                    ...current,
-                    'backup.schedule': { enabled: e.target.checked },
-                  }))
-                }
-              />{' '}
-              پشتیبان‌گیری روزانه
-            </label>
-            {backupJobs.length > 0 && (
-              <div className="backup-jobs">
-                <h3>تاریخچه اجرا</h3>
-                {backupJobs.slice(0, 5).map((job) => (
-                  <div key={job.id}>
-                    <span>
-                      <b>
-                        {job.status === 'success'
-                          ? 'موفق'
-                          : job.status === 'running'
-                            ? 'در حال اجرا'
-                            : 'ناموفق'}
-                      </b>
-                      <small>{new Date(job.startedAt).toLocaleString('fa-IR')}</small>
-                    </span>
-                    <code>{job.file || job.error || `#${job.id}`}</code>
                   </div>
-                ))}
-              </div>
-            )}
-            <p className="settings-help">
-              فایل‌های پشتیبان پس از انتقال امن به مقصد خارجی از VPS حذف می‌شوند.
-            </p>
-          </fieldset>
+                  <PwBadge tone={configuredChannelsCount > 0 ? 'ok' : 'warn'}>
+                    {formatPersianNumber(configuredChannelsCount)} از ۳ فعال
+                  </PwBadge>
+                </div>
+                <div className="pw-panel-body">
+                  <div className="pw-field-grid">
+                    <label className="pw-field">
+                      <span>لینک تلگرام</span>
+                      <input
+                        dir="ltr"
+                        value={settings['integrations.telegram']?.link ?? ''}
+                        onChange={(e) =>
+                          setSettings((current) => ({
+                            ...current,
+                            'integrations.telegram': { link: e.target.value },
+                          }))
+                        }
+                        placeholder="https://t.me/..."
+                      />
+                    </label>
+                    <label className="pw-field">
+                      <span>لینک کانال بله</span>
+                      <input
+                        dir="ltr"
+                        value={settings['integrations.bale']?.link ?? ''}
+                        onChange={(e) =>
+                          setSettings((current) => ({
+                            ...current,
+                            'integrations.bale': { link: e.target.value },
+                          }))
+                        }
+                        placeholder="https://ble.ir/..."
+                      />
+                    </label>
+                  </div>
+                  <p className="sw-hint">
+                    لینک تلگرام و بله در دکمه‌های تماس و فوتر سایت نمایش داده می‌شود؛ توکن ربات و chat
+                    id فقط در Environment سرور نگهداری می‌شود.
+                  </p>
 
-          <fieldset>
-            <legend>پشتیبان‌گیری خودکار محصولات به GitHub (private)</legend>
-            <p className="settings-help">
-              هر {githubCfg?.intervalMinutes ?? 30} دقیقه یک فایل ZIP از محصولات (products.json + references.json {githubCfg?.includeImages ? '+ تصاویر' : 'بدون تصاویر'}) ساخته شده و با نام تاریخ و ساعت به ریپازیتوری خصوصی <code>khodehydro/salimvand-backup</code> پوش می‌شود. مسیر: <code>backups/YYYY/MM/DD/products[-noimg]-YYYY-MM-DD_HH-mm-ss.zip</code> بر اساس ساعت تهران. اگر حجم تصاویر زیاد شد، تیک تصاویر را بردارید تا بکاپ سبک‌تر شود.
-            </p>
-            {githubCfg ? (
-              <>
-                <label className="switch-row">
-                  <input
-                    type="checkbox"
-                    checked={githubCfg.enabled}
-                    onChange={(e) => setGithubCfg({ ...githubCfg, enabled: e.target.checked })}
-                  />{' '}
-                  فعال‌سازی بکاپ خودکار GitHub (هر {githubCfg.intervalMinutes} دقیقه)
-                </label>
-                <label className="switch-row">
-                  <input
-                    type="checkbox"
-                    checked={githubCfg.includeImages ?? true}
-                    onChange={(e) => setGithubCfg({ ...githubCfg, includeImages: e.target.checked })}
-                  />{' '}
-                  شامل تصاویر محصولات در بکاپ (اگر تصاویر زیاد شد تیک را بردارید تا بکاپ بدون تصویر و سبک‌تر باشد)
-                </label>
-                <div className="two-fields">
-                  <label>
-                    ریپازیتوری (owner/repo)
-                    <input
-                      dir="ltr"
-                      value={githubCfg.repo}
-                      onChange={(e) => setGithubCfg({ ...githubCfg, repo: e.target.value })}
-                      placeholder="khodehydro/salimvand-backup"
-                    />
-                  </label>
-                  <label>
-                    شاخه
-                    <input
-                      dir="ltr"
-                      value={githubCfg.branch}
-                      onChange={(e) => setGithubCfg({ ...githubCfg, branch: e.target.value })}
-                      placeholder="main"
-                    />
-                  </label>
+                  <div className="sw-subblock">
+                    <div className="sw-subblock-head">
+                      <div>
+                        <strong>وضعیت اتصال کانال‌ها</strong>
+                        <small>بدون نمایش کلیدها و اطلاعات محرمانه گزارش می‌شود.</small>
+                      </div>
+                    </div>
+                    <div className="sw-health-list">
+                      {(['sms', 'telegram', 'bale'] as const).map((channel) => {
+                        const item = integrationHealth?.channels[channel];
+                        return (
+                          <div className="sw-health-row" key={channel}>
+                            <span className="sw-health-meta">
+                              <b>
+                                {channel === 'sms' ? 'پیامک' : channel === 'telegram' ? 'تلگرام' : 'بله'}
+                              </b>
+                              <small>{item?.provider ?? 'سرویس پیش‌فرض'}</small>
+                            </span>
+                            <PwBadge tone={item?.configured ? 'ok' : 'danger'}>
+                              {item?.configured ? 'پیکربندی شده' : 'تنظیم نشده'}
+                            </PwBadge>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-                <div className="two-fields">
-                  <label>
-                    مسیر پوشه در ریپو
-                    <input
-                      dir="ltr"
-                      value={githubCfg.pathPrefix}
-                      onChange={(e) => setGithubCfg({ ...githubCfg, pathPrefix: e.target.value })}
-                      placeholder="backups"
-                    />
-                  </label>
-                  <label>
-                    بازه زمانی (دقیقه)
-                    <input
-                      type="number"
-                      min={5}
-                      max={1440}
-                      value={githubCfg.intervalMinutes}
-                      onChange={(e) => setGithubCfg({ ...githubCfg, intervalMinutes: Number(e.target.value) || 30 })}
-                    />
-                  </label>
+              </article>
+
+              <article className="pw-panel">
+                <div className="pw-panel-head">
+                  <div className="pw-panel-title">
+                    <span className={`pw-panel-icon ${(queue?.failed ?? 0) > 0 ? 'is-warn' : 'is-ok'}`.trim()}>
+                      <PwIcon name="history" size={17} />
+                    </span>
+                    <div>
+                      <h2>صف پیام‌رسانی</h2>
+                      <p>وضعیت زندهٔ صف ارسال و تلاش مجدد پیام‌های ناموفق</p>
+                    </div>
+                  </div>
                 </div>
-                <label>
-                  توکن GitHub (PAT با دسترسی repo) - خصوصی، نمایش داده نمی‌شود
-                  <input
-                    dir="ltr"
-                    type="password"
-                    value={githubTokenInput}
-                    onChange={(e) => setGithubTokenInput(e.target.value)}
-                    placeholder={githubCfg.hasToken ? `موجود: ${githubCfg.tokenMasked} - برای تغییر توکن جدید وارد کنید` : 'ghp_...'}
-                  />
-                  {githubCfg.hasToken && <small className="muted">توکن فعلی: {githubCfg.tokenMasked} - خالی بگذارید تا تغییر نکند</small>}
-                </label>
-                <div className="two-fields">
-                  <button type="button" className="button-primary" onClick={() => void saveGithubConfig()}>
-                    ذخیره تنظیمات GitHub
-                  </button>
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={githubRunning}
-                    onClick={() => void runGithubBackup()}
-                  >
-                    {githubRunning ? 'در حال ارسال...' : 'اجرای دستی بکاپ اکنون'}
-                  </button>
-                </div>
-                {(githubCfg.lastRunAt || githubCfg.lastFile) && (
-                  <div className="backup-status">
-                    <b className={githubCfg.lastStatus === 'success' ? 'status-chip' : 'low-stock'}>
-                      {githubCfg.lastStatus === 'success' ? 'آخرین ارسال موفق' : githubCfg.lastStatus === 'failed' ? 'آخرین ارسال ناموفق' : 'وضعیت'}
-                    </b>
-                    {githubCfg.lastRunAt && <span>{new Date(githubCfg.lastRunAt).toLocaleString('fa-IR')}</span>}
-                    {githubCfg.lastFile && <small dir="ltr">{githubCfg.lastFile}</small>}
-                    {githubCfg.lastError && <small className="low-stock">{githubCfg.lastError}</small>}
-                    {githubCfg.lastFile && githubCfg.lastStatus === 'success' && (
-                      <a
-                        className="row-action"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={`https://github.com/${githubCfg.repo}/blob/${githubCfg.branch}/${githubCfg.lastFile}`}
-                      >
-                        مشاهده در GitHub
-                      </a>
+                <div className="pw-panel-body">
+                  <div className="sw-mini-kpis">
+                    <div className="sw-mini-kpi">
+                      <small>در انتظار</small>
+                      <strong>{queue ? formatPersianNumber(queue.waiting) : '—'}</strong>
+                    </div>
+                    <div className="sw-mini-kpi">
+                      <small>فعال</small>
+                      <strong>{queue ? formatPersianNumber(queue.active) : '—'}</strong>
+                    </div>
+                    <div className="sw-mini-kpi">
+                      <small>انجام‌شده</small>
+                      <strong>{queue ? formatPersianNumber(queue.completed) : '—'}</strong>
+                    </div>
+                    <div className={`sw-mini-kpi ${(queue?.failed ?? 0) > 0 ? 'is-danger' : ''}`.trim()}>
+                      <small>ناموفق</small>
+                      <strong>{queue ? formatPersianNumber(queue.failed) : '—'}</strong>
+                    </div>
+                  </div>
+
+                  <div className="sw-subblock">
+                    <div className="sw-subblock-head">
+                      <div>
+                        <strong>پیام‌های ناموفق اخیر</strong>
+                        <small>در صورت بروز خطای ارسال، می‌توانید دوباره در صف قرار دهید.</small>
+                      </div>
+                    </div>
+                    {failedJobs.length ? (
+                      <div className="sw-health-list">
+                        {failedJobs.map((job) => (
+                          <div className="sw-failed-job" key={job.id}>
+                            <span>
+                              <b>
+                                {job.type} · {formatPersianNumber(job.mobile ?? 'بدون شماره')}
+                              </b>
+                              <small>
+                                {job.failedReason} · تلاش {formatPersianNumber(job.attemptsMade)}
+                              </small>
+                            </span>
+                            <PwButton
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              icon="refresh"
+                              onClick={async () => {
+                                try {
+                                  await api(`/notifications/failed/${job.id}/retry`, { method: 'POST' });
+                                  setFailedJobs((current) => current.filter((item) => item.id !== job.id));
+                                  setMessage('ارسال مجدد در صف قرار گرفت.');
+                                } catch (error) {
+                                  setMessage((error as Error).message);
+                                }
+                              }}
+                            >
+                              تلاش مجدد
+                            </PwButton>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="pw-empty">
+                        <span className="pw-empty-icon">
+                          <PwIcon name="check-circle" size={20} />
+                        </span>
+                        <strong>پیام ناموفقی در صف وجود ندارد</strong>
+                        <p>صف ارسال در وضعیت سالم قرار دارد.</p>
+                      </div>
                     )}
                   </div>
-                )}
-                  {ghStatus && (
-                    <div className="backup-scheduler" aria-live="polite">
-                      <div className="bs-row">
-                        <b>زمان‌بند خودکار</b>
-                        <span
-                          className={`status-chip ${ghStatus.schedulerAlive ? 'ok' : 'stale'}`}
-                          title={
-                            ghStatus.schedulerBootedAt
-                              ? `آخرین راه‌اندازی: ${new Date(ghStatus.schedulerBootedAt).toLocaleString('fa-IR')}`
-                              : undefined
-                          }
-                        >
-                          {ghStatus.enabled
-                            ? ghStatus.schedulerAlive
-                              ? 'فعال · در حال بررسی'
-                              : 'فعال اما بررسی نمی‌شود!'
-                            : 'خاموش'}
-                        </span>
-                      </div>
-                      <div className="bs-grid">
-                        <span>آخرین بررسی</span>
-                        <b>{relativeTime(ghStatus.lastTickAt)}</b>
-                        <span>اجرای بعدی</span>
-                        <b>{ghStatus.nextRunAt ? tehranTime(ghStatus.nextRunAt) : '—'}</b>
-                        <span>آخرین اجرا</span>
-                        <b>
-                          {ghStatus.lastRunAt
-                            ? `${relativeTime(ghStatus.lastRunAt)} (${
-                                ghStatus.lastTrigger === 'manual' ? 'دستی' : 'خودکار'
-                              })`
-                            : '—'}
-                        </b>
-                        <span>تعداد بررسی</span>
-                        <b>{(ghStatus.tickCount ?? 0).toLocaleString('fa-IR')}</b>
-                      </div>
-                      {ghStatus.enabled && ghStatus.lastSkipReason && !ghStatus.schedulerAlive && (
-                        <small className="low-stock">
-                          زمان‌بند در این لحظه پاس نمی‌دهد — سرویس API را بررسی کنید (journalctl -u
-                          salimvand-api).
-                        </small>
-                      )}
-                      {ghStatus.enabled && !ghStatus.schedulerOwnedHere && (
-                        <small className="muted">
-                          این پاسخ از پردازهٔ worker است؛ زمان‌بند فقط در سرویس salimvand-api اجرا
-                          می‌شود.
-                        </small>
-                      )}
+                </div>
+              </article>
+            </div>
+
+            <div className="sw-grid-2b">
+              <article className="pw-panel">
+                <div className="pw-panel-head">
+                  <div className="pw-panel-title">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="file-text" size={17} />
+                    </span>
+                    <div>
+                      <h2>قالب پیامک فاکتور</h2>
+                      <p>متن پیامک هنگام صدور فاکتور یا ارسال مجدد (یادآوری بدهی)</p>
+                    </div>
+                  </div>
+                  <PwBadge tone={settings['sms.templates']?.autoSend ? 'ok' : 'neutral'}>
+                    {settings['sms.templates']?.autoSend ? 'ارسال خودکار فعال' : 'ارسال دستی'}
+                  </PwBadge>
+                </div>
+                <div className="pw-panel-body">
+                  <label className="pw-field">
+                    <span>متن قالب پیامک</span>
+                    <textarea
+                      value={settings['sms.templates']?.invoice ?? ''}
+                      onChange={(e) =>
+                        setSettings((current) => ({
+                          ...current,
+                          'sms.templates': { ...current['sms.templates'], invoice: e.target.value },
+                        }))
+                      }
+                      placeholder={
+                        '{customer_name}\n\nفاکتور شماره {invoice_number} شما صادر شد\n\nمشاهده:\n{link}\n\nبا تشکر از خرید شما'
+                      }
+                      rows={5}
+                    />
+                  </label>
+
+                  <div className="sw-var-chips" aria-label="متغیرهای قابل استفاده">
+                    {SMS_VARS.map((v) => (
                       <button
                         type="button"
-                        className="outline"
-                        disabled={githubChecking}
-                        onClick={() => void checkGithubSchedule()}
+                        key={v.token}
+                        className="sw-var-chip"
+                        title={`افزودن ${v.label}`}
+                        onClick={() => insertSmsVar(v.token)}
                       >
-                        {githubChecking ? 'در حال بررسی…' : 'بررسی حالا (تست زمان‌بند)'}
+                        <span dir="ltr">{v.token}</span>
+                        <span>· {v.label}</span>
                       </button>
-                      <small className="muted">
-                        «بررسی حالا» همان تصمیمِ زمان‌بند را فوراً می‌گیرد: اگر وقتِ بکاپ رسیده باشد
-                        آرشیو را می‌سازد و علت را همین‌جا می‌نویسد.
-                      </small>
-                    </div>
-                  )}
-                {githubJobs.length > 0 && (
-                  <div className="backup-jobs">
-                    <h3>تاریخچه بکاپ GitHub</h3>
-                    {githubJobs.slice(0, 8).map((job) => (
-                      <div key={job.id}>
-                        <span>
-                          <b>{job.status === 'success' ? 'موفق' : job.status === 'running' ? 'در حال اجرا' : 'ناموفق'}</b>
-                          <small>{new Date(job.startedAt).toLocaleString('fa-IR')}</small>
-                        </span>
-                        <code dir="ltr">{job.file || job.error || `#${job.id}`}</code>
-                      </div>
                     ))}
                   </div>
-                )}
-                <p className="settings-help">
-                  برای ساخت توکن: GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token → تیک repo را بزنید. توکن را کپی و اینجا وارد کنید. ریپازیتوری <code>salimvand-backup</code> را private بسازید.
-                </p>
-              </>
-            ) : (
-              <p className="muted">در حال بارگذاری تنظیمات GitHub...</p>
-            )}
-          </fieldset>
+
+                  <label className="sw-switch-card">
+                    <input
+                      type="checkbox"
+                      checked={settings['sms.templates']?.autoSend ?? false}
+                      onChange={(e) =>
+                        setSettings((current) => ({
+                          ...current,
+                          'sms.templates': { ...current['sms.templates'], autoSend: e.target.checked },
+                        }))
+                      }
+                    />
+                    <span>
+                      <b>ارسال خودکار لینک فاکتور</b>
+                      <small>
+                        هنگام صدور فاکتور برای مشتری دارای شماره موبایل، لینک فاکتور به‌طور خودکار در
+                        صف پیامک قرار می‌گیرد. قالب خالی باشد، متن پیش‌فرض ارسال می‌شود.
+                      </small>
+                    </span>
+                  </label>
+                </div>
+              </article>
+
+              <article className="pw-panel">
+                <div className="pw-panel-head">
+                  <div className="pw-panel-title">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="sms" size={17} />
+                    </span>
+                    <div>
+                      <h2>ارسال پیام آزمایشی</h2>
+                      <p>بررسی سریع اتصال سرویس پیامک، تلگرام یا بله</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="pw-panel-body">
+                  <div className="pw-field-grid">
+                    <label className="pw-field">
+                      <span>کانال ارسال (provider)</span>
+                      <select value={testChannel} onChange={(e) => setTestChannel(e.target.value)}>
+                        <option value="sms">پیامک</option>
+                        <option value="telegram">تلگرام</option>
+                        <option value="bale">بله</option>
+                      </select>
+                    </label>
+                    {testChannel === 'sms' && (
+                      <label className="pw-field">
+                        <span>شماره موبایل مقصد</span>
+                        <input
+                          dir="ltr"
+                          placeholder="09123456789"
+                          value={testMobile}
+                          onChange={(e) => setTestMobile(e.target.value)}
+                        />
+                      </label>
+                    )}
+                    <label className="pw-field pw-field--full">
+                      <span>متن پیام آزمایشی</span>
+                      <textarea
+                        rows={3}
+                        maxLength={500}
+                        value={testMessage}
+                        onChange={(e) => setTestMessage(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="sw-btn-row">
+                    <PwButton
+                      type="button"
+                      variant="secondary"
+                      icon="send"
+                      disabled={testSending}
+                      onClick={() => void sendTest()}
+                    >
+                      {testSending ? 'در حال ارسال…' : 'قرار دادن در صف تست'}
+                    </PwButton>
+                  </div>
+                  <p className="sw-hint">
+                    برای Telegram و Bale پیام به chat id تنظیم‌شده در Environment ارسال می‌شود.
+                  </p>
+                </div>
+              </article>
+            </div>
           </>
         )}
 
+        {/* TAB 4: SYSTEM & BACKUP */}
+        {tab === 'system' && (
+          <>
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="database" size={17} />
+                  </span>
+                  <div>
+                    <h2>انبار و پشتیبان‌گیری سرور</h2>
+                    <p>آستانهٔ پیش‌فرض کمبود موجودی، بکاپ رمزنگاری‌شده و بازیابی فایل</p>
+                  </div>
+                </div>
+                <PwBadge tone={settings['backup.schedule']?.enabled ? 'ok' : 'neutral'}>
+                  {settings['backup.schedule']?.enabled ? 'زمان‌بند روزانه فعال' : 'زمان‌بند خاموش'}
+                </PwBadge>
+              </div>
+              <div className="pw-panel-body">
+                <div className="pw-field-grid">
+                  <label className="pw-field">
+                    <span>آستانهٔ پیش‌فرض کمبود موجودی</span>
+                    <FaNumberInput
+                      group={false}
+                      value={String(settings['inventory.default_min_stock'] ?? 0)}
+                      onChange={(plain) =>
+                        setSettings((current) => ({
+                          ...current,
+                          'inventory.default_min_stock': Number(plain || 0),
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="sw-switch-card" style={{ alignSelf: 'end' }}>
+                    <input
+                      type="checkbox"
+                      checked={settings['backup.schedule']?.enabled ?? false}
+                      onChange={(e) =>
+                        setSettings((current) => ({
+                          ...current,
+                          'backup.schedule': { enabled: e.target.checked },
+                        }))
+                      }
+                    />
+                    <span>
+                      <b>پشتیبان‌گیری روزانهٔ خودکار</b>
+                      <small>تهیهٔ نسخهٔ پشتیبان زمان‌بندی‌شده از داده‌ها و رسانه‌های فروشگاه</small>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="sw-subblock">
+                  {backupStatus ? (
+                    <div
+                      className={`sw-status-card ${backupStatus.status === 'success' ? 'is-ok' : 'is-danger'}`.trim()}
+                    >
+                      <div className="sw-status-head">
+                        <b className="sw-status-title">
+                          {backupStatus.status === 'success'
+                            ? 'آخرین Backup موفق'
+                            : 'آخرین Backup ناموفق'}
+                        </b>
+                        <PwBadge tone={backupStatus.status === 'success' ? 'ok' : 'danger'}>
+                          {new Date(backupStatus.createdAt).toLocaleString('fa-IR')}
+                        </PwBadge>
+                      </div>
+                      <span className="sw-status-sub">
+                        {backupStatus.file || 'فایل ثبت نشده'} ·{' '}
+                        {backupStatus.encrypted ? 'رمزنگاری‌شده' : 'بدون رمزنگاری'}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="settings-help">هنوز وضعیت Backup ثبت نشده است.</p>
+                  )}
+
+                  <div className="sw-btn-row">
+                    <PwButton
+                      type="button"
+                      variant="secondary"
+                      icon="database"
+                      disabled={backupRunning || backupJobs.some((job) => job.status === 'running')}
+                      onClick={() => void runBackup()}
+                    >
+                      {backupRunning ? 'در حال آغاز…' : 'اجرای پشتیبان‌گیری اکنون'}
+                    </PwButton>
+
+                    <label className="pw-btn pw-btn--secondary pw-btn--sm" style={{ cursor: 'pointer' }}>
+                      <PwIcon name="upload" size={15} />
+                      <span>{importInspecting ? 'در حال بررسی فایل…' : 'واردکردن فایل پشتیبان'}</span>
+                      <input
+                        type="file"
+                        accept=".tar.gz,.gpg"
+                        hidden
+                        disabled={importInspecting}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) {
+                            setImportFile(file);
+                            void inspectImport(file);
+                          }
+                          event.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {importPreview && (
+                    <div className="sw-status-card is-ok">
+                      <div className="sw-status-head">
+                        <b className="sw-status-title">Backup معتبر</b>
+                        <PwBadge tone="ok">آمادهٔ بازیابی</PwBadge>
+                      </div>
+                      <span className="sw-status-sub">
+                        {importPreview.filename} · {formatPersianNumber(importPreview.entries)} فایل · نسخهٔ{' '}
+                        {formatPersianNumber(importPreview.version ?? 0)} ·{' '}
+                        {importPreview.mediaIncluded ? 'رسانه دارد' : 'بدون رسانه'}
+                      </span>
+                      <p className="sw-hint">
+                        Restore واقعی فقط با فعال‌سازی امن روی سرور اجرا می‌شود.
+                      </p>
+                      <div className="sw-btn-row">
+                        <PwButton
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          icon="alert"
+                          disabled={importRestoring}
+                          onClick={() => setRestoreConfirmOpen(true)}
+                        >
+                          {importRestoring ? 'در حال Restore…' : 'تأیید و Restore اطلاعات'}
+                        </PwButton>
+                        <PwButton
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setImportPreview(null);
+                            setImportFile(null);
+                          }}
+                        >
+                          انصراف
+                        </PwButton>
+                      </div>
+                    </div>
+                  )}
+
+                  {backupJobs.length > 0 && (
+                    <div className="sw-subblock">
+                      <div className="sw-subblock-head">
+                        <div>
+                          <strong>تاریخچهٔ اجرای پشتیبان‌گیری</strong>
+                        </div>
+                      </div>
+                      <div className="sw-jobs-list">
+                        {backupJobs.slice(0, 5).map((job) => (
+                          <div className="sw-job-row" key={job.id}>
+                            <div className="sw-job-meta">
+                              <PwBadge
+                                tone={
+                                  job.status === 'success'
+                                    ? 'ok'
+                                    : job.status === 'running'
+                                      ? 'warn'
+                                      : 'danger'
+                                }
+                              >
+                                {job.status === 'success'
+                                  ? 'موفق'
+                                  : job.status === 'running'
+                                    ? 'در حال اجرا'
+                                    : 'ناموفق'}
+                              </PwBadge>
+                              <span>{new Date(job.startedAt).toLocaleString('fa-IR')}</span>
+                            </div>
+                            <code>{job.file || job.error || `#${job.id}`}</code>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="sw-hint">
+                    فایل‌های پشتیبان پس از انتقال امن به مقصد خارجی از VPS حذف می‌شوند.
+                  </p>
+                </div>
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="server" size={17} />
+                  </span>
+                  <div>
+                    <h2>پشتیبان‌گیری خودکار محصولات به GitHub (private)</h2>
+                    <p>
+                      هر {formatPersianNumber(githubCfg?.intervalMinutes ?? 30)} دقیقه یک فایل ZIP از محصولات (
+                      <span dir="ltr">products.json + references.json</span>{' '}
+                      {githubCfg?.includeImages ? '+ تصاویر' : 'بدون تصاویر'}) به ریپازیتوری خصوصی ارسال می‌شود.
+                    </p>
+                  </div>
+                </div>
+                {ghStatus && (
+                  <PwBadge
+                    tone={
+                      !ghStatus.enabled
+                        ? 'neutral'
+                        : ghStatus.schedulerAlive
+                          ? 'ok'
+                          : 'danger'
+                    }
+                  >
+                    {!ghStatus.enabled
+                      ? 'خاموش'
+                      : ghStatus.schedulerAlive
+                        ? 'فعال · در حال بررسی'
+                        : 'فعال اما متوقف'}
+                  </PwBadge>
+                )}
+              </div>
+              <div className="pw-panel-body">
+                {githubCfg ? (
+                  <>
+                    <div className="pw-field-grid">
+                      <label className="sw-switch-card pw-field--full">
+                        <input
+                          type="checkbox"
+                          checked={githubCfg.enabled}
+                          onChange={(e) => setGithubCfg({ ...githubCfg, enabled: e.target.checked })}
+                        />
+                        <span>
+                          <b>فعال‌سازی بکاپ خودکار GitHub (هر {formatPersianNumber(githubCfg.intervalMinutes)} دقیقه)</b>
+                          <small>
+                            مسیر پوش:{' '}
+                            <code dir="ltr">
+                              {githubCfg.pathPrefix || 'backups'}/YYYY/MM/DD/products-YYYY-MM-DD_HH-mm-ss.zip
+                            </code>{' '}
+                            بر اساس ساعت تهران
+                          </small>
+                        </span>
+                      </label>
+
+                      <label className="sw-switch-card pw-field--full">
+                        <input
+                          type="checkbox"
+                          checked={githubCfg.includeImages ?? true}
+                          onChange={(e) =>
+                            setGithubCfg({ ...githubCfg, includeImages: e.target.checked })
+                          }
+                        />
+                        <span>
+                          <b>شامل تصاویر محصولات در بکاپ</b>
+                          <small>
+                            اگر حجم تصاویر زیاد شد تیک را بردارید تا بکاپ بدون تصویر و سبک‌تر ساخته شود.
+                          </small>
+                        </span>
+                      </label>
+
+                      <label className="pw-field">
+                        <span>ریپازیتوری (owner/repo)</span>
+                        <input
+                          dir="ltr"
+                          value={githubCfg.repo}
+                          onChange={(e) => setGithubCfg({ ...githubCfg, repo: e.target.value })}
+                          placeholder="khodehydro/salimvand-backup"
+                        />
+                      </label>
+                      <label className="pw-field">
+                        <span>شاخه (Branch)</span>
+                        <input
+                          dir="ltr"
+                          value={githubCfg.branch}
+                          onChange={(e) => setGithubCfg({ ...githubCfg, branch: e.target.value })}
+                          placeholder="main"
+                        />
+                      </label>
+                      <label className="pw-field">
+                        <span>مسیر پوشه در ریپو</span>
+                        <input
+                          dir="ltr"
+                          value={githubCfg.pathPrefix}
+                          onChange={(e) => setGithubCfg({ ...githubCfg, pathPrefix: e.target.value })}
+                          placeholder="backups"
+                        />
+                      </label>
+                      <label className="pw-field">
+                        <span>بازه زمانی (دقیقه)</span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={1440}
+                          value={githubCfg.intervalMinutes}
+                          onChange={(e) =>
+                            setGithubCfg({
+                              ...githubCfg,
+                              intervalMinutes: Number(e.target.value) || 30,
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="pw-field pw-field--full">
+                        <span>توکن GitHub (PAT با دسترسی repo) — خصوصی، نمایش داده نمی‌شود</span>
+                        <input
+                          dir="ltr"
+                          type="password"
+                          value={githubTokenInput}
+                          onChange={(e) => setGithubTokenInput(e.target.value)}
+                          placeholder={
+                            githubCfg.hasToken
+                              ? `موجود: ${githubCfg.tokenMasked} - برای تغییر توکن جدید وارد کنید`
+                              : 'ghp_...'
+                          }
+                        />
+                        {githubCfg.hasToken && (
+                          <small className="sw-hint">
+                            توکن فعلی: <span dir="ltr">{githubCfg.tokenMasked}</span> — خالی بگذارید تا تغییر نکند.
+                          </small>
+                        )}
+                      </label>
+                    </div>
+
+                    <div className="sw-btn-row">
+                      <PwButton
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        icon="check-circle"
+                        onClick={() => void saveGithubConfig()}
+                      >
+                        ذخیره تنظیمات GitHub
+                      </PwButton>
+                      <PwButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        icon="upload"
+                        disabled={githubRunning}
+                        onClick={() => void runGithubBackup()}
+                      >
+                        {githubRunning ? 'در حال ارسال…' : 'اجرای دستی بکاپ اکنون'}
+                      </PwButton>
+                    </div>
+
+                    {(githubCfg.lastRunAt || githubCfg.lastFile) && (
+                      <div
+                        className={`sw-status-card ${githubCfg.lastStatus === 'success' ? 'is-ok' : githubCfg.lastStatus === 'failed' ? 'is-danger' : ''}`.trim()}
+                      >
+                        <div className="sw-status-head">
+                          <b className="sw-status-title">
+                            {githubCfg.lastStatus === 'success'
+                              ? 'آخرین ارسال موفق'
+                              : githubCfg.lastStatus === 'failed'
+                                ? 'آخرین ارسال ناموفق'
+                                : 'وضعیت آخرین ارسال'}
+                          </b>
+                          {githubCfg.lastRunAt && (
+                            <PwBadge tone={githubCfg.lastStatus === 'success' ? 'ok' : 'warn'}>
+                              {new Date(githubCfg.lastRunAt).toLocaleString('fa-IR')}
+                            </PwBadge>
+                          )}
+                        </div>
+                        {githubCfg.lastFile && (
+                          <span className="sw-status-sub" dir="ltr" style={{ textAlign: 'right' }}>
+                            {githubCfg.lastFile}
+                          </span>
+                        )}
+                        {githubCfg.lastError && (
+                          <span className="sw-status-sub" style={{ color: 'var(--sv-danger)' }}>
+                            {githubCfg.lastError}
+                          </span>
+                        )}
+                        {githubCfg.lastFile && githubCfg.lastStatus === 'success' && (
+                          <div>
+                            <a
+                              className="pw-btn pw-btn--secondary pw-btn--xs"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={`https://github.com/${githubCfg.repo}/blob/${githubCfg.branch}/${githubCfg.lastFile}`}
+                            >
+                              <PwIcon name="external-link" size={13} />
+                              <span>مشاهده در GitHub</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {ghStatus && (
+                      <div
+                        className={`sw-status-card ${ghStatus.enabled && !ghStatus.schedulerAlive ? 'is-danger' : ghStatus.enabled ? 'is-ok' : ''}`.trim()}
+                        aria-live="polite"
+                      >
+                        <div className="sw-status-head">
+                          <b className="sw-status-title">وضعیت زندهٔ زمان‌بند خودکار</b>
+                          <PwBadge tone={!ghStatus.enabled ? 'neutral' : ghStatus.schedulerAlive ? 'ok' : 'danger'}>
+                            {!ghStatus.enabled
+                              ? 'خاموش'
+                              : ghStatus.schedulerAlive
+                                ? 'فعال · در حال بررسی'
+                                : 'فعال اما بررسی نمی‌شود!'}
+                          </PwBadge>
+                        </div>
+                        <div className="sw-scheduler-grid">
+                          <div className="sw-mini-kpi">
+                            <small>آخرین بررسی</small>
+                            <strong>{relativeTime(ghStatus.lastTickAt)}</strong>
+                          </div>
+                          <div className="sw-mini-kpi">
+                            <small>اجرای بعدی</small>
+                            <strong>{ghStatus.nextRunAt ? tehranTime(ghStatus.nextRunAt) : '—'}</strong>
+                          </div>
+                          <div className="sw-mini-kpi">
+                            <small>آخرین اجرا</small>
+                            <strong>
+                              {ghStatus.lastRunAt
+                                ? `${relativeTime(ghStatus.lastRunAt)} (${ghStatus.lastTrigger === 'manual' ? 'دستی' : 'خودکار'})`
+                                : '—'}
+                            </strong>
+                          </div>
+                          <div className="sw-mini-kpi">
+                            <small>تعداد بررسی</small>
+                            <strong>{(ghStatus.tickCount ?? 0).toLocaleString('fa-IR')}</strong>
+                          </div>
+                        </div>
+                        {ghStatus.enabled && ghStatus.lastSkipReason && !ghStatus.schedulerAlive && (
+                          <span className="sw-status-sub" style={{ color: 'var(--sv-danger)' }}>
+                            زمان‌بند در این لحظه پاس نمی‌دهد — سرویس API را بررسی کنید (journalctl -u
+                            salimvand-api).
+                          </span>
+                        )}
+                        {ghStatus.enabled && !ghStatus.schedulerOwnedHere && (
+                          <span className="sw-status-sub">
+                            این پاسخ از پردازهٔ worker است؛ زمان‌بند فقط در سرویس salimvand-api اجرا
+                            می‌شود.
+                          </span>
+                        )}
+                        <div className="sw-btn-row">
+                          <PwButton
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            icon="refresh"
+                            disabled={githubChecking}
+                            onClick={() => void checkGithubSchedule()}
+                          >
+                            {githubChecking ? 'در حال بررسی…' : 'بررسی حالا (تست زمان‌بند)'}
+                          </PwButton>
+                        </div>
+                        <small className="sw-hint">
+                          «بررسی حالا» همان تصمیمِ زمان‌بند را فوراً می‌گیرد: اگر وقتِ بکاپ رسیده باشد
+                          آرشیو را می‌سازد و علت را همین‌جا می‌نویسد.
+                        </small>
+                      </div>
+                    )}
+
+                    {githubJobs.length > 0 && (
+                      <div className="sw-subblock">
+                        <div className="sw-subblock-head">
+                          <div>
+                            <strong>تاریخچهٔ بکاپ GitHub</strong>
+                          </div>
+                        </div>
+                        <div className="sw-jobs-list">
+                          {githubJobs.slice(0, 8).map((job) => (
+                            <div className="sw-job-row" key={job.id}>
+                              <div className="sw-job-meta">
+                                <PwBadge
+                                  tone={
+                                    job.status === 'success'
+                                      ? 'ok'
+                                      : job.status === 'running'
+                                        ? 'warn'
+                                        : 'danger'
+                                  }
+                                >
+                                  {job.status === 'success'
+                                    ? 'موفق'
+                                    : job.status === 'running'
+                                      ? 'در حال اجرا'
+                                      : 'ناموفق'}
+                                </PwBadge>
+                                <span>{new Date(job.startedAt).toLocaleString('fa-IR')}</span>
+                              </div>
+                              <code dir="ltr">{job.file || job.error || `#${job.id}`}</code>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="sw-hint">
+                      برای ساخت توکن: GitHub → Settings → Developer settings → Personal access tokens →
+                      Tokens (classic) → Generate new token → تیک repo را بزنید. ریپازیتوری{' '}
+                      <code dir="ltr">salimvand-backup</code> را private بسازید.
+                    </p>
+                  </>
+                ) : (
+                  <p className="sw-hint">در حال بارگذاری تنظیمات GitHub...</p>
+                )}
+              </div>
+            </article>
+          </>
+        )}
+
+        {/* Sticky Save Bar */}
         <div className="settings-save-bar">
-          <span>تغییرات پس از فشردن دکمهٔ ذخیره روی سایت اعمال می‌شود.</span>
-          <button type="submit" className="button-primary" disabled={sliderBusy}>
-            ✓ ذخیره تنظیمات
-          </button>
+          <span>تغییرات پس از فشردن دکمهٔ ذخیره روی سایت و پنل اعمال می‌شود.</span>
+          <PwButton type="submit" variant="primary" icon="check-circle" disabled={sliderBusy}>
+            {sliderBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
+          </PwButton>
         </div>
       </form>
+
+      {/* Media Picker Modal */}
       <MediaPicker
         open={pickerFor !== null}
         title={
@@ -1671,12 +2341,62 @@ export function SettingsPage() {
         }
         onClose={() => setPickerFor(null)}
         onSelect={(item: PickerItem) => {
-          if (!item.path.startsWith('/uploads/'))
-            return setMessage('این رسانه برای استفاده در سایت مناسب نیست.');
+          if (!item.path.startsWith('/uploads/')) {
+            setMessage('این رسانه برای استفاده در سایت مناسب نیست.');
+            return;
+          }
           updateProfile(pickerFor === 'logo' ? 'logoUrl' : 'faviconUrl', item.path);
           setMessage('انتخاب شد — برای اعمال روی سایت، تنظیمات را ذخیره کنید.');
         }}
       />
+
+      {/* In-app Restore Confirmation Modal */}
+      {restoreConfirmOpen && (
+        <PwModalBackdrop onClose={() => setRestoreConfirmOpen(false)} closeDisabled={importRestoring}>
+          <div
+            className="pw-modal pw-modal--sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="تأیید بازیابی پشتیبان"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pw-modal-head">
+              <div className="pw-modal-head-main">
+                <span className="pw-modal-head-icon">
+                  <PwIcon name="alert" size={18} />
+                </span>
+                <div>
+                  <h2>تأیید Restore اطلاعات</h2>
+                  <p>این عملیات اطلاعات فعلی را با فایل پشتیبان جایگزین می‌کند. ادامه می‌دهید؟</p>
+                </div>
+              </div>
+              <PwIconButton
+                icon="x"
+                label="بستن"
+                disabled={importRestoring}
+                onClick={() => setRestoreConfirmOpen(false)}
+              />
+            </div>
+            <div className="pw-modal-foot">
+              <PwButton
+                variant="ghost"
+                disabled={importRestoring}
+                onClick={() => setRestoreConfirmOpen(false)}
+              >
+                انصراف
+              </PwButton>
+              <PwButton
+                variant="danger"
+                icon="alert"
+                disabled={importRestoring}
+                onClick={() => void executeRestore()}
+              >
+                {importRestoring ? 'در حال Restore…' : 'بله، بازیابی کن'}
+              </PwButton>
+            </div>
+          </div>
+        </PwModalBackdrop>
+      )}
     </section>
   );
 }
