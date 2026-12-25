@@ -477,3 +477,23 @@
     max-width: 100%;
   }
 }
+
+/* ---- AI key pool (multi-key failover) ---- */
+.np-page .np-keys-head {
+  justify-content: space-between;
+}
+.np-page .np-key-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(180px, 1.6fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+}
+@media (max-width: 760px) {
+  .np-page .np-key-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

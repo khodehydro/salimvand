@@ -62,6 +62,7 @@ export class AiCopilotController {
         model: cfg.model ?? null,
         enabledForSeo: cfg.enabledForSeo,
         enabledForSearch: cfg.enabledForSearch,
+        keys: this.aiProvider.describeKeys(cfg),
       },
     };
   }

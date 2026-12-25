@@ -1,76 +1,213 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { resolveAiConfig, type AiConfig } from '../../common/config/ai-config';
+import {
+  maskKey,
+  resolveAiConfig,
+  type AiKeyEntry,
+  type AiProviderKind,
+  type ResolvedAiConfig,
+} from '../../common/config/ai-config';
+
+const DEFAULT_SYSTEM_PROMPT =
+  'تو دستیار تخصصی فروشگاه لوازم یدکی خودرو سلیم وند هستی. همیشه فارسی روان، دقیق، کوتاه و حرفه‌ای پاسخ بده.';
+
+const HOUR_MS = 60 * 60_000;
+
+export type AiFailure = {
+  status?: number;
+  retryAfterMs?: number;
+  message: string;
+  /** false = the request itself is wrong (bad model, bad payload); rotating keys cannot fix it. */
+  retryable: boolean;
+};
+
+type KeyState = { cooldownUntil: number; lastStatus?: number; lastError?: string; lastOkAt?: number };
+
+/**
+ * In-memory health of every API key. A rate-limited or exhausted key is parked
+ * for a cooldown and the next enabled key takes over. State is per-process,
+ * which is fine for this single API instance; it resets on restart.
+ */
+export class AiKeyPool {
+  private readonly states = new Map<string, KeyState>();
+
+  constructor(private readonly now: () => number = () => Date.now()) {}
+
+  /** Identity includes the key tail so replacing a key's secret resets its state. */
+  private stateKey(key: AiKeyEntry): string {
+    return `${key.id}:${key.apiKey.length}:${key.apiKey.slice(-4)}`;
+  }
+
+  private state(key: AiKeyEntry): KeyState {
+    const id = this.stateKey(key);
+    let state = this.states.get(id);
+    if (!state) {
+      state = { cooldownUntil: 0 };
+      this.states.set(id, state);
+    }
+    return state;
+  }
+
+  isCoolingDown(key: AiKeyEntry): boolean {
+    return this.state(key).cooldownUntil > this.now();
+  }
+
+  usable(keys: AiKeyEntry[]): AiKeyEntry[] {
+    return keys.filter((key) => key.enabled && !this.isCoolingDown(key));
+  }
+
+  markSuccess(key: AiKeyEntry): void {
+    const state = this.state(key);
+    state.cooldownUntil = 0;
+    state.lastStatus = undefined;
+    state.lastError = undefined;
+    state.lastOkAt = this.now();
+  }
+
+  markFailure(key: AiKeyEntry, failure: AiFailure): void {
+    const state = this.state(key);
+    state.lastStatus = failure.status;
+    state.lastError = failure.message;
+    state.cooldownUntil = this.now() + cooldownFor(failure);
+  }
+
+  peek(key: AiKeyEntry): Readonly<KeyState> & { cooling: boolean } {
+    const state = this.state(key);
+    return { ...state, cooling: state.cooldownUntil > this.now() };
+  }
+}
+
+export function isRetryableStatus(status?: number): boolean {
+  return status === undefined || status === 401 || status === 402 || status === 403 || status === 408 || status === 429 || status >= 500;
+}
+
+export function cooldownFor(failure: AiFailure): number {
+  if (!failure.retryable) return 0;
+  if (failure.status === 429) return failure.retryAfterMs ?? 60_000;
+  if (failure.status === 401 || failure.status === 402 || failure.status === 403) return HOUR_MS;
+  return 30_000;
+}
+
+function parseRetryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return Math.min(seconds * 1000, 6 * HOUR_MS);
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  const text = await response.text().catch(() => '');
+  try {
+    const body = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+    const message = typeof body.error === 'string' ? body.error : body.error?.message ?? body.message;
+    if (message) return `HTTP ${response.status}: ${message.slice(0, 160)}`;
+  } catch {
+    // Not JSON; fall through.
+  }
+  return `HTTP ${response.status}`;
+}
+
+type CompletionOptions = { systemPrompt?: string; jsonMode?: boolean; timeoutMs?: number };
+type CompletionResult = { text: string; source: 'ai'; model?: string; keyLabel: string };
 
 @Injectable()
 export class AiProviderService {
+  private readonly logger = new Logger(AiProviderService.name);
+  private readonly pool = new AiKeyPool();
+
   constructor(@Optional() private readonly prisma?: PrismaService) {}
 
-  async getConfig(): Promise<Required<Pick<AiConfig, 'provider' | 'enabledForSeo' | 'enabledForSearch'>> & AiConfig> {
+  async getConfig(): Promise<ResolvedAiConfig> {
     return resolveAiConfig(this.prisma?.setting);
   }
 
-  isExternalConfigured(config: AiConfig): boolean {
-    return Boolean(config.provider && config.provider !== 'local' && config.apiKey);
+  isExternalConfigured(config: Pick<ResolvedAiConfig, 'provider' | 'keyPool'>): boolean {
+    return Boolean(config.provider && config.provider !== 'local' && config.keyPool.some((key) => key.enabled));
   }
 
-  /** Generate completion via configured LLM provider (OpenAI / OpenAI-compatible / Gemini).
-   * Returns null when local mode or request fails, so callers fall back cleanly. */
-  async complete(
-    prompt: string,
-    options?: { systemPrompt?: string; jsonMode?: boolean; timeoutMs?: number },
-  ): Promise<{ text: string; source: 'ai' | 'local'; model?: string } | null> {
+  /** Per-key health for the admin panel. Never returns the raw secret. */
+  describeKeys(config: Pick<ResolvedAiConfig, 'keyPool'>) {
+    return config.keyPool.map((key) => {
+      const state = this.pool.peek(key);
+      let status: 'ready' | 'cooling' | 'disabled' | 'invalid' = 'ready';
+      if (!key.enabled) status = 'disabled';
+      else if (state.cooling) status = state.lastStatus === 401 || state.lastStatus === 403 ? 'invalid' : 'cooling';
+      else if (state.lastStatus === 401 || state.lastStatus === 403) status = 'invalid';
+      return {
+        id: key.id,
+        label: key.label,
+        maskedKey: maskKey(key.apiKey),
+        enabled: key.enabled,
+        status,
+        cooldownUntil: state.cooling ? new Date(state.cooldownUntil).toISOString() : null,
+        lastError: state.lastError ?? null,
+        lastOkAt: state.lastOkAt ? new Date(state.lastOkAt).toISOString() : null,
+      };
+    });
+  }
+
+  /**
+   * Generate a completion through the key pool. Keys are tried in priority order;
+   * a rate-limited, exhausted, invalid or unreachable key is parked and the next one
+   * is used. Returns null when every key fails, so callers fall back to the local engine.
+   */
+  async complete(prompt: string, options?: CompletionOptions): Promise<CompletionResult | null> {
     const config = await this.getConfig();
     if (!this.isExternalConfigured(config)) return null;
-    const timeoutMs = options?.timeoutMs ?? 12_000;
-    const systemPrompt =
-      options?.systemPrompt ??
-      'تو دستیار تخصصی فروشگاه لوازم یدکی خودرو سلیم وند هستی. همیشه فارسی روان، دقیق، کوتاه و حرفه‌ای پاسخ بده.';
 
-    try {
-      if (config.provider === 'gemini') {
-        const model = config.model || 'gemini-1.5-flash';
-        const baseUrl = (config.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-        const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey!)}`;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${prompt}` }] }],
-              generationConfig: {
-                temperature: 0.4,
-                maxOutputTokens: 800,
-                ...(options?.jsonMode ? { responseMimeType: 'application/json' } : {}),
-              },
-            }),
-          });
-          if (!response.ok) return null;
-          const body = (await response.json()) as {
-            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-          };
-          const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
-          return text ? { text, source: 'ai', model } : null;
-        } finally {
-          clearTimeout(timer);
-        }
+    for (const key of this.pool.usable(config.keyPool)) {
+      const outcome = await this.callOnce(config.provider, config, key.apiKey, prompt, options);
+      if (outcome.ok) {
+        this.pool.markSuccess(key);
+        return { text: outcome.text, source: 'ai', model: outcome.model, keyLabel: key.label };
       }
+      this.pool.markFailure(key, outcome.failure);
+      this.logger.warn(
+        `AI key "${key.label}" failed (${outcome.failure.status ?? 'network'}); ${outcome.failure.retryable ? 'switching to next key' : 'request error, stopping'}`,
+      );
+      if (!outcome.failure.retryable) break;
+    }
+    return null;
+  }
 
-      // OpenAI or OpenAI-compatible (e.g. AvalAI / Liara / Groq / OpenRouter / local vLLM)
-      const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-      const model = config.model || 'gpt-4o-mini';
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const response = await fetch(`${baseUrl}/chat/completions`, {
+  private async callOnce(
+    provider: AiProviderKind,
+    config: Pick<ResolvedAiConfig, 'baseUrl' | 'model'>,
+    apiKey: string,
+    prompt: string,
+    options?: CompletionOptions,
+  ): Promise<{ ok: true; text: string; model?: string } | { ok: false; failure: AiFailure }> {
+    const timeoutMs = options?.timeoutMs ?? 12_000;
+    const systemPrompt = options?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response: Response;
+      let model: string;
+      if (provider === 'gemini') {
+        model = config.model || 'gemini-1.5-flash';
+        const baseUrl = (config.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
+        const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        response = await fetch(url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${config.apiKey}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${prompt}` }] }],
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: 800,
+              ...(options?.jsonMode ? { responseMimeType: 'application/json' } : {}),
+            },
+          }),
+        });
+      } else {
+        // OpenAI, OpenAI-compatible (Arena API, AvalAI, OpenRouter, vLLM, …).
+        model = config.model || 'gpt-4o-mini';
+        const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+        response = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
           signal: controller.signal,
           body: JSON.stringify({
             model,
@@ -83,17 +220,39 @@ export class AiProviderService {
             ],
           }),
         });
-        if (!response.ok) return null;
-        const body = (await response.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const text = body.choices?.[0]?.message?.content?.trim();
-        return text ? { text, source: 'ai', model } : null;
-      } finally {
-        clearTimeout(timer);
       }
-    } catch {
-      return null;
+
+      if (!response.ok) {
+        const message = await readErrorMessage(response);
+        return {
+          ok: false,
+          failure: {
+            status: response.status,
+            retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
+            message,
+            retryable: isRetryableStatus(response.status),
+          },
+        };
+      }
+
+      const body = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text =
+        provider === 'gemini'
+          ? body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim()
+          : body.choices?.[0]?.message?.content?.trim();
+      if (!text) return { ok: false, failure: { message: 'پاسخ خالی از سرویس', retryable: true } };
+      return { ok: true, text, model };
+    } catch (error) {
+      const aborted = error instanceof Error && error.name === 'AbortError';
+      return {
+        ok: false,
+        failure: { message: aborted ? 'زمان پاسخ‌گویی تمام شد' : 'ارتباط با سرویس برقرار نشد', retryable: true },
+      };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -103,6 +262,7 @@ export class AiProviderService {
     provider: string;
     mode: 'ai' | 'local';
     model?: string;
+    keyLabel?: string;
     reply: string;
   }> {
     const config = await this.getConfig();
@@ -124,7 +284,8 @@ export class AiProviderService {
         provider: config.provider ?? 'local',
         mode: 'local',
         model: config.model,
-        reply: 'ارتباط با سرویس هوش مصنوعی برقرار نشد؛ کلید API و آدرس سرویس را بررسی کنید (سیستم همچنان با موتور داخلی فعال است).',
+        reply:
+          'هیچ‌یک از کلیدهای فعال پاسخ نداد (سهمیه تمام‌شده، محدودیت نرخ یا کلید نامعتبر). وضعیت هر کلید را ببینید؛ سیستم تا زمان رفع مشکل با موتور داخلی کار می‌کند.',
       };
     }
     return {
@@ -132,7 +293,8 @@ export class AiProviderService {
       provider: config.provider ?? 'openai',
       mode: 'ai',
       model: res.model,
-      reply: `اتصال با موفقیت برقرار شد (${res.model ?? config.provider}). پاسخ آزمایشی: ${res.text.slice(0, 80)}`,
+      keyLabel: res.keyLabel,
+      reply: `اتصال با موفقیت برقرار شد (${res.model ?? config.provider} از «${res.keyLabel}»). پاسخ آزمایشی: ${res.text.slice(0, 80)}`,
     };
   }
 }
