@@ -243,16 +243,6 @@ export default async function HomePage({
       <ActiveFlashSaleBanner initialCampaigns={flashSales} />
       <section className="catalog-section" id="catalog">
         {' '}
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">کاتالوگ قطعات</span>
-            <h2>قطعهٔ موردنظرت را پیدا کن</h2>
-            <p>{formatPersianNumber(products.total)} نتیجه · فیلترها در آدرس صفحه ذخیره می‌شوند</p>
-          </div>
-          <span className="price-note">
-            {info.pricing.showPrices ? 'قیمت‌های روز انبار' : 'قیمت فقط با استعلام'}
-          </span>
-        </div>
         <CatalogFilters key={query.toString()} filters={filters} params={params} />
         {products.items.length ? (
           <LoadMoreProducts
