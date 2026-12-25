@@ -2782,3 +2782,66 @@
   border-top: 1px dashed var(--sv-border);
 }
 
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ISSUE-INVOICE LAYOUT FIXES
+   The payment summary is an <aside>, so the global sidebar rules
+   (222px navy column, overflow:hidden, display:none on phones, 40px h2
+   margin) were applied to it and clipped the panel. Opt it out here.
+   ══════════════════════════════════════════════════════════════════════════ */
+.admin aside.inv-pos-side,
+.theme-dark .admin aside.inv-pos-side {
+  width: auto;
+  flex: none;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: block;
+  overflow: visible;
+  position: sticky;
+  top: 14px;
+}
+
+.admin aside.inv-pos-side h2 {
+  margin: 0;
+  color: inherit;
+}
+
+.admin aside.inv-pos-side .inv-summary-card {
+  margin: 0;
+}
+
+/* Customer row: the button column must not push the inputs past the edge. */
+.inv-cust-form {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.25fr) auto;
+}
+.inv-cust-form > * {
+  min-width: 0;
+}
+.inv-cust-form .pw-btn {
+  white-space: nowrap;
+}
+
+/* Payment method rows: the label never runs under the amount input. */
+.inv-pay-method-row {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) 118px;
+}
+.inv-pay-toggle {
+  min-width: 0;
+  overflow: hidden;
+}
+.inv-pay-label > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 980px) {
+  .admin aside.inv-pos-side,
+  .theme-dark .admin aside.inv-pos-side {
+    position: static;
+  }
+}
