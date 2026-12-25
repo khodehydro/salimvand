@@ -15,7 +15,13 @@ import * as QRCode from 'qrcode';
 import PDFDocument = require('pdfkit');
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createPublicShortCode, createPublicToken, hashPublicToken } from './public-token';
+import {
+  createPublicShortCode,
+  createPublicToken,
+  hashPublicToken,
+  openShortCode,
+  sealShortCode,
+} from './public-token';
 import { faText, ltrNumber } from './pdf-text';
 import { formatGroupedPersian, formatPersianNumber } from '@salimvand/shared';
 
@@ -186,6 +192,7 @@ export class InvoiceService {
           number,
           publicTokenHash: publicToken.hash,
           publicShortCodeHash: publicShortCode.hash,
+          publicShortCodeSealed: sealShortCode(publicShortCode.code),
           publicTokenExpiresAt,
           customerName: customerName || undefined,
           customerMobile: customerMobile || undefined,
@@ -1283,8 +1290,9 @@ export class InvoiceService {
   }
 
   /**
-   * Re-sends the invoice link. The short code is stored as a hash only, so resending
-   * rotates the public link and its 30-day window instead of replaying the old one.
+   * Re-sends the invoice link. The link that was already issued is reused while it
+   * is still valid, so the SMS, the admin view and the customer's saved message all
+   * match. A new link is created only when no sealed copy exists or it has expired.
    */
   async resendSms(
     id: string,
@@ -1305,6 +1313,8 @@ export class InvoiceService {
         customerName: true,
         customer: { select: { mobile: true, name: true } },
         items: { select: { productName: true, quantity: true } },
+        publicShortCodeSealed: true,
+        publicTokenExpiresAt: true,
       },
     });
     if (!invoice) throw new NotFoundException('فاکتور پیدا نشد');
@@ -1316,20 +1326,35 @@ export class InvoiceService {
     if (!/^09\d{9}$/.test(mobile))
       throw new BadRequestException('شماره موبایل معتبری برای ارسال پیامک ثبت نشده است');
     if (!this.notifications) throw new BadRequestException('صف اعلان‌ها فعال نیست');
-    const shortCode = createPublicShortCode();
+    const existingCode = openShortCode(invoice.publicShortCodeSealed);
+    const existingValid =
+      Boolean(existingCode) &&
+      Boolean(invoice.publicTokenExpiresAt) &&
+      invoice.publicTokenExpiresAt!.getTime() > Date.now();
+    const reuse = existingValid ? { code: existingCode! } : null;
+    const shortCode = reuse
+      ? { code: reuse.code, hash: hashPublicToken(reuse.code) }
+      : createPublicShortCode();
     const token = createPublicToken();
-    const linkExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const linkExpiresAt = reuse
+      ? invoice.publicTokenExpiresAt!
+      : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     const shouldPersistMobile = saveMobile !== false && mobile !== invoice.customerMobile;
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.invoice.update({
-        where: { id },
-        data: {
-          publicShortCodeHash: shortCode.hash,
-          publicTokenHash: token.hash,
-          publicTokenExpiresAt: linkExpiresAt,
-          ...(shouldPersistMobile ? { customerMobile: mobile } : {}),
-        },
-      });
+      if (!reuse) {
+        await tx.invoice.update({
+          where: { id },
+          data: {
+            publicShortCodeHash: shortCode.hash,
+            publicShortCodeSealed: sealShortCode(shortCode.code),
+            publicTokenHash: token.hash,
+            publicTokenExpiresAt: linkExpiresAt,
+            ...(shouldPersistMobile ? { customerMobile: mobile } : {}),
+          },
+        });
+      } else if (shouldPersistMobile) {
+        await tx.invoice.update({ where: { id }, data: { customerMobile: mobile } });
+      }
       const rotated = await tx.invoice.findUnique({
         where: { id },
         select: {
@@ -1357,7 +1382,7 @@ export class InvoiceService {
         action: 'update',
         entityType: 'invoice',
         entityId: id,
-        before: { publicLink: 'rotated' },
+        before: { publicLink: reuse ? 'reused' : 'rotated' },
         after: { publicShortCode: shortCode.code, linkExpiresAt: linkExpiresAt.toISOString() },
         // The public link never travels inside a pull payload; the snapshot is
         // only there so offline caches can refresh the invoice row itself.
@@ -1556,6 +1581,44 @@ export class InvoiceService {
     return { ok: true, data: invoice };
   }
 
+  /**
+   * Returns the link that was already issued (SMS / share) WITHOUT rotating it.
+   * `available: false` means no sealed copy exists (invoice issued before this
+   * was stored) or the link expired; the admin then offers an explicit refresh.
+   */
+  async currentLink(id: string) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id },
+      select: { status: true, publicShortCodeSealed: true, publicTokenExpiresAt: true },
+    });
+    if (!invoice) throw new NotFoundException('فاکتور پیدا نشد');
+    if (invoice.status === 'voided')
+      throw new BadRequestException('لینک عمومی برای فاکتور باطل‌شده وجود ندارد');
+    const expiresAt = invoice.publicTokenExpiresAt;
+    const expired = !expiresAt || expiresAt.getTime() <= Date.now();
+    const shortCode = openShortCode(invoice.publicShortCodeSealed);
+    if (!shortCode || expired) {
+      return {
+        ok: true,
+        data: {
+          publicShortCode: null,
+          linkExpiresAt: expiresAt?.toISOString() ?? null,
+          available: false,
+          reason: !shortCode ? 'not_stored' : 'expired',
+        },
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        publicShortCode: shortCode,
+        linkExpiresAt: expiresAt.toISOString(),
+        available: true,
+        reason: null,
+      },
+    };
+  }
+
   /** Issues a fresh public link for an invoice (the old link stops working). */
   async rotateLink(id: string, userId: string, ip?: string) {
     const invoice = await this.prisma.invoice.findUnique({
@@ -1574,6 +1637,7 @@ export class InvoiceService {
         data: {
           publicTokenHash: token.hash,
           publicShortCodeHash: shortCode.hash,
+          publicShortCodeSealed: sealShortCode(shortCode.code),
           publicTokenExpiresAt: linkExpiresAt,
         },
       });

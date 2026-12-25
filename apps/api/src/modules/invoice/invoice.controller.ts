@@ -79,6 +79,15 @@ export class InvoiceController {
     return response.end(file);
   }
 
+  /** Read-only: shows the link that was already issued. Never rotates it. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('seller', 'accountant')
+  @Get(':id/link')
+  currentLink(@Param('id') id: string) {
+    return this.invoices.currentLink(id);
+  }
+
+  /** Explicit refresh only: issues a new public link and invalidates the old one. */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('seller', 'accountant')
   @Post(':id/link')

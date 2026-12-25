@@ -370,6 +370,8 @@ model Invoice {
   number       String        @unique @db.VarChar(30)
   publicTokenHash      String     @unique @db.VarChar(128)
   publicShortCodeHash  String?    @unique @db.VarChar(128)
+  /// AES-GCM sealed copy of the short code so the admin can re-show the link that was sent.
+  publicShortCodeSealed String?   @db.VarChar(256)
   publicTokenExpiresAt DateTime?  @db.Timestamptz(6)
   status       InvoiceStatus @default(issued)
   customerId   String?       @db.Uuid

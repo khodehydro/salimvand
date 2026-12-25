@@ -893,6 +893,7 @@ export function InvoiceLinkModal({
   invoice,
   linkBusy,
   linkInfo,
+  linkMissing = null,
   canResend = false,
   smsBusy = false,
   onClose,
@@ -909,6 +910,7 @@ export function InvoiceLinkModal({
     expiresAt: string | null;
     qrDataUrl?: string;
   } | null;
+  linkMissing?: 'not_stored' | 'expired' | null;
   canResend?: boolean;
   smsBusy?: boolean;
   onClose: () => void;
@@ -947,7 +949,32 @@ export function InvoiceLinkModal({
               در حال صدور لینک امن…
             </p>
           )}
-          {!linkBusy && !linkInfo && (
+          {!linkBusy && !linkInfo && linkMissing && (
+            <>
+              <div className="pw-notice pw-notice--info">
+                <span className="pw-notice-body">
+                  <PwIcon name="info" size={15} />
+                  <span>
+                    {linkMissing === 'expired'
+                      ? 'مهلت لینک این فاکتور تمام شده است. برای ساخت لینک تازه از دکمهٔ زیر استفاده کنید.'
+                      : 'لینک ذخیره‌شدهٔ این فاکتور در دسترس نیست (فاکتور قبل از ذخیرهٔ لینک صادر شده). برای ساخت لینک تازه از دکمهٔ زیر استفاده کنید.'}
+                  </span>
+                </span>
+              </div>
+              <div>
+                <PwButton
+                  variant="accent"
+                  size="sm"
+                  icon="refresh"
+                  disabled={linkBusy}
+                  onClick={onRotateLink}
+                >
+                  ساخت لینک تازه
+                </PwButton>
+              </div>
+            </>
+          )}
+          {!linkBusy && !linkInfo && !linkMissing && (
             <p style={{ margin: 0, color: 'var(--sv-text-3)', fontSize: 13 }}>
               لینکی صادر نشد.
             </p>
@@ -958,8 +985,8 @@ export function InvoiceLinkModal({
                 <span className="pw-notice-body">
                   <PwIcon name="info" size={15} />
                   <span>
-                    این لینک کوتاه و تصادفی است؛ شمارهٔ فاکتور در آن نمی‌آید و مشتری نمی‌تواند با
-                    تغییر کد به فاکتور دیگری برسد. صدور لینک جدید، لینک قبلی را باطل می‌کند.
+                    این همان لینکی است که با فاکتور برای مشتری ارسال شده است. لینک فقط با دکمهٔ
+                    «لینک جدید» عوض می‌شود و در آن صورت لینک قبلی باطل می‌شود.
                   </span>
                 </span>
               </div>

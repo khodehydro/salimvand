@@ -1,3 +1,4 @@
+import { sealShortCode } from './public-token';
 import { describe, expect, it, vi } from 'vitest';
 import { InvoiceService } from './invoice.service';
 import { matchesPublicToken } from './public-token';
@@ -1264,5 +1265,66 @@ describe('InvoiceService.returnContext (mobile return sheet)', () => {
     await expect(new InvoiceService(prisma as never).returnContext('unknown')).rejects.toThrow(
       'فاکتور پیدا نشد',
     );
+  });
+});
+
+describe('InvoiceService link stability', () => {
+  const future = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+  const past = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const code = 'AbCdEf2345';
+  const sealed = sealShortCode(code);
+
+  it('currentLink returns the issued code without writing anything', async () => {
+    const update = vi.fn();
+    const prisma = {
+      invoice: {
+        findUnique: async () => ({
+          status: 'issued',
+          publicShortCodeSealed: sealed,
+          publicTokenExpiresAt: future,
+        }),
+        update,
+      },
+    };
+    const result = await new InvoiceService(prisma as never).currentLink('inv-1');
+    expect(result.data).toMatchObject({ publicShortCode: code, available: true });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('currentLink reports unavailable when no sealed copy exists or the link expired', async () => {
+    const service = (record: Record<string, unknown>) =>
+      new InvoiceService({
+        invoice: { findUnique: async () => ({ status: 'issued', ...record }) },
+      } as never);
+    const legacy = await service({ publicShortCodeSealed: null, publicTokenExpiresAt: future }).currentLink('x');
+    expect(legacy.data).toMatchObject({ publicShortCode: null, available: false, reason: 'not_stored' });
+    const expired = await service({ publicShortCodeSealed: sealed, publicTokenExpiresAt: past }).currentLink('x');
+    expect(expired.data).toMatchObject({ publicShortCode: null, available: false, reason: 'expired' });
+  });
+
+  it('resendSms reuses the still-valid link instead of rotating it', async () => {
+    const update = vi.fn(async () => ({}));
+    const enqueue = vi.fn(async () => ({ id: 'job' }));
+    const record = {
+      id: 'inv-1',
+      number: 'INV-000001',
+      status: 'issued',
+      total: 1_000_000n,
+      customerMobile: '09123456789',
+      publicShortCodeSealed: sealed,
+      publicTokenExpiresAt: future,
+    };
+    const prisma = {
+      invoice: { findUnique: async () => record, update },
+      $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
+        run({
+          invoice: { update, findUnique: async () => ({ ...record, items: [] }) },
+          auditLog: { create: async () => undefined },
+        }),
+    };
+    const result = await new InvoiceService(prisma as never, { enqueue } as never).resendSms('inv-1', 'user-1');
+    expect(result.data.publicShortCode).toBe(code);
+    expect(update).not.toHaveBeenCalled();
+    expect((enqueue.mock.calls[0][0] as any).message).toContain(`/i/${code}`);
   });
 });

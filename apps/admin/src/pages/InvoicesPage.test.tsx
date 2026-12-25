@@ -194,6 +194,16 @@ describe('InvoicesPage unified workspace & full feature parity', () => {
       if (url === '/invoices/inv-1/returns' && init?.method === 'POST') {
         return Promise.resolve({ data: { ok: true } });
       }
+      if (url === '/invoices/inv-1/link' && (!init || !init.method || init.method === 'GET')) {
+        return Promise.resolve({
+          data: {
+            publicShortCode: 'xyz9876',
+            linkExpiresAt: '2027-01-23T00:00:00.000Z',
+            available: true,
+            reason: null,
+          },
+        });
+      }
       if (url === '/invoices/inv-1/link' && init?.method === 'POST') {
         return Promise.resolve({
           data: {
@@ -251,8 +261,10 @@ describe('InvoicesPage unified workspace & full feature parity', () => {
     fireEvent.click(screen.getByRole('button', { name: 'لینک امن مشتری' }));
     expect(await screen.findByRole('dialog', { name: /لینک فاکتور ۱۴۰۳-۱۰۱/ })).toBeTruthy();
     await waitFor(() => {
-      expect(apiMock).toHaveBeenCalledWith('/invoices/inv-1/link', { method: 'POST' });
+      expect(apiMock).toHaveBeenCalledWith('/invoices/inv-1/link');
     });
+    // Opening the dialog must only read the existing link, never rotate it.
+    expect(apiMock).not.toHaveBeenCalledWith('/invoices/inv-1/link', { method: 'POST' });
     fireEvent.click(screen.getAllByRole('button', { name: 'بستن' })[1]);
 
     // Open Partial Return modal from detail modal and verify PwSwitch restock control

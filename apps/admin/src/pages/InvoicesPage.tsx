@@ -95,6 +95,8 @@ export function InvoicesPage({
     qrDataUrl?: string;
   } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
+  // Set when the invoice has no saved link to show (issued before links were stored, or expired).
+  const [linkMissing, setLinkMissing] = useState<'not_stored' | 'expired' | null>(null);
   const [smsTarget, setSmsTarget] = useState<{
     invoice: Invoice;
     defaultMode: 'registered' | 'manual';
@@ -154,26 +156,68 @@ export function InvoicesPage({
       .finally(() => setArchiveLoading(false));
   };
 
-  const issueLink = async (invoice: Invoice) => {
+  const showLinkInfo = async (info: {
+    shortCode: string;
+    token: string;
+    expiresAt: string | null;
+  }) => {
+    try {
+      const qr = await api<{ data: { dataUrl: string } }>(`/public/invoices/qr/${info.shortCode}`);
+      setLinkInfo({ ...info, qrDataUrl: qr.data.dataUrl });
+    } catch {
+      setLinkInfo(info);
+    }
+  };
+
+  /** Opening the link dialog only READS the link that was already sent. It never rotates it. */
+  const loadLink = async (invoice: Invoice) => {
     setLinkBusy(true);
     setLinkInfo(null);
+    setLinkMissing(null);
+    try {
+      const result = await api<{
+        data: {
+          publicShortCode: string | null;
+          linkExpiresAt: string | null;
+          available: boolean;
+          reason: 'not_stored' | 'expired' | null;
+        };
+      }>(`/invoices/${invoice.id}/link`);
+      if (!result.data.available || !result.data.publicShortCode) {
+        setLinkMissing(result.data.reason ?? 'not_stored');
+        return;
+      }
+      await showLinkInfo({
+        shortCode: result.data.publicShortCode,
+        token: '',
+        expiresAt: result.data.linkExpiresAt,
+      });
+    } catch (error) {
+      notify((error as Error).message, 'danger');
+      setLinkFor(null);
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  /** Explicit refresh: issues a NEW link and invalidates the previous one. */
+  const issueLink = async (invoice: Invoice) => {
+    const confirmed = window.confirm(
+      'لینک فعلی باطل می‌شود و لینک جدید جایگزین آن می‌شود. ادامه می‌دهید؟',
+    );
+    if (!confirmed) return;
+    setLinkBusy(true);
+    setLinkInfo(null);
+    setLinkMissing(null);
     try {
       const result = await api<{
         data: { publicToken: string; publicShortCode: string; linkExpiresAt: string | null };
       }>(`/invoices/${invoice.id}/link`, { method: 'POST' });
-      const info = {
+      await showLinkInfo({
         shortCode: result.data.publicShortCode,
         token: result.data.publicToken,
         expiresAt: result.data.linkExpiresAt,
-      };
-      try {
-        const qr = await api<{ data: { dataUrl: string } }>(
-          `/public/invoices/qr/${info.shortCode}`,
-        );
-        setLinkInfo({ ...info, qrDataUrl: qr.data.dataUrl });
-      } catch {
-        setLinkInfo(info);
-      }
+      });
     } catch (error) {
       notify((error as Error).message, 'danger');
       setLinkFor(null);
@@ -1038,7 +1082,7 @@ export function InvoicesPage({
           onPrintThermal={(invoice) => void openThermalForInvoice(invoice)}
           onOpenLink={(invoice) => {
             setLinkFor(invoice);
-            void issueLink(invoice);
+            void loadLink(invoice);
           }}
           onQuickPay={openQuickPay}
           onResendSms={(invoice) => void resendSms(invoice)}
@@ -1101,7 +1145,7 @@ export function InvoicesPage({
           onPrintThermal={(invoice) => void openThermalForInvoice(invoice)}
           onOpenLink={(invoice) => {
             setLinkFor(invoice);
-            void issueLink(invoice);
+            void loadLink(invoice);
           }}
           onQuickPay={(invoice) => {
             setViewing(null);
@@ -1131,6 +1175,7 @@ export function InvoicesPage({
           invoice={linkFor}
           linkBusy={linkBusy}
           linkInfo={linkInfo}
+          linkMissing={linkMissing}
           canResend={canResend}
           smsBusy={smsSendingId === linkFor.id}
           onClose={() => setLinkFor(null)}
