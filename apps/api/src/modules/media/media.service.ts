@@ -152,6 +152,17 @@ export class MediaService {
     return join(this.uploadRoot, '..', 'site');
   }
 
+  /** Clean (unwatermarked) masters live OUTSIDE the public uploads tree. The
+   * whole uploads folder is served statically, so a copy kept there would let
+   * anyone download the image without the mark. */
+  private originalsDir() {
+    return process.env.ORIGINALS_DIR ?? join(process.cwd(), 'originals');
+  }
+
+  private originalPath(dirId: string) {
+    return join(this.originalsDir(), `${dirId}.webp`);
+  }
+
   /** Store logo / favicon uploads under uploads/site and return the public
    * path the operator saves into store.profile (logoUrl / faviconUrl). */
   async uploadSiteAsset(
@@ -244,7 +255,8 @@ export class MediaService {
       .resize({ width: 900, withoutEnlargement: true })
       .webp({ quality: 92 })
       .toBuffer();
-    await writeFile(join(dir, 'source.webp'), source);
+    await mkdir(this.originalsDir(), { recursive: true });
+    await writeFile(this.originalPath(id), source);
     const settings = await this.watermarkSettings();
     const mark = settings.enabled ? await this.loadWatermark(settings) : null;
     const sub = mark ? `w${this.stamp()}` : '';
@@ -379,7 +391,7 @@ export class MediaService {
       const dirId = image.path.split('/')[3];
       if (!dirId) continue;
       try {
-        const source = await readFile(join(this.uploadRoot, dirId, 'source.webp'));
+        const source = await readFile(this.originalPath(dirId));
         return await sharp(source).resize({ width: 900, withoutEnlargement: true }).toBuffer();
       } catch {
         // No clean source for this product yet; try the next one.
@@ -493,19 +505,19 @@ export class MediaService {
     if (external) {
       source = await this.downloadSource(path);
       dirId = randomUUID();
-      await mkdir(join(this.uploadRoot, dirId), { recursive: true });
-      await writeFile(join(this.uploadRoot, dirId, 'source.webp'), source);
+      await mkdir(this.originalsDir(), { recursive: true });
+      await writeFile(this.originalPath(dirId), source);
     } else {
       const match = /^\/uploads\/products\/([A-Za-z0-9-]+)\//.exec(path);
       if (!match) return path;
       dirId = match[1];
-      const dir = join(this.uploadRoot, dirId);
       try {
-        source = await readFile(join(dir, 'source.webp'));
+        source = await readFile(this.originalPath(dirId));
       } catch {
         // Upload predates watermarking: the file at `path` is still clean.
         source = await readFile(join(this.uploadRoot, path.slice('/uploads/products/'.length)));
-        await writeFile(join(dir, 'source.webp'), source);
+        await mkdir(this.originalsDir(), { recursive: true });
+        await writeFile(this.originalPath(dirId), source);
       }
     }
 

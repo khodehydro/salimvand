@@ -23,6 +23,7 @@ import { MediaService } from './media.service';
 // i.e. after this module-level assignment.
 const uploadDir = mkdtempSync(join(tmpdir(), 'salimvand-media-test-'));
 process.env.UPLOAD_DIR = uploadDir;
+process.env.ORIGINALS_DIR = join(uploadDir, '..', `${uploadDir.split('/').pop()}-originals`);
 afterAll(() => {
   rmSync(uploadDir, { recursive: true, force: true });
 });

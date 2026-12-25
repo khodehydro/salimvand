@@ -8,6 +8,7 @@ import { MediaService } from './media.service';
 const root = mkdtempSync(join(tmpdir(), 'salimvand-wm-'));
 const uploads = join(root, 'products');
 process.env.UPLOAD_DIR = uploads;
+process.env.ORIGINALS_DIR = join(root, 'originals');
 
 type Row = { id: string; productId: string; path: string; sort: number; isPrimary: boolean };
 
@@ -96,7 +97,9 @@ describe('product image watermark', () => {
     const dirId = path.split('/')[3];
     const abs = join(uploads, path.slice('/uploads/products/'.length));
     expect(existsSync(abs)).toBe(true);
-    expect(existsSync(join(uploads, dirId, 'source.webp'))).toBe(true);
+    // The clean master is outside the public uploads tree.
+    expect(existsSync(join(root, 'originals', `${dirId}.webp`))).toBe(true);
+    expect(existsSync(join(uploads, dirId, 'source.webp'))).toBe(false);
     const meta = await sharp(readFileSync(abs)).metadata();
     expect(meta.width).toBe(900);
   });
@@ -130,7 +133,8 @@ describe('product image watermark', () => {
     expect(rows[0].path).toMatch(/^\/uploads\/products\/legacy1\/w[a-z0-9]+\/large\.webp$/);
     expect(existsSync(join(uploads, rows[0].path.slice('/uploads/products/'.length)))).toBe(true);
     // The clean source was preserved from the legacy file.
-    expect(existsSync(join(clean, 'source.webp'))).toBe(true);
+    expect(existsSync(join(root, 'originals', 'legacy1.webp'))).toBe(true);
+    expect(existsSync(join(clean, 'source.webp'))).toBe(false);
 
     // Turning the watermark off must not stack anything: back to the clean root file.
     settings['media.watermark'] = { ...(settings['media.watermark'] as object), enabled: false };
