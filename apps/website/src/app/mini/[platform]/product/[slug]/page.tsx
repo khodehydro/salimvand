@@ -143,8 +143,7 @@ export default async function MiniProductPage({ params }: Props) {
         </MiniExternalLink>
       )}
       <MiniExternalLink href={url} platform={platform} className="mini-text-link">
-        مشاهده در نسخهٔ وب ↗
-      </MiniExternalLink>
+        مشاهده در نسخهٔ وب       </MiniExternalLink>
       <p className="mini-end-note">قیمت و موجودی نهایی هنگام تأیید فروشگاه مشخص می‌شود.</p>
     </article>
   );

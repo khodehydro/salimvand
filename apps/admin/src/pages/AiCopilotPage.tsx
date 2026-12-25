@@ -1,253 +1,315 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Icon } from '@salimvand/ui';
-import { formatRial, toAsciiDigits } from '@salimvand/shared';
+import { formatPersianNumber, formatRial, toAsciiDigits } from '@salimvand/shared';
 import { api } from '../lib/api';
+import { PwBadge, PwButton, PwIcon, PwKpiCard, PwSegmented, type PwIconName, type PwTone } from '../components/products-ui';
+import './new-pages-workspace.css';
+
+/* ---------------------------------------------------------------------------
+ * Types — mirror the REAL payloads of apps/api/src/modules/ai-copilot/*
+ * ------------------------------------------------------------------------- */
 
 type CopilotTab = 'chat' | 'quick-entry' | 'insights' | 'seo';
+type ProviderKind = 'local' | 'openai' | 'openai_compatible' | 'gemini';
+type Opt = { id: string; name: string };
 
-type ChatMessage = {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  actionHref?: string;
-  actionLabel?: string;
+type ChatMessage = { id: string; role: 'user' | 'assistant'; text: string; bullets?: string[]; tone?: 'error' };
+
+type ChatResponse = {
+  answer: string;
+  bullets: string[];
+  source: 'ai' | 'local';
+  stats?: { todaySales?: string; monthSales?: string; lowStockCount?: number; pendingChecksCount?: number; customerDebt?: string };
 };
 
-type ParsedQuickProduct = {
+type SearchResult = {
+  id: string;
+  name: string;
+  code: string;
+  partNumber?: string | null;
+  categoryName?: string;
+  inStock: boolean;
+  totalQty?: number;
+  price?: string | null;
+  brands?: string[];
+};
+type SearchResponse = { query: string; answer: string; results: SearchResult[]; source: string };
+
+type QuickDraft = {
   name: string;
   categoryId: string;
   categoryName: string;
   brandId: string;
   brandName: string;
-  compatibilities: Array<{ modelId: string; modelName: string; trimId?: string | null; trimName?: string | null }>;
-  purchasePriceRial: number;
-  salePriceRial: number;
-  quantity: number;
+  compatibilities: Array<{ modelId: string; modelName?: string; trimId?: string | null; trimName?: string | null }>;
+  purchasePriceRial: string;
+  salePriceRial: string;
+  quantity: string;
   partNumber: string;
   locationHint: string;
   seoTitle: string;
   seoDescription: string;
   seoKeywords: string[];
-  confidence: number;
+  detectedFields: string[];
 };
 
-type InventoryInsights = {
+type InsightsResponse = {
   summary: {
-    totalProducts: number;
-    deadstockCount: number;
-    deadstockCapitalRial: number;
-    lowStockCount: number;
-    outOfStockCount: number;
+    totalSkus: number;
+    deadStockCount: number;
+    totalLockedDeadCapital: string;
+    totalStockValue: string;
+    urgentReorderCount: number;
+    lowMarginCount: number;
   };
-  deadstock: Array<{
+  deadStock: Array<{
+    id: string;
     productId: string;
     name: string;
     code: string;
+    brandName: string;
     categoryName: string;
     quantity: number;
-    idleDays: number;
-    tiedCapitalRial: number;
-    suggestedAction: string;
+    lockedCapital: string;
+    daysIdle: number;
+    suggestion: string;
   }>;
-  bestsellers: Array<{
-    productId: string;
-    name: string;
-    code: string;
-    soldQty: number;
-    revenueRial: number;
-    grossProfitRial: number;
-  }>;
-  lowStock: Array<{
+  fastMovers: Array<{
+    id: string;
     productId: string;
     name: string;
     code: string;
     quantity: number;
     minStock: number;
+    sold30d: number;
+    sold60d: number;
+    daysOfCover: number | null;
+    suggestedOrder: number;
+    urgentReorder: boolean;
   }>;
-  complementaryPairs: Array<{ aId: string; aName: string; bId: string; bName: string; count: number }>;
-  profitableBrands: Array<{
-    brandName: string;
-    soldQty: number;
-    revenueRial: number;
-    grossProfitRial: number;
-    marginPercent: number;
-  }>;
+  marginAlerts: Array<{ id: string; name: string; brandName: string; quantity: number; marginPercent: number }>;
+  topBrandsByProfit: Array<{ name: string; soldQty: number; revenue: string; profit: string; marginPercent: number }>;
+  topCategoriesByProfit: Array<{ name: string; soldQty: number; revenue: string; profit: string; marginPercent: number }>;
+  invoiceAssociations: Array<{ productA: string; productB: string; coPurchasedCount: number; label: string }>;
+  restockSuggestions: Array<{ title: string; detail: string; tone: 'warn' | 'info' | 'ok' }>;
 };
 
-type SeoAuditRow = {
+type SeoRow = {
   id: string;
   name: string;
   code: string;
   slug: string;
   categoryName: string;
-  brandName: string;
-  hasDescription: boolean;
   hasSeoTitle: boolean;
   hasSeoDescription: boolean;
-  score: {
-    score: number;
-    grade: 'excellent' | 'good' | 'weak';
-    missing: string[];
-    passed: string[];
-  };
+  hasDescription: boolean;
+  keywordsCount: number;
+  score: number;
+  grade: 'excellent' | 'good' | 'weak';
+  missing: string[];
+  passed: string[];
 };
-
-type SeoAuditPayload = {
+type SeoAuditResponse = {
   summary: {
-    total: number;
+    totalProducts: number;
     averageScore: number;
-    needsWorkCount: number;
+    excellentCount: number;
+    goodCount: number;
+    weakCount: number;
     missingMetaCount: number;
   };
-  items: SeoAuditRow[];
+  weakest: SeoRow[];
 };
 
-type AiConfigData = {
-  provider: 'local' | 'openai' | 'openai_compatible' | 'gemini';
+type SeoCombosResponse = {
+  categoryVehicles: Array<{ categoryName: string; vehicleName: string; productCount: number }>;
+  brands: Array<{ brandName: string; productCount: number }>;
+};
+
+type SeoPreview = {
+  productId: string;
+  productName: string;
+  source: 'ai' | 'local';
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string[];
+  description: string;
+  score: number;
+};
+
+type AiSettings = {
+  provider: ProviderKind;
   apiKey: string;
-  hasApiKey?: boolean;
   model: string;
   baseUrl: string;
   enabledForSeo: boolean;
   enabledForSearch: boolean;
-  isExternalConfigured?: boolean;
 };
 
-type SeoCombinationsPayload = {
-  categoryVehicles: Array<{
-    categoryName: string;
-    categorySlug: string;
-    vehicleName: string;
-    vehicleSlug: string;
-    vehicleHref: string;
-    count: number;
-    path: string;
-  }>;
-  brands: Array<{ name: string; slug: string; count: number; path: string }>;
+type AiStatus = { provider: ProviderKind; isExternalConfigured: boolean; model: string | null };
+
+/* ---------------------------------------------------------------------------
+ * Safe helpers — every API number goes through these so `undefined` never crashes
+ * ------------------------------------------------------------------------- */
+
+const num = (value: unknown): number => {
+  const parsed = typeof value === 'number' ? value : Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const countText = (value: unknown): string => formatPersianNumber(num(value));
+const rialText = (value: unknown): string => formatRial(String(value ?? '0').replace(/[^\d-]/g, '') || '0');
+const percentText = (value: unknown): string => `${formatPersianNumber(num(value))}٪`;
+const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+const GRADE_LABEL: Record<SeoRow['grade'], string> = { excellent: 'عالی', good: 'خوب', weak: 'نیازمند بهبود' };
+const GRADE_TONE: Record<SeoRow['grade'], PwTone> = { excellent: 'ok', good: 'brand', weak: 'danger' };
+
+const TABS: Array<{ value: CopilotTab; label: string; icon: PwIconName }> = [
+  { value: 'chat', label: 'دستیار و گفت‌وگو', icon: 'chart' },
+  { value: 'quick-entry', label: 'ورود صوتی و متنی محصول', icon: 'send' },
+  { value: 'insights', label: 'تحلیل هوشمند انبار', icon: 'trend-up' },
+  { value: 'seo', label: 'اتوماسیون سئو و هوش مصنوعی', icon: 'sparkles' },
+];
+
+const CHAT_PROMPTS = [
+  'چه کالاهایی در انبار خوابیده‌اند؟',
+  'پرفروش‌ترین قطعات و برندهای پرسودتر کدامند؟',
+  'کالاهای رو به اتمام و نیازمند سفارش',
+  'چک‌های سررسید نزدیک و بدهکاران',
+];
+
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: any) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
 };
 
-type FilterOption = { id: string; name: string };
-
-function scoreTone(score: number): { bg: string; color: string; border: string } {
-  if (score >= 75) return { bg: 'rgba(22, 163, 74, 0.12)', color: '#15803d', border: 'rgba(22, 163, 74, 0.28)' };
-  if (score >= 45) return { bg: 'rgba(217, 119, 6, 0.12)', color: '#b45309', border: 'rgba(217, 119, 6, 0.28)' };
-  return { bg: 'rgba(220, 38, 38, 0.12)', color: '#b91c1c', border: 'rgba(220, 38, 38, 0.28)' };
+function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export function AiCopilotPage({ canManage }: { canManage: boolean }) {
-  const [tab, setTab] = useState<CopilotTab>('chat');
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+type Props = { canManage: boolean };
 
-  // --- Chat & Smart Search ---
-  const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
+export function AiCopilotPage({ canManage }: Props) {
+  const [tab, setTab] = useState<CopilotTab>('chat');
+  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'danger' | 'info' } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // Chat
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'سلام! من دستیار هوشمند فروشگاه سلیم‌وند هستم. درباره کالاهای خوابیده انبار، پرفروش‌ها، مکمل‌ها، برندهای پرسودتر، موجودی کم، چک‌ها یا بدهکاران بپرسید، یا در تب «ورود سریع صوتی/متنی» محصول جدید ثبت کنید.',
+      text: 'سلام! من دستیار هوشمند فروشگاه سلیم‌وند هستم. درباره کالاهای خوابیده انبار، پرفروش‌ها، مکمل‌ها، برندهای پرسود، موجودی کم، چک‌ها یا بدهکاران بپرسید، یا در تب «ورود صوتی/متنی» محصول جدید ثبت کنید.',
     },
   ]);
-  const [quickSearchQuery, setQuickSearchQuery] = useState('');
-  const [quickSearchRes, setQuickSearchRes] = useState<{
-    answer: string;
-    parsed: { summaryChips: string[] };
-    results: Array<{ id: string; name: string; code: string; inStock: boolean; stockQty: number; locationText: string; brands: Array<{ name: string }> }>;
-  } | null>(null);
+  const [chatInput, setChatInput] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // --- Quick Voice/Text Product Entry ---
+  // Smart search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchRes, setSearchRes] = useState<SearchResponse | null>(null);
+
+  // Quick entry
   const [rawText, setRawText] = useState('');
-  const [listening, setListening] = useState(false);
-  const [parsed, setParsed] = useState<ParsedQuickProduct | null>(null);
   const [parsing, setParsing] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [draft, setDraft] = useState<QuickDraft | null>(null);
   const [savingProduct, setSavingProduct] = useState(false);
-  const [savedProductInfo, setSavedProductInfo] = useState<{ id: string; name: string; code: string; seoScore: number } | null>(null);
-  const [categories, setCategories] = useState<FilterOption[]>([]);
-  const [brands, setBrands] = useState<FilterOption[]>([]);
-  const recognitionRef = useRef<any>(null);
+  const [categories, setCategories] = useState<Opt[]>([]);
+  const [brands, setBrands] = useState<Opt[]>([]);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  // --- Insights ---
-  const [insights, setInsights] = useState<InventoryInsights | null>(null);
-  const [insightsLoading, setInsightsLoading] = useState(false);
+  // Insights
+  const [insights, setInsights] = useState<InsightsResponse | null>(null);
 
-  // --- SEO Audit & AI Config ---
-  const [seoAudit, setSeoAudit] = useState<SeoAuditPayload | null>(null);
-  const [seoLoading, setSeoLoading] = useState(false);
-  const [bulkFilling, setBulkFilling] = useState(false);
+  // SEO & AI settings
+  const [seoAudit, setSeoAudit] = useState<SeoAuditResponse | null>(null);
+  const [combos, setCombos] = useState<SeoCombosResponse | null>(null);
+  const [seoPreview, setSeoPreview] = useState<SeoPreview | null>(null);
   const [useAiForSeo, setUseAiForSeo] = useState(true);
-  const [seoPreview, setSeoPreview] = useState<{
-    productId: string;
-    productName: string;
-    source: 'ai' | 'local';
-    seoTitle: string;
-    seoDescription: string;
-    seoKeywords: string[];
-    description: string;
-    score: number;
-  } | null>(null);
-  const [combos, setCombos] = useState<SeoCombinationsPayload | null>(null);
-  const [aiConfig, setAiConfig] = useState<AiConfigData>({
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [aiSettings, setAiSettings] = useState<AiSettings>({
     provider: 'local',
     apiKey: '',
-    model: 'gpt-4o-mini',
+    model: '',
     baseUrl: '',
     enabledForSeo: true,
     enabledForSearch: true,
   });
-  const [testingAi, setTestingAi] = useState(false);
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [savingAi, setSavingAi] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+
+  const canVoice = useMemo(() => getSpeechRecognitionCtor() !== null, []);
+
+  const fail = useCallback((err: unknown) => {
+    setNotice({ text: err instanceof Error ? err.message : 'خطای نامشخص', tone: 'danger' });
+  }, []);
+
+  /* ---------- loaders ---------- */
 
   const loadReferences = useCallback(async () => {
     try {
-      const res = await api<{ data: { categories?: FilterOption[]; brands?: FilterOption[] } }>('/public/filters');
+      const res = await api<{ data: { categories?: Opt[]; brands?: Opt[] } }>('/public/filters');
       setCategories(res.data?.categories ?? []);
       setBrands(res.data?.brands ?? []);
     } catch {
-      // ignore
+      // References are optional for chat; quick-entry shows a hint if empty.
     }
   }, []);
 
   const loadInsights = useCallback(async () => {
-    setInsightsLoading(true);
+    setLoading(true);
     try {
-      const res = await api<{ data: InventoryInsights }>('/ai-copilot/inventory-insights');
+      const res = await api<{ data: InsightsResponse }>('/ai-copilot/inventory-insights');
       setInsights(res.data);
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
-      setInsightsLoading(false);
+      setLoading(false);
     }
-  }, []);
+  }, [fail]);
 
-  const loadSeoData = useCallback(async () => {
-    setSeoLoading(true);
+  const loadSeo = useCallback(async () => {
+    setLoading(true);
     try {
-      const [auditRes, combosRes, settingsRes] = await Promise.all([
-        api<{ data: SeoAuditPayload }>('/ai-copilot/seo/audit'),
-        api<{ data: SeoCombinationsPayload }>('/ai-copilot/seo/combinations'),
-        canManage ? api<{ data: Record<string, AiConfigData> }>('/settings') : Promise.resolve(null),
+      const [auditRes, comboRes] = await Promise.all([
+        api<{ data: SeoAuditResponse }>('/ai-copilot/seo/audit'),
+        api<{ data: SeoCombosResponse }>('/ai-copilot/seo/combinations'),
       ]);
       setSeoAudit(auditRes.data);
-      setCombos(combosRes.data);
-      if (settingsRes?.data?.['integrations.ai']) {
-        const cfg = settingsRes.data['integrations.ai'];
-        setAiConfig({
-          provider: cfg.provider ?? 'local',
-          apiKey: cfg.apiKey ?? '',
-          hasApiKey: cfg.hasApiKey,
-          model: cfg.model ?? 'gpt-4o-mini',
-          baseUrl: cfg.baseUrl ?? '',
-          enabledForSeo: cfg.enabledForSeo ?? true,
-          enabledForSearch: cfg.enabledForSearch ?? true,
-        });
+      setCombos(comboRes.data);
+      const statusRes = await api<{ data: AiStatus }>('/ai-copilot/status');
+      setAiStatus(statusRes.data);
+      if (canManage) {
+        const settingsRes = await api<{ data: Record<string, Partial<AiSettings> & { apiKey?: string }> }>('/settings');
+        const stored = settingsRes.data?.['integrations.ai'];
+        if (stored) {
+          setAiSettings({
+            provider: stored.provider ?? 'local',
+            apiKey: stored.apiKey ?? '',
+            model: stored.model ?? '',
+            baseUrl: stored.baseUrl ?? '',
+            enabledForSeo: stored.enabledForSeo ?? true,
+            enabledForSearch: stored.enabledForSearch ?? true,
+          });
+        }
       }
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
-      setSeoLoading(false);
+      setLoading(false);
     }
-  }, [canManage]);
+  }, [canManage, fail]);
 
   useEffect(() => {
     void loadReferences();
@@ -255,73 +317,73 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     if (tab === 'insights') void loadInsights();
-    if (tab === 'seo') void loadSeoData();
-  }, [tab, loadInsights, loadSeoData]);
+    if (tab === 'seo') void loadSeo();
+  }, [tab, loadInsights, loadSeo]);
 
-  const speak = (text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'fa-IR';
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, chatBusy]);
 
-  const handleChatSubmit = async (messageText?: string) => {
-    const content = (messageText ?? chatInput).trim();
-    if (!content) return;
-    setError('');
-    setNotice('');
+  /* ---------- chat & search ---------- */
+
+  const sendChat = async (text?: string) => {
+    const content = (text ?? chatInput).trim();
+    if (!content || chatBusy) return;
+    setNotice(null);
     setChatInput('');
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: content }]);
+    setMessages((prev) => [...prev, { id: uid('u'), role: 'user', text: content }]);
     setChatBusy(true);
     try {
-      const res = await api<{ data: { answer: string; actionHref?: string; actionLabel?: string } }>('/ai-copilot/chat', {
+      const res = await api<{ data: ChatResponse }>('/ai-copilot/chat', {
         method: 'POST',
         body: JSON.stringify({ message: content }),
       });
       setMessages((prev) => [
         ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: res.data.answer,
-          actionHref: res.data.actionHref,
-          actionLabel: res.data.actionLabel,
-        },
+        { id: uid('a'), role: 'assistant', text: res.data.answer, bullets: res.data.bullets ?? [] },
       ]);
     } catch (err) {
-      setError((err as Error).message);
+      // Errors belong inside the conversation, next to the question, not at the top of the page.
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: uid('e'),
+          role: 'assistant',
+          tone: 'error',
+          text: `پاسخ دریافت نشد: ${err instanceof Error ? err.message : 'خطای نامشخص'}. لطفاً دوباره تلاش کنید.`,
+        },
+      ]);
     } finally {
       setChatBusy(false);
     }
   };
 
-  const handleStockSmartSearch = async (event: FormEvent) => {
-    event.preventDefault();
-    if (quickSearchQuery.trim().length < 2) return;
-    setError('');
+  const runSearch = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    setSearchBusy(true);
+    setNotice(null);
     try {
-      const res = await api<{ data: NonNullable<typeof quickSearchRes> }>('/ai-copilot/search', {
+      const res = await api<{ data: SearchResponse }>('/ai-copilot/search', {
         method: 'POST',
-        body: JSON.stringify({ q: quickSearchQuery.trim(), limit: 10 }),
+        body: JSON.stringify({ q, limit: 10 }),
       });
-      setQuickSearchRes(res.data);
+      setSearchRes(res.data);
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
+    } finally {
+      setSearchBusy(false);
     }
   };
 
-  const toggleVoiceInput = () => {
-    setError('');
-    const SpeechRec =
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setError('مرورگر شما از تشخیص گفتار فارسی پشتیبانی نمی‌کند؛ از کروم اندروید/دسکتاپ استفاده کنید یا متن را تایپ کنید.');
+  /* ---------- quick entry ---------- */
+
+  const toggleVoice = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setNotice({ text: 'مرورگر شما تشخیص گفتار فارسی را پشتیبانی نمی‌کند؛ از کروم دسکتاپ یا اندروید استفاده کنید یا متن را تایپ کنید.', tone: 'info' });
       return;
     }
     if (listening && recognitionRef.current) {
@@ -329,19 +391,19 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
       setListening(false);
       return;
     }
-    const rec = new SpeechRec();
+    const rec = new Ctor();
     rec.lang = 'fa-IR';
     rec.interimResults = true;
     rec.continuous = false;
-    let finalTranscript = rawText ? `${rawText} ` : '';
+    let finalText = rawText ? `${rawText} ` : '';
     rec.onresult = (e: any) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i += 1) {
         const transcript = String(e.results[i][0]?.transcript ?? '');
-        if (e.results[i].isFinal) finalTranscript += `${transcript} `;
+        if (e.results[i].isFinal) finalText += `${transcript} `;
         else interim += transcript;
       }
-      setRawText(`${finalTranscript}${interim}`.trim());
+      setRawText(`${finalText}${interim}`.trim());
     };
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
@@ -350,619 +412,567 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
     rec.start();
   };
 
-  const handleParseProduct = async (textValue?: string) => {
-    const val = (textValue ?? rawText).trim();
-    if (val.length < 3) return;
-    setError('');
-    setNotice('');
+  const parseProduct = async () => {
+    const text = rawText.trim();
+    if (text.length < 3) {
+      setNotice({ text: 'متن محصول را کامل‌تر بنویسید (حداقل ۳ نویسه).', tone: 'info' });
+      return;
+    }
     setParsing(true);
-    setSavedProductInfo(null);
+    setNotice(null);
     try {
-      const res = await api<{ data: ParsedQuickProduct }>('/ai-copilot/parse-product', {
+      const res = await api<{ data: Record<string, any> }>('/ai-copilot/parse-product', {
         method: 'POST',
-        body: JSON.stringify({ text: val }),
+        body: JSON.stringify({ text }),
       });
-      setParsed(res.data);
+      const d = res.data;
+      setDraft({
+        name: String(d.name ?? ''),
+        categoryId: String(d.categoryId ?? ''),
+        categoryName: String(d.categoryName ?? ''),
+        brandId: String(d.brandId ?? ''),
+        brandName: String(d.brandName ?? ''),
+        compatibilities: Array.isArray(d.compatibilities) ? d.compatibilities : [],
+        purchasePriceRial: d.purchasePriceRial ? String(d.purchasePriceRial) : '',
+        salePriceRial: d.salePriceRial ? String(d.salePriceRial) : '',
+        quantity: String(d.quantity ?? 1),
+        partNumber: String(d.partNumber ?? ''),
+        locationHint: String(d.locationCode ?? d.locationHint ?? ''),
+        seoTitle: String(d.seoTitle ?? ''),
+        seoDescription: String(d.seoDescription ?? ''),
+        seoKeywords: Array.isArray(d.seoKeywords) ? d.seoKeywords : [],
+        detectedFields: Array.isArray(d.detectedFields) ? d.detectedFields : [],
+      });
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
       setParsing(false);
     }
   };
 
-  const handleQuickCreateProduct = async (event: FormEvent) => {
+  const saveDraft = async (event: FormEvent) => {
     event.preventDefault();
-    if (!parsed) return;
-    setError('');
-    setNotice('');
+    if (!draft) return;
+    if (!draft.categoryId) {
+      setNotice({ text: 'دسته‌بندی محصول را انتخاب کنید.', tone: 'danger' });
+      return;
+    }
     setSavingProduct(true);
+    setNotice(null);
     try {
-      const res = await api<{ data: { id: string; name: string; code: string; seoScore?: { score: number } } }>(
-        '/ai-copilot/quick-product',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: parsed.name,
-            categoryId: parsed.categoryId,
-            brandId: parsed.brandId || undefined,
-            brandName: parsed.brandName || undefined,
-            compatibilities: parsed.compatibilities.map((c) => ({ modelId: c.modelId, trimId: c.trimId ?? null })),
-            purchasePriceRial: parsed.purchasePriceRial,
-            salePriceRial: parsed.salePriceRial,
-            quantity: parsed.quantity,
-            partNumber: parsed.partNumber || undefined,
-            locationCode: parsed.locationHint || undefined,
-          }),
-        },
-      );
-      setSavedProductInfo({
-        id: res.data.id,
-        name: res.data.name,
-        code: res.data.code,
-        seoScore: res.data.seoScore?.score ?? 0,
+      const res = await api<{ data: { id: string; name: string; code: string } }>('/ai-copilot/quick-product', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: draft.name,
+          categoryId: draft.categoryId,
+          brandId: draft.brandId || undefined,
+          brandName: draft.brandName || undefined,
+          compatibilities: draft.compatibilities.map((c) => ({ modelId: c.modelId, trimId: c.trimId ?? null })),
+          purchasePriceRial: toAsciiDigits(draft.purchasePriceRial).replace(/\D/g, '') || 0,
+          salePriceRial: toAsciiDigits(draft.salePriceRial).replace(/\D/g, '') || 0,
+          quantity: Number(toAsciiDigits(draft.quantity).replace(/\D/g, '')) || 0,
+          partNumber: draft.partNumber || undefined,
+          locationCode: draft.locationHint || undefined,
+        }),
       });
-      setNotice(`محصول «${res.data.name}» با کد ${res.data.code} و موجودی ${parsed.quantity} عدد با موفقیت ثبت شد.`);
-      setParsed(null);
+      setNotice({
+        text: `محصول «${res.data.name}» با کد ${res.data.code} در انبار ثبت شد.`,
+        tone: 'ok',
+      });
+      setDraft(null);
       setRawText('');
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
       setSavingProduct(false);
     }
   };
 
-  const handleGenerateSingleSeo = async (productId: string, apply: boolean) => {
-    setError('');
-    setNotice('');
+  /* ---------- SEO ---------- */
+
+  const generateSeo = async (productId: string, apply: boolean) => {
+    setNotice(null);
     try {
-      const res = await api<{
-        data: {
-          productId: string;
-          productName: string;
-          source: 'ai' | 'local';
-          seoTitle: string;
-          seoDescription: string;
-          seoKeywords: string[];
-          description: string;
-          score: { score: number };
-        };
-      }>(`/ai-copilot/seo/generate/${productId}`, {
+      const res = await api<{ data: Record<string, any> }>(`/ai-copilot/seo/generate/${productId}`, {
         method: 'POST',
         body: JSON.stringify({ useAi: useAiForSeo, apply }),
       });
+      const d = res.data;
+      const score = num(d.score?.score ?? d.score);
       setSeoPreview({
-        productId: res.data.productId,
-        productName: res.data.productName,
-        source: res.data.source,
-        seoTitle: res.data.seoTitle,
-        seoDescription: res.data.seoDescription,
-        seoKeywords: res.data.seoKeywords,
-        description: res.data.description,
-        score: res.data.score.score,
+        productId: String(d.productId),
+        productName: String(d.productName ?? ''),
+        source: d.source === 'ai' ? 'ai' : 'local',
+        seoTitle: String(d.seoTitle ?? ''),
+        seoDescription: String(d.seoDescription ?? ''),
+        seoKeywords: Array.isArray(d.seoKeywords) ? d.seoKeywords : [],
+        description: String(d.description ?? ''),
+        score,
       });
       if (apply) {
-        setNotice(`متا و توضیحات سئوی «${res.data.productName}» با موفقیت ذخیره شد (امتیاز سئو: ${res.data.score.score}).`);
-        void loadSeoData();
+        setNotice({ text: `متا و توضیحات سئوی «${d.productName}» ذخیره شد (امتیاز ${countText(score)} از ۱۰۰).`, tone: 'ok' });
+        void loadSeo();
       }
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     }
   };
 
-  const handleBulkFillSeo = async () => {
-    setError('');
-    setNotice('');
-    setBulkFilling(true);
+  const bulkFillSeo = async () => {
+    setBulkBusy(true);
+    setNotice(null);
     try {
-      const res = await api<{ data: { updatedCount: number; skippedCount: number; sources: { ai: number; local: number } } }>(
+      const res = await api<{ data: { processed: number; updatedCount: number; aiUsedCount: number } }>(
         '/ai-copilot/seo/bulk-fill',
-        {
-          method: 'POST',
-          body: JSON.stringify({ useAi: useAiForSeo, onlyMissing: true, limit: 100 }),
-        },
+        { method: 'POST', body: JSON.stringify({ useAi: useAiForSeo, onlyMissing: true, limit: 100 }) },
       );
-      setNotice(
-        `تکمیل هوشمند سئو انجام شد: ${res.data.updatedCount} محصول به‌روزرسانی شد (${res.data.sources.ai} با هوش مصنوعی، ${res.data.sources.local} با موتور هوشمند داخلی).`,
-      );
-      void loadSeoData();
+      setNotice({
+        text: `تکمیل هوشمند سئو: ${countText(res.data.updatedCount)} محصول به‌روزرسانی شد (${countText(res.data.aiUsedCount)} با هوش مصنوعی، بقیه با موتور داخلی).`,
+        tone: 'ok',
+      });
+      void loadSeo();
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
-      setBulkFilling(false);
+      setBulkBusy(false);
     }
   };
 
-  const handleSaveAiConfig = async (event: FormEvent) => {
+  const saveAiSettings = async (event: FormEvent) => {
     event.preventDefault();
-    setError('');
-    setNotice('');
     setSavingAi(true);
+    setNotice(null);
     try {
-      await api('/settings/integrations.ai', {
+      // The settings endpoint is PUT /settings with a { key: value } body.
+      await api('/settings', {
         method: 'PUT',
-        body: JSON.stringify(aiConfig),
+        body: JSON.stringify({ 'integrations.ai': aiSettings }),
       });
-      setNotice('تنظیمات اتصال هوش مصنوعی ذخیره شد.');
-      void loadSeoData();
+      setNotice({ text: 'تنظیمات اتصال هوش مصنوعی ذخیره شد.', tone: 'ok' });
+      void loadSeo();
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
       setSavingAi(false);
     }
   };
 
-  const handleTestAiConnection = async () => {
-    setError('');
-    setNotice('');
+  const testAi = async () => {
     setTestingAi(true);
+    setNotice(null);
     try {
-      const res = await api<{ data: { connected: boolean; message: string } }>('/ai-copilot/test-connection', {
-        method: 'POST',
-      });
-      setNotice(res.data.message);
+      const res = await api<{ data: { ok: boolean; reply: string } }>('/ai-copilot/test-connection', { method: 'POST' });
+      setNotice({ text: res.data.reply, tone: res.data.ok ? 'ok' : 'danger' });
     } catch (err) {
-      setError((err as Error).message);
+      fail(err);
     } finally {
       setTestingAi(false);
     }
   };
 
-  const canVoice = useMemo(
-    () =>
-      typeof window !== 'undefined' &&
-      Boolean(
-        (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition ||
-          (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition,
-      ),
-    [],
-  );
+  /* ---------- render ---------- */
+
+  const headerSub = {
+    chat: 'گفت‌وگوی مدیریتی، ورود صوتی و متنی سریع محصول، تحلیل انبار خوابیده و پرفروش، تکمیل یک‌کلیکی متا و صفحات ترکیبی سئو',
+    'quick-entry': 'ثبت سریع محصول با صدا یا متن فارسی؛ دسته، برند، خودرو و قیمت به‌صورت خودکار تشخیص داده می‌شود',
+    insights: 'کالاهای خوابیده، پرفروش‌ها، هشدار حاشیه سود و مکمل‌های پرتکرار بر اساس فاکتورهای واقعی',
+    seo: 'امتیاز سئوی محصولات، تکمیل خودکار متا با هوش مصنوعی و صفحات ترکیبی دسته × خودرو و برند',
+  }[tab];
 
   return (
-    <div className="page-stack">
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <span className="eyebrow">هوش مصنوعی و اتوماسیون سئو</span>
-            <h2>دستیار هوشمند پنل و سئوی خودکار</h2>
-            <p className="muted">
-              گفت‌وگوی مدیریتی، ورود صوتی و متنی سریع محصول، تحلیل انبار خوابیده و پرسود، تکمیل یک‌کلیکی متا و صفحات ترکیبی سئو
-            </p>
-          </div>
-          <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-            {(
-              [
-                { id: 'chat', label: 'دستیار و گفت‌وگو', icon: 'message-square' },
-                { id: 'quick-entry', label: 'ورود صوتی و متنی محصول', icon: 'mic' },
-                { id: 'insights', label: 'تحلیل هوشمند انبار', icon: 'bar-chart' },
-                { id: 'seo', label: 'اتوماسیون سئو و هوش مصنوعی', icon: 'globe' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={tab === item.id ? 'primary' : 'outline'}
-                onClick={() => {
-                  setTab(item.id);
-                  setNotice('');
-                  setError('');
-                }}
-              >
-                <Icon name={item.icon} size={15} /> {item.label}
-              </button>
-            ))}
+    <section className="cashbox-workspace np-page ai-copilot-page" aria-label="دستیار هوشمند و سئو">
+      <header className="pw-header">
+        <div className="pw-header-title">
+          <span className="pw-header-emblem">
+            <PwIcon name="sparkles" size={20} />
+          </span>
+          <div className="pw-header-text">
+            <h1>دستیار هوشمند پنل و سئوی خودکار</h1>
+            <div className="pw-header-sub">
+              <span>هوش مصنوعی و اتوماسیون سئو</span>
+              <span className="pw-header-dot">·</span>
+              <span>{headerSub}</span>
+            </div>
           </div>
         </div>
+      </header>
 
-        {notice && <div className="notice success">{notice}</div>}
-        {error && <div className="notice danger">{error}</div>}
-      </section>
+      <div className="np-tabs">
+        <PwSegmented
+          ariaLabel="بخش‌های دستیار هوشمند"
+          value={tab}
+          onChange={(next) => {
+            setNotice(null);
+            setTab(next);
+          }}
+          options={TABS.map((t) => ({ value: t.value, label: t.label, icon: t.icon }))}
+        />
+      </div>
 
-      {/* TAB 1: CHAT COPILOT & SMART STOCK SEARCH */}
+      {notice && (
+        <div className={`notice is-${notice.tone}`} role={notice.tone === 'danger' ? 'alert' : 'status'}>
+          <span className="pw-notice-body">
+            <PwIcon name={notice.tone === 'ok' ? 'check-circle' : notice.tone === 'danger' ? 'alert' : 'info'} size={16} />
+            <span>{notice.text}</span>
+          </span>
+          <PwButton variant="ghost" size="xs" icon="x" onClick={() => setNotice(null)} aria-label="بستن پیام">
+            بستن
+          </PwButton>
+        </div>
+      )}
+
+      {/* ===== TAB 1: CHAT + SMART SEARCH ===== */}
       {tab === 'chat' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 16 }}>
-          <section className="panel">
-            <div className="panel-header">
+        <div className="np-two-col">
+          <section className="pw-panel">
+            <div className="pw-panel-head">
+              <span className="pw-panel-icon">
+                <PwIcon name="chart" size={18} />
+              </span>
               <div>
-                <h3>گفت‌وگو با دستیار مدیریت فروشگاه</h3>
-                <p className="muted">پاسخ آنی از داده‌های واقعی انبار، فروش، چک‌ها و مشتریان</p>
+                <h2 className="pw-panel-title">گفت‌وگو با دستیار مدیریت فروشگاه</h2>
+                <p className="muted">پاسخ از داده‌های واقعی انبار، فروش، چک‌ها و مشتریان</p>
               </div>
             </div>
-
-            <div className="row-actions" style={{ flexWrap: 'wrap', marginBottom: 12 }}>
-              {[
-                'چه کالاهایی در انبار خوابیده‌اند؟',
-                'پرفروش‌ترین قطعات و برندهای پرسودتر کدامند؟',
-                'کالاهای رو به اتمام و نیازمند سفارش',
-                'چک‌های سررسید نزدیک و بدهکاران',
-              ].map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  className="outline"
-                  style={{ fontSize: 12 }}
-                  onClick={() => void handleChatSubmit(prompt)}
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                maxHeight: 380,
-                overflowY: 'auto',
-                padding: 12,
-                borderRadius: 12,
-                background: 'var(--bg, #f8fafc)',
-                border: '1px solid var(--border, #e2e8f0)',
-                marginBottom: 12,
-              }}
-            >
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  style={{
-                    alignSelf: msg.role === 'user' ? 'flex-start' : 'stretch',
-                    padding: '10px 14px',
-                    borderRadius: 12,
-                    background: msg.role === 'user' ? '#ea580c' : 'var(--surface, #ffffff)',
-                    color: msg.role === 'user' ? '#ffffff' : 'inherit',
-                    border: msg.role === 'assistant' ? '1px solid var(--border, #e2e8f0)' : 'none',
-                    lineHeight: 1.75,
-                    whiteSpace: 'pre-wrap',
-                    fontSize: 14,
-                  }}
-                >
-                  <div>{msg.text}</div>
-                  {msg.role === 'assistant' && msg.id !== 'welcome' && (
-                    <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
-                      <button
-                        type="button"
-                        className="row-action"
-                        onClick={() => speak(msg.text)}
-                        title="خواندن پاسخ"
-                      >
-                        خواندن صوتی
-                      </button>
-                      {msg.actionHref && msg.actionLabel && (
-                        <a className="row-action" href={msg.actionHref}>
-                          {msg.actionLabel}
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleChatSubmit();
-              }}
-              style={{ display: 'flex', gap: 8 }}
-            >
-              <input
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="مثلاً: کالاهای خوابیده بالای ۳ میلیون تومان یا چک‌های این هفته..."
-                style={{ flex: 1 }}
-              />
-              <button type="submit" className="primary" disabled={chatBusy}>
-                <Icon name="send" size={15} /> {chatBusy ? 'در حال بررسی...' : 'ارسال'}
-              </button>
-            </form>
-          </section>
-
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h3>جست‌وجوی هوشمند قطعه در انبار</h3>
-                <p className="muted">جست‌وجوی محاوره‌ای با نام عامیانه، خودرو، سمت و رنگ</p>
-              </div>
-            </div>
-            <form onSubmit={handleStockSmartSearch} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-              <input
-                value={quickSearchQuery}
-                onChange={(e) => setQuickSearchQuery(e.target.value)}
-                placeholder="مثلاً آینه بغل شاگرد ۴۰۵ سفید"
-                style={{ flex: 1 }}
-              />
-              <button type="submit" className="primary">
-                <Icon name="search" size={15} /> جست‌وجو
-              </button>
-            </form>
-
-            {quickSearchRes && (
-              <div style={{ display: 'grid', gap: 10 }}>
-                <p className="muted" style={{ margin: 0 }}>{quickSearchRes.answer}</p>
-                {quickSearchRes.parsed.summaryChips.length > 0 && (
-                  <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-                    {quickSearchRes.parsed.summaryChips.map((c) => (
-                      <span key={c} className="badge">{c}</span>
-                    ))}
-                  </div>
-                )}
-                {quickSearchRes.results.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      padding: 10,
-                      borderRadius: 10,
-                      border: '1px solid var(--border, #e2e8f0)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <div>
-                      <strong style={{ display: 'block' }}>{item.name}</strong>
-                      <small className="muted">
-                        کد {item.code} · موجودی: {item.stockQty} · {item.locationText}
-                        {item.brands.length > 0 ? ` · ${item.brands.map((b) => b.name).join('، ')}` : ''}
-                      </small>
-                    </div>
-                    <span className={`status-pill ${item.inStock ? 'in-stock' : 'out-stock'}`}>
-                      {item.inStock ? 'موجود' : 'ناموجود'}
-                    </span>
-                  </div>
+            <div className="pw-panel-body">
+              <div className="np-chips">
+                {CHAT_PROMPTS.map((prompt) => (
+                  <PwButton key={prompt} variant="secondary" size="sm" disabled={chatBusy} onClick={() => void sendChat(prompt)}>
+                    {prompt}
+                  </PwButton>
                 ))}
               </div>
-            )}
-          </section>
-        </div>
-      )}
 
-      {/* TAB 2: VOICE & TEXT QUICK PRODUCT ENTRY */}
-      {tab === 'quick-entry' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.25fr)', gap: 16 }}>
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h3>ورود صوتی یا متنی سریع محصول</h3>
-                <p className="muted">
-                  نام قطعه، خودرو، برند، قیمت خرید/فروش و تعداد موجودی را با زبان ساده بگویید یا بنویسید
-                </p>
-              </div>
-            </div>
-
-            <div className="row-actions" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={listening ? 'danger' : 'primary'}
-                onClick={toggleVoiceInput}
-              >
-                <Icon name="mic" size={16} /> {listening ? 'در حال شنیدن... (توقف)' : 'شروع ضبط صدا (فارسی)'}
-              </button>
-              <button
-                type="button"
-                className="outline"
-                onClick={() => {
-                  const sample = 'لنت ترمز جلو پژو ۲۰۶ تیپ ۵ برند ایساکو خرید 450 فروش 590 موجودی 12 قفسه A3';
-                  setRawText(sample);
-                  void handleParseProduct(sample);
-                }}
-              >
-                نمونه تست سریع
-              </button>
-            </div>
-
-            {!canVoice && (
-              <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-                مرورگر فعلی از ضبط صدا پشتیبانی نمی‌کند؛ متن فارسی را در کادر زیر تایپ کنید.
-              </p>
-            )}
-
-            <textarea
-              rows={4}
-              value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
-              placeholder="مثال: آینه بغل شاگرد پژو ۴۰۵ SLX سفید برند کبیر خرید ۳۸۰ فروش ۴۹۰ موجودی ۶"
-              style={{ width: '100%', marginBottom: 10 }}
-            />
-
-            <button
-              type="button"
-              className="primary"
-              disabled={parsing || rawText.trim().length < 3}
-              onClick={() => void handleParseProduct()}
-            >
-              <Icon name="sparkles" size={16} /> {parsing ? 'در حال استخراج مشخصات...' : 'تحلیل هوشمند متن و پر کردن فرم'}
-            </button>
-
-            {savedProductInfo && (
-              <div className="notice success" style={{ marginTop: 14 }}>
-                محصول ثبت‌شده: <strong>{savedProductInfo.name}</strong> (کد {savedProductInfo.code}) · امتیاز سئو: {savedProductInfo.seoScore} از ۱۰۰ ·{' '}
-                <a href={`#/products?edit=${savedProductInfo.id}`}>ویرایش در محصولات</a>
-              </div>
-            )}
-          </section>
-
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h3>فرم هوشمند محصول (قابل ویرایش پیش از ثبت)</h3>
-                <p className="muted">مشخصات استخراج‌شده را بررسی کنید و با یک کلیک در انبار ثبت نمایید</p>
-              </div>
-            </div>
-
-            {!parsed ? (
-              <p className="muted">پس از گفتن یا نوشتن مشخصات قطعه، فرم آمادهٔ ثبت در این قسمت ظاهر می‌شود.</p>
-            ) : (
-              <form onSubmit={handleQuickCreateProduct} className="form-grid">
-                <label className="span-2">
-                  نام محصول
-                  <input
-                    required
-                    value={parsed.name}
-                    onChange={(e) => setParsed({ ...parsed, name: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  دسته‌بندی
-                  <select
-                    value={parsed.categoryId}
-                    onChange={(e) => {
-                      const found = categories.find((c) => c.id === e.target.value);
-                      setParsed({ ...parsed, categoryId: e.target.value, categoryName: found?.name ?? parsed.categoryName });
-                    }}
-                    required
-                  >
-                    <option value="">انتخاب دسته</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  برند
-                  <select
-                    value={parsed.brandId}
-                    onChange={(e) => {
-                      const found = brands.find((b) => b.id === e.target.value);
-                      setParsed({ ...parsed, brandId: e.target.value, brandName: found?.name ?? parsed.brandName });
-                    }}
-                  >
-                    <option value="">انتخاب برند</option>
-                    {brands.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  قیمت فروش (ریال)
-                  <input
-                    value={parsed.salePriceRial ? String(parsed.salePriceRial) : ''}
-                    onChange={(e) => setParsed({ ...parsed, salePriceRial: Number(toAsciiDigits(e.target.value).replace(/\D/g, '')) || 0 })}
-                  />
-                </label>
-
-                <label>
-                  تعداد موجودی اولیه
-                  <input
-                    type="number"
-                    min={0}
-                    value={parsed.quantity}
-                    onChange={(e) => setParsed({ ...parsed, quantity: Math.max(0, Number(e.target.value) || 0) })}
-                  />
-                </label>
-
-                <label>
-                  کد فنی / پارت‌نامبر
-                  <input
-                    value={parsed.partNumber}
-                    onChange={(e) => setParsed({ ...parsed, partNumber: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  کد قفسه / انبارش
-                  <input
-                    value={parsed.locationHint}
-                    onChange={(e) => setParsed({ ...parsed, locationHint: e.target.value })}
-                  />
-                </label>
-
-                {parsed.compatibilities.length > 0 && (
-                  <div className="span-2">
-                    <small className="muted">خودروهای سازگار شناسایی‌شده:</small>
-                    <div className="row-actions" style={{ flexWrap: 'wrap', marginTop: 4 }}>
-                      {parsed.compatibilities.map((c) => (
-                        <span key={c.modelId} className="badge">
-                          {c.modelName}{c.trimName ? ` (${c.trimName})` : ''}
-                        </span>
-                      ))}
-                    </div>
+              <div className="np-chat-scroll" ref={chatScrollRef} aria-live="polite">
+                {messages.map((msg) => (
+                  <div key={msg.id} className={`np-bubble is-${msg.role}${msg.tone === 'error' ? ' is-error' : ''}`}>
+                    <p>{msg.text}</p>
+                    {msg.bullets && msg.bullets.length > 0 && (
+                      <ul>
+                        {msg.bullets.map((b) => (
+                          <li key={b}>{b}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+                {chatBusy && (
+                  <div className="np-bubble is-assistant">
+                    <p className="muted">در حال بررسی داده‌های فروشگاه…</p>
                   </div>
                 )}
+              </div>
 
-                <div className="span-2" style={{ padding: 10, borderRadius: 10, background: 'var(--bg, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
-                  <small className="muted" style={{ display: 'block', marginBottom: 4 }}>پیش‌نمایش سئوی خودکار:</small>
-                  <strong style={{ display: 'block', fontSize: 13 }}>{parsed.seoTitle}</strong>
-                  <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>{parsed.seoDescription}</p>
-                </div>
-
-                <div className="span-2 row-actions">
-                  <button type="submit" className="primary" disabled={savingProduct}>
-                    <Icon name="check" size={16} /> {savingProduct ? 'در حال ثبت...' : 'ثبت آنی محصول در انبار'}
-                  </button>
-                  <button type="button" className="outline" onClick={() => setParsed(null)}>
-                    انصراف
-                  </button>
-                </div>
+              <form
+                className="np-inline-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendChat();
+                }}
+              >
+                <input
+                  className="pw-input"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="مثلاً: کالاهای خوابیده بالای ۳ میلیون تومان یا چک‌های این هفته"
+                  aria-label="پرسش از دستیار"
+                />
+                <PwButton type="submit" variant="primary" size="md" icon="send" disabled={chatBusy || !chatInput.trim()}>
+                  ارسال
+                </PwButton>
               </form>
-            )}
+            </div>
+          </section>
+
+          <section className="pw-panel">
+            <div className="pw-panel-head">
+              <span className="pw-panel-icon">
+                <PwIcon name="search" size={18} />
+              </span>
+              <div>
+                <h2 className="pw-panel-title">جست‌وجوی هوشمند قطعه در انبار</h2>
+                <p className="muted">با نام عامیانه، خودرو، سمت و رنگ جست‌وجو کنید</p>
+              </div>
+            </div>
+            <div className="pw-panel-body">
+              <form className="np-inline-form" onSubmit={runSearch}>
+                <input
+                  className="pw-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="مثلاً آینه بغل شاگرد ۴۰۵ سفید"
+                  aria-label="جست‌وجوی قطعه"
+                />
+                <PwButton type="submit" variant="primary" size="md" icon="search" disabled={searchBusy}>
+                  جست‌وجو
+                </PwButton>
+              </form>
+
+              {searchRes && (
+                <div className="np-stack">
+                  <p className="muted">{searchRes.answer}</p>
+                  {searchRes.results.length === 0 ? (
+                    <p className="muted">موردی پیدا نشد.</p>
+                  ) : (
+                    searchRes.results.map((r) => (
+                      <article key={r.id} className="np-result-card">
+                        <div>
+                          <strong>{r.name}</strong>
+                          <small className="muted">
+                            {r.code}
+                            {r.categoryName ? ` · ${r.categoryName}` : ''}
+                          </small>
+                        </div>
+                        <div className="np-result-meta">
+                          <PwBadge tone={r.inStock ? 'ok' : 'danger'}>{r.inStock ? `موجود (${countText(r.totalQty)})` : 'ناموجود'}</PwBadge>
+                          {r.price && <span>{rialText(r.price)}</span>}
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
           </section>
         </div>
       )}
 
-      {/* TAB 3: INVENTORY INSIGHTS */}
+      {/* ===== TAB 2: QUICK ENTRY ===== */}
+      {tab === 'quick-entry' && (
+        <div className="np-two-col">
+          <section className="pw-panel">
+            <div className="pw-panel-head">
+              <span className="pw-panel-icon">
+                <PwIcon name="send" size={18} />
+              </span>
+              <div>
+                <h2 className="pw-panel-title">ورود سریع محصول با صدا یا متن</h2>
+                <p className="muted">مثال: «لنت ترمز جلو پراید ۱۰ عدد خرید ۲ میلیون فروش ۲.۵ میلیون قفسه B3»</p>
+              </div>
+            </div>
+            <div className="pw-panel-body np-stack">
+              <textarea
+                className="pw-input np-textarea"
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                placeholder="توضیح کامل محصول را بنویسید یا با دکمه میکروفون بگویید…"
+                rows={4}
+                aria-label="متن ورود محصول"
+              />
+              <div className="np-actions">
+                <PwButton
+                  variant={listening ? 'danger' : 'secondary'}
+                  size="md"
+                  icon="phone"
+                  disabled={!canVoice}
+                  onClick={toggleVoice}
+                >
+                  {listening ? 'توقف ضبط' : canVoice ? 'ورود صوتی' : 'صوتی پشتیبانی نمی‌شود'}
+                </PwButton>
+                <PwButton variant="primary" size="md" icon="sparkles" disabled={parsing} onClick={() => void parseProduct()}>
+                  {parsing ? 'در حال تحلیل…' : 'تحلیل هوشمند متن'}
+                </PwButton>
+              </div>
+              <p className="muted np-hint">
+                برای انبارگردانی و ثبت خرید با بارکد از صفحه «انبارگردانی و بارکد» استفاده کنید؛ این بخش برای ورود سریع کالای جدید است.
+              </p>
+            </div>
+          </section>
+
+          <section className="pw-panel">
+            <div className="pw-panel-head">
+              <span className="pw-panel-icon">
+                <PwIcon name="check-square" size={18} />
+              </span>
+              <div>
+                <h2 className="pw-panel-title">پیش‌نویس محصول</h2>
+                <p className="muted">قبل از ثبت، اطلاعات را بررسی و در صورت نیاز اصلاح کنید</p>
+              </div>
+            </div>
+            <div className="pw-panel-body">
+              {!draft ? (
+                <div className="pw-empty">
+                  <span className="pw-empty-icon">
+                    <PwIcon name="box" size={22} />
+                  </span>
+                  <p className="muted">متنی را تحلیل کنید تا پیش‌نویس محصول اینجا نمایش داده شود.</p>
+                </div>
+              ) : (
+                <form className="np-form-grid" onSubmit={saveDraft}>
+                  <label className="pw-field np-span-2">
+                    <span>نام محصول</span>
+                    <input className="pw-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                  </label>
+                  <label className="pw-field">
+                    <span>دسته‌بندی</span>
+                    <select className="pw-select" value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+                      <option value="">انتخاب کنید</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="pw-field">
+                    <span>برند</span>
+                    <select className="pw-select" value={draft.brandId} onChange={(e) => setDraft({ ...draft, brandId: e.target.value })}>
+                      <option value="">بدون برند</option>
+                      {brands.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="pw-field">
+                    <span>قیمت خرید (ریال)</span>
+                    <input className="pw-input" inputMode="numeric" value={draft.purchasePriceRial} onChange={(e) => setDraft({ ...draft, purchasePriceRial: e.target.value })} />
+                  </label>
+                  <label className="pw-field">
+                    <span>قیمت فروش (ریال)</span>
+                    <input className="pw-input" inputMode="numeric" value={draft.salePriceRial} onChange={(e) => setDraft({ ...draft, salePriceRial: e.target.value })} />
+                  </label>
+                  <label className="pw-field">
+                    <span>موجودی اولیه</span>
+                    <input className="pw-input" inputMode="numeric" value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: e.target.value })} />
+                  </label>
+                  <label className="pw-field">
+                    <span>شماره فنی</span>
+                    <input className="pw-input" value={draft.partNumber} onChange={(e) => setDraft({ ...draft, partNumber: e.target.value })} />
+                  </label>
+                  <label className="pw-field">
+                    <span>قفسه / محل</span>
+                    <input className="pw-input" value={draft.locationHint} onChange={(e) => setDraft({ ...draft, locationHint: e.target.value })} />
+                  </label>
+
+                  {draft.compatibilities.length > 0 && (
+                    <div className="np-span-2 np-chips">
+                      {draft.compatibilities.map((c) => (
+                        <PwBadge key={`${c.modelId}-${c.trimId ?? ''}`} tone="brand" icon="link">
+                          {[c.modelName, c.trimName].filter(Boolean).join(' ') || 'خودرو'}
+                        </PwBadge>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="np-span-2 np-seo-preview">
+                    <small className="muted">پیش‌نمایش سئوی خودکار</small>
+                    <strong>{draft.seoTitle || '—'}</strong>
+                    <p className="muted">{draft.seoDescription || '—'}</p>
+                  </div>
+
+                  <div className="np-span-2 np-actions">
+                    <PwButton type="submit" variant="primary" size="md" icon="check" disabled={savingProduct}>
+                      {savingProduct ? 'در حال ثبت…' : 'ثبت آنی محصول در انبار'}
+                    </PwButton>
+                    <PwButton variant="secondary" size="md" icon="x" onClick={() => setDraft(null)}>
+                      انصراف
+                    </PwButton>
+                  </div>
+                </form>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ===== TAB 3: INVENTORY INSIGHTS ===== */}
       {tab === 'insights' && (
-        <div className="page-stack">
-          {insightsLoading && <p className="muted">در حال تحلیل موجودی و گردش فروش انبار...</p>}
+        <>
+          {loading && !insights && <p className="muted">در حال تحلیل موجودی و گردش فروش انبار…</p>}
           {insights && (
             <>
-              <div className="kpi-grid">
-                <div className="kpi-card">
-                  <small>ارزش سرمایهٔ خوابیده انبار</small>
-                  <strong>{formatRial(insights.summary.deadstockCapitalRial)}</strong>
-                  <span>{insights.summary.deadstockCount} کالای کم‌گردش یا بدون فروش ۶۰ روز اخیر</span>
-                </div>
-                <div className="kpi-card">
-                  <small>کالاهای رو به اتمام</small>
-                  <strong>{insights.summary.lowStockCount.toLocaleString('fa-IR')} قلم</strong>
-                  <span>{insights.summary.outOfStockCount.toLocaleString('fa-IR')} قلم کاملاً ناموجود</span>
-                </div>
-                <div className="kpi-card">
-                  <small>مکمل‌های پرفروش</small>
-                  <strong>{insights.complementaryPairs.length.toLocaleString('fa-IR')} جفت</strong>
-                  <span>پیشنهاد فروش مکمل روی فاکتور و وب‌سایت</span>
-                </div>
-                <div className="kpi-card">
-                  <small>برندهای سودآور</small>
-                  <strong>{insights.profitableBrands.length.toLocaleString('fa-IR')} برند</strong>
-                  <span>بر اساس سود ناخالص واقعی فاکتورها</span>
-                </div>
+              <div className="pw-kpis">
+                <PwKpiCard
+                  icon="box"
+                  tone="warn"
+                  label="سرمایهٔ خوابیده انبار"
+                  value={rialText(insights.summary.totalLockedDeadCapital)}
+                  hint={`${countText(insights.summary.deadStockCount)} قلم بدون فروش ۶۰ روز اخیر`}
+                />
+                <PwKpiCard
+                  icon="alert"
+                  tone="danger"
+                  label="نیازمند سفارش فوری"
+                  value={`${countText(insights.summary.urgentReorderCount)} قلم`}
+                  hint="زیر حداقل موجودی با گردش فروش"
+                />
+                <PwKpiCard
+                  icon="trend-down"
+                  tone="neutral"
+                  label="حاشیه سود پایین"
+                  value={`${countText(insights.summary.lowMarginCount)} قلم`}
+                  hint="کمتر از ۱۰٪ حاشیه نسبت به خرید"
+                />
+                <PwKpiCard
+                  icon="warehouse"
+                  tone="brand"
+                  label="ارزش کل موجودی"
+                  value={rialText(insights.summary.totalStockValue)}
+                  hint={`${countText(insights.summary.totalSkus)} قلم فعال در انبار`}
+                />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16 }}>
-                <section className="panel">
-                  <div className="panel-header">
+              {insights.restockSuggestions.length > 0 && (
+                <div className="np-stack">
+                  {insights.restockSuggestions.map((s) => (
+                    <div key={s.title} className={`notice is-${s.tone === 'warn' ? 'warn' : 'info'}`}>
+                      <span className="pw-notice-body">
+                        <PwIcon name={s.tone === 'warn' ? 'alert' : 'info'} size={16} />
+                        <span>
+                          <strong>{s.title}</strong> — {s.detail}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="np-two-col">
+                <section className="pw-panel">
+                  <div className="pw-panel-head">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="box" size={18} />
+                    </span>
                     <div>
-                      <h3>کالاهای خوابیده انبار (پیشنهاد حراج و تخفیف)</h3>
-                      <p className="muted">قطعات موجود در انبار که در ۶۰ روز گذشته فروش نداشته‌اند</p>
+                      <h2 className="pw-panel-title">کالاهای خوابیده (پیشنهاد حراج)</h2>
+                      <p className="muted">موجودی دارند اما در ۶۰ روز گذشته فروش نداشته‌اند</p>
                     </div>
                   </div>
-                  <div className="table-wrap">
-                    <table>
+                  <div className="pw-table-wrap">
+                    <table className="pw-table">
                       <thead>
                         <tr>
                           <th>محصول</th>
                           <th>موجودی</th>
                           <th>سرمایه خوابیده</th>
+                          <th>روز بی‌فروشی</th>
                           <th>پیشنهاد</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {insights.deadstock.length === 0 ? (
-                          <tr><td colSpan={4} className="muted">موردی ثبت نشده است.</td></tr>
+                        {insights.deadStock.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="muted">
+                              کالای خوابیده‌ای ثبت نشده است.
+                            </td>
+                          </tr>
                         ) : (
-                          insights.deadstock.map((row) => (
-                            <tr key={row.productId}>
+                          insights.deadStock.slice(0, 15).map((row) => (
+                            <tr key={row.id}>
                               <td>
                                 <strong>{row.name}</strong>
-                                <small className="muted" style={{ display: 'block' }}>{row.code} · {row.categoryName}</small>
+                                <small className="muted">
+                                  {row.code} · {row.categoryName}
+                                </small>
                               </td>
-                              <td>{row.quantity.toLocaleString('fa-IR')}</td>
-                              <td>{formatRial(row.tiedCapitalRial)}</td>
-                              <td><span className="badge">{row.suggestedAction}</span></td>
+                              <td>{countText(row.quantity)}</td>
+                              <td>{rialText(row.lockedCapital)}</td>
+                              <td>{countText(row.daysIdle)}</td>
+                              <td>
+                                <span className="np-note">{row.suggestion}</span>
+                              </td>
                             </tr>
                           ))
                         )}
@@ -971,59 +981,89 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
                   </div>
                 </section>
 
-                <section className="panel">
-                  <div className="panel-header">
+                <section className="pw-panel">
+                  <div className="pw-panel-head">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="trend-up" size={18} />
+                    </span>
                     <div>
-                      <h3>پرفروش‌ترین قطعات و برندهای پرسودتر</h3>
-                      <p className="muted">بر اساس فاکتورهای قطعی‌شده</p>
+                      <h2 className="pw-panel-title">پرفروش‌ها و نیاز به تأمین</h2>
+                      <p className="muted">بر اساس فاکتورهای قطعی‌شده ۶۰ روز اخیر</p>
                     </div>
                   </div>
-                  <div className="table-wrap" style={{ marginBottom: 14 }}>
-                    <table>
+                  <div className="pw-table-wrap">
+                    <table className="pw-table">
                       <thead>
                         <tr>
-                          <th>پرفروش</th>
-                          <th>تعداد فروش</th>
-                          <th>سود ناخالص</th>
+                          <th>کالا</th>
+                          <th>فروش ۶۰ روز</th>
+                          <th>موجودی</th>
+                          <th>پیشنهاد سفارش</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {insights.bestsellers.length === 0 ? (
-                          <tr><td colSpan={3} className="muted">فروشی ثبت نشده است.</td></tr>
+                        {insights.fastMovers.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="muted">
+                              فروشی ثبت نشده است.
+                            </td>
+                          </tr>
                         ) : (
-                          insights.bestsellers.map((row) => (
-                            <tr key={row.productId}>
-                              <td><strong>{row.name}</strong><small className="muted" style={{ display: 'block' }}>{row.code}</small></td>
-                              <td>{row.soldQty.toLocaleString('fa-IR')}</td>
-                              <td>{formatRial(row.grossProfitRial)}</td>
+                          insights.fastMovers.slice(0, 15).map((row) => (
+                            <tr key={row.id}>
+                              <td>
+                                <strong>{row.name}</strong>
+                                {row.urgentReorder && <PwBadge tone="danger">نیاز فوری</PwBadge>}
+                              </td>
+                              <td>{countText(row.sold60d)}</td>
+                              <td>{countText(row.quantity)}</td>
+                              <td>{countText(row.suggestedOrder)}</td>
                             </tr>
                           ))
                         )}
                       </tbody>
                     </table>
                   </div>
+                </section>
 
-                  <h4 style={{ margin: '8px 0' }}>برندهای پرسودتر</h4>
-                  <div className="table-wrap">
-                    <table>
+                <section className="pw-panel">
+                  <div className="pw-panel-head">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="chart" size={18} />
+                    </span>
+                    <div>
+                      <h2 className="pw-panel-title">برندهای پرسودتر</h2>
+                      <p className="muted">سود ناخالص واقعی از فاکتورهای ۹۰ روز اخیر</p>
+                    </div>
+                  </div>
+                  <div className="pw-table-wrap">
+                    <table className="pw-table">
                       <thead>
                         <tr>
                           <th>برند</th>
-                          <th>فروش</th>
+                          <th>تعداد فروش</th>
                           <th>سود ناخالص</th>
-                          <th>حاشیه سود</th>
+                          <th>حاشیه</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {insights.profitableBrands.length === 0 ? (
-                          <tr><td colSpan={4} className="muted">داده‌ای ثبت نشده است.</td></tr>
+                        {insights.topBrandsByProfit.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="muted">
+                              داده‌ای برای برندها موجود نیست.
+                            </td>
+                          </tr>
                         ) : (
-                          insights.profitableBrands.map((b) => (
-                            <tr key={b.brandName}>
-                              <td><strong>{b.brandName}</strong></td>
-                              <td>{b.soldQty.toLocaleString('fa-IR')}</td>
-                              <td>{formatRial(b.grossProfitRial)}</td>
-                              <td><span className="badge">{b.marginPercent.toLocaleString('fa-IR')}٪</span></td>
+                          insights.topBrandsByProfit.map((row) => (
+                            <tr key={row.name}>
+                              <td>
+                                <strong>{row.name}</strong>
+                              </td>
+                              <td>{countText(row.soldQty)}</td>
+                              <td>{rialText(row.profit)}</td>
+                              <td>
+                                <PwBadge tone="ok">{percentText(row.marginPercent)}</PwBadge>
+                              </td>
                             </tr>
                           ))
                         )}
@@ -1031,310 +1071,357 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
                     </table>
                   </div>
                 </section>
-              </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16 }}>
-                <section className="panel">
-                  <div className="panel-header">
+                <section className="pw-panel">
+                  <div className="pw-panel-head">
+                    <span className="pw-panel-icon">
+                      <PwIcon name="link" size={18} />
+                    </span>
                     <div>
-                      <h3>مکمل‌های پرفروش (فروش ترکیبی)</h3>
-                      <p className="muted">قطعاتی که مشتریان معمولاً در یک فاکتور با هم می‌خرند</p>
+                      <h2 className="pw-panel-title">مکمل‌های پرتکرار (هم‌خرید)</h2>
+                      <p className="muted">کالاهایی که معمولاً در یک فاکتور با هم خریده می‌شوند</p>
                     </div>
                   </div>
-                  {insights.complementaryPairs.length === 0 ? (
-                    <p className="muted">هنوز فاکتور ترکیبی کافی برای کشف جفت‌های مکمل ثبت نشده است.</p>
-                  ) : (
-                    <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 8 }}>
-                      {insights.complementaryPairs.map((pair) => (
-                        <li key={`${pair.aId}-${pair.bId}`}>
-                          <strong>{pair.aName}</strong> + <strong>{pair.bName}</strong>{' '}
-                          <span className="badge">{pair.count.toLocaleString('fa-IR')} فاکتور مشترک</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                <section className="panel">
-                  <div className="panel-header">
-                    <div>
-                      <h3>هشدار کمبود موجودی و نقطه سفارش</h3>
-                      <p className="muted">اقلامی که به حداقل موجودی رسیده یا تمام شده‌اند</p>
-                    </div>
-                  </div>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>محصول</th>
-                          <th>موجودی فعلی</th>
-                          <th>حداقل</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {insights.lowStock.length === 0 ? (
-                          <tr><td colSpan={4} className="muted">موجودی همهٔ کالاها در وضعیت مناسب است.</td></tr>
-                        ) : (
-                          insights.lowStock.map((row) => (
-                            <tr key={row.productId}>
-                              <td><strong>{row.name}</strong><small className="muted" style={{ display: 'block' }}>{row.code}</small></td>
-                              <td>{row.quantity.toLocaleString('fa-IR')}</td>
-                              <td>{row.minStock.toLocaleString('fa-IR')}</td>
-                              <td><a className="row-action" href="#/purchases">ثبت خرید</a></td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                  <div className="np-stack np-body-pad">
+                    {insights.invoiceAssociations.length === 0 ? (
+                      <p className="muted">هنوز جفت مکملی با تکرار کافی ثبت نشده است.</p>
+                    ) : (
+                      insights.invoiceAssociations.map((pair) => (
+                        <div key={pair.label} className="np-result-card">
+                          <span>
+                            {pair.productA} + {pair.productB}
+                          </span>
+                          <PwBadge tone="brand">{countText(pair.coPurchasedCount)} فاکتور مشترک</PwBadge>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </section>
               </div>
             </>
           )}
-        </div>
+        </>
       )}
 
-      {/* TAB 4: SEO AUTOMATION & AI INTEGRATION */}
+      {/* ===== TAB 4: SEO & AI ===== */}
       {tab === 'seo' && (
-        <div className="page-stack">
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h3>امتیاز سئو و تکمیل هوشمند یک‌کلیکی متا و توضیحات محصولات</h3>
-                <p className="muted">
-                  نمایش «امتیاز سئو» هر محصول، پر کردن هوشمند توضیحات و متای فارسی محصولات باقی‌مانده و اتصال به هوش مصنوعی
+        <>
+          {loading && !seoAudit && <p className="muted">در حال محاسبه امتیاز سئو…</p>}
+
+          {seoAudit && (
+            <div className="pw-kpis">
+              <PwKpiCard
+                icon="award"
+                tone="brand"
+                label="میانگین امتیاز سئو"
+                value={`${countText(seoAudit.summary.averageScore)} از ۱۰۰`}
+                hint={`روی ${countText(seoAudit.summary.totalProducts)} محصول فعال`}
+              />
+              <PwKpiCard
+                icon="check-circle"
+                tone="ok"
+                label="سئوی عالی یا خوب"
+                value={`${countText(num(seoAudit.summary.excellentCount) + num(seoAudit.summary.goodCount))} محصول`}
+                hint={`${countText(seoAudit.summary.excellentCount)} عالی · ${countText(seoAudit.summary.goodCount)} خوب`}
+              />
+              <PwKpiCard
+                icon="alert"
+                tone="danger"
+                label="نیازمند بهبود"
+                value={`${countText(seoAudit.summary.weakCount)} محصول`}
+                hint="امتیاز پایین‌تر از ۴۵"
+              />
+              <PwKpiCard
+                icon="file-text"
+                tone="warn"
+                label="متا یا توضیحات ناقص"
+                value={`${countText(seoAudit.summary.missingMetaCount)} محصول`}
+                hint={`${countText(num(combos?.categoryVehicles.length) + num(combos?.brands.length))} صفحه ترکیبی سئو`}
+              />
+            </div>
+          )}
+
+          <div className="np-two-col">
+            <section className="pw-panel">
+              <div className="pw-panel-head">
+                <span className="pw-panel-icon">
+                  <PwIcon name="sparkles" size={18} />
+                </span>
+                <div>
+                  <h2 className="pw-panel-title">تکمیل هوشمند متای محصولات</h2>
+                  <p className="muted">متای ناقص را با هوش مصنوعی یا موتور فارسی داخلی تکمیل کنید</p>
+                </div>
+              </div>
+              <div className="pw-panel-body np-stack">
+                <label className="np-check">
+                  <input type="checkbox" checked={useAiForSeo} onChange={(e) => setUseAiForSeo(e.target.checked)} />
+                  <span>استفاده از هوش مصنوعی متصل (در صورت تنظیم کلید)</span>
+                </label>
+                <div className="np-actions">
+                  <PwButton variant="primary" size="md" icon="sparkles" disabled={bulkBusy} onClick={() => void bulkFillSeo()}>
+                    {bulkBusy ? 'در حال تکمیل…' : 'تکمیل یک‌کلیکی متای ناقص'}
+                  </PwButton>
+                  <PwButton variant="secondary" size="md" icon="refresh" disabled={loading} onClick={() => void loadSeo()}>
+                    بروزرسانی
+                  </PwButton>
+                </div>
+                <p className="muted np-hint">
+                  وضعیت هوش مصنوعی:{' '}
+                  {aiStatus?.isExternalConfigured
+                    ? `متصل (${aiStatus.model ?? aiStatus.provider})`
+                    : 'موتور فارسی داخلی فعال است (بدون کلید خارجی)'}
                 </p>
               </div>
-              {canManage && (
-                <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-                  <label className="checkbox-inline" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="checkbox"
-                      checked={useAiForSeo}
-                      onChange={(e) => setUseAiForSeo(e.target.checked)}
-                    />
-                    <span>استفاده از هوش مصنوعی خارجی در صورت اتصال</span>
+            </section>
+
+            <section className="pw-panel">
+              <div className="pw-panel-head">
+                <span className="pw-panel-icon">
+                  <PwIcon name="sliders" size={18} />
+                </span>
+                <div>
+                  <h2 className="pw-panel-title">اتصال به هوش مصنوعی</h2>
+                  <p className="muted">کلید API را اینجا وارد کنید؛ نیازی به ویرایش فایل .env نیست</p>
+                </div>
+              </div>
+              {canManage ? (
+                <form className="pw-panel-body np-form-grid" onSubmit={saveAiSettings}>
+                  <label className="pw-field">
+                    <span>سرویس</span>
+                    <select
+                      className="pw-select"
+                      value={aiSettings.provider}
+                      onChange={(e) => setAiSettings({ ...aiSettings, provider: e.target.value as ProviderKind })}
+                    >
+                      <option value="local">موتور داخلی (بدون کلید)</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="openai_compatible">سازگار با OpenAI (AvalAI، OpenRouter و…)</option>
+                      <option value="gemini">Google Gemini</option>
+                    </select>
                   </label>
-                  <button type="button" className="primary" disabled={bulkFilling} onClick={() => void handleBulkFillSeo()}>
-                    <Icon name="sparkles" size={15} />
-                    {bulkFilling ? 'در حال تولید سئو...' : 'پر کردن هوشمند یک‌کلیکی محصولات باقی‌مانده'}
-                  </button>
+                  <label className="pw-field">
+                    <span>مدل</span>
+                    <input className="pw-input" dir="ltr" placeholder="gpt-4o-mini" value={aiSettings.model} onChange={(e) => setAiSettings({ ...aiSettings, model: e.target.value })} />
+                  </label>
+                  <label className="pw-field np-span-2">
+                    <span>کلید API</span>
+                    <input
+                      className="pw-input"
+                      dir="ltr"
+                      type="password"
+                      autoComplete="off"
+                      placeholder={aiSettings.apiKey.startsWith('••••') ? 'کلید ذخیره شده است (برای تغییر، مقدار جدید وارد کنید)' : 'sk-...'}
+                      value={aiSettings.apiKey.startsWith('••••') ? '' : aiSettings.apiKey}
+                      onChange={(e) => setAiSettings({ ...aiSettings, apiKey: e.target.value })}
+                    />
+                  </label>
+                  <label className="pw-field np-span-2">
+                    <span>آدرس سرویس (اختیاری)</span>
+                    <input className="pw-input" dir="ltr" placeholder="https://api.openai.com/v1" value={aiSettings.baseUrl} onChange={(e) => setAiSettings({ ...aiSettings, baseUrl: e.target.value })} />
+                  </label>
+                  <label className="np-check">
+                    <input type="checkbox" checked={aiSettings.enabledForSeo} onChange={(e) => setAiSettings({ ...aiSettings, enabledForSeo: e.target.checked })} />
+                    <span>استفاده در سئو</span>
+                  </label>
+                  <label className="np-check">
+                    <input type="checkbox" checked={aiSettings.enabledForSearch} onChange={(e) => setAiSettings({ ...aiSettings, enabledForSearch: e.target.checked })} />
+                    <span>استفاده در پاسخ دستیار</span>
+                  </label>
+                  <div className="np-span-2 np-actions">
+                    <PwButton type="submit" variant="primary" size="md" icon="check" disabled={savingAi}>
+                      {savingAi ? 'در حال ذخیره…' : 'ذخیره تنظیمات'}
+                    </PwButton>
+                    <PwButton variant="secondary" size="md" icon="activity" disabled={testingAi} onClick={() => void testAi()}>
+                      {testingAi ? 'در حال آزمایش…' : 'تست اتصال'}
+                    </PwButton>
+                  </div>
+                </form>
+              ) : (
+                <div className="pw-panel-body">
+                  <p className="muted">تنظیم اتصال هوش مصنوعی فقط برای مدیر کل و مدیر فروشگاه در دسترس است.</p>
                 </div>
               )}
-            </div>
+            </section>
+          </div>
 
-            {seoLoading && <p className="muted">در حال محاسبه امتیاز سئو...</p>}
-            {seoAudit && (
-              <>
-                <div className="kpi-grid" style={{ marginBottom: 16 }}>
-                  <div className="kpi-card">
-                    <small>میانگین امتیاز سئو فروشگاه</small>
-                    <strong>{seoAudit.summary.averageScore.toLocaleString('fa-IR')} از ۱۰۰</strong>
-                    <span>محاسبه‌شده روی {seoAudit.summary.total.toLocaleString('fa-IR')} محصول فعال</span>
-                  </div>
-                  <div className="kpi-card">
-                    <small>محصولات نیازمند بهبود سئو</small>
-                    <strong>{seoAudit.summary.needsWorkCount.toLocaleString('fa-IR')} محصول</strong>
-                    <span>امتیاز زیر ۷۵ یا فاقد متا</span>
-                  </div>
-                  <div className="kpi-card">
-                    <small>محصولات فاقد متا یا توضیحات</small>
-                    <strong>{seoAudit.summary.missingMetaCount.toLocaleString('fa-IR')} محصول</strong>
-                    <span>آماده تکمیل یک‌کلیکی</span>
-                  </div>
-                  <div className="kpi-card">
-                    <small>صفحات ترکیبی سئوی فعال</small>
-                    <strong>
-                      {((combos?.categoryVehicles.length ?? 0) + (combos?.brands.length ?? 0)).toLocaleString('fa-IR')} صفحه
-                    </strong>
-                    <span>دسته×خودرو و برند بر اساس موجودی واقعی</span>
+          {seoPreview && (
+            <section className="pw-panel">
+              <div className="pw-panel-head">
+                <span className="pw-panel-icon">
+                  <PwIcon name="file-text" size={18} />
+                </span>
+                <div>
+                  <h2 className="pw-panel-title">پیش‌نمایش سئوی «{seoPreview.productName}»</h2>
+                  <p className="muted">
+                    منبع: {seoPreview.source === 'ai' ? 'هوش مصنوعی' : 'موتور داخلی'} · امتیاز {countText(seoPreview.score)} از ۱۰۰
+                  </p>
+                </div>
+              </div>
+              <div className="pw-panel-body np-stack">
+                <div className="np-seo-preview">
+                  <small className="muted">عنوان سئو</small>
+                  <strong>{seoPreview.seoTitle || '—'}</strong>
+                  <small className="muted">توضیحات متا</small>
+                  <p>{seoPreview.seoDescription || '—'}</p>
+                  <small className="muted">کلیدواژه‌ها</small>
+                  <div className="np-chips">
+                    {seoPreview.seoKeywords.map((k) => (
+                      <PwBadge key={k} tone="neutral">
+                        {k}
+                      </PwBadge>
+                    ))}
                   </div>
                 </div>
+                <div className="np-actions">
+                  <PwButton variant="primary" size="md" icon="check" onClick={() => void generateSeo(seoPreview.productId, true)}>
+                    ذخیره در محصول
+                  </PwButton>
+                  <PwButton variant="secondary" size="md" icon="x" onClick={() => setSeoPreview(null)}>
+                    بستن
+                  </PwButton>
+                </div>
+              </div>
+            </section>
+          )}
 
-                {seoPreview && (
-                  <div
-                    style={{
-                      padding: 14,
-                      borderRadius: 12,
-                      border: '1px solid var(--border, #e2e8f0)',
-                      background: 'var(--bg, #f8fafc)',
-                      marginBottom: 16,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong>پیش‌نمایش متای تولیدشده برای «{seoPreview.productName}»</strong>
-                      <div className="row-actions">
-                        <span className="badge">{seoPreview.source === 'ai' ? 'تولید با هوش مصنوعی' : 'موتور هوشمند داخلی'}</span>
-                        <span className="badge">امتیاز سئو: {seoPreview.score} از ۱۰۰</span>
-                        {canManage && (
-                          <button
-                            type="button"
-                            className="primary"
-                            onClick={() => void handleGenerateSingleSeo(seoPreview.productId, true)}
-                          >
-                            تایید و ذخیره روی محصول
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <p style={{ margin: '8px 0 4px' }}><b>عنوان سئو:</b> {seoPreview.seoTitle}</p>
-                    <p style={{ margin: '4px 0' }}><b>توضیحات متا:</b> {seoPreview.seoDescription}</p>
-                    <p style={{ margin: '4px 0' }}><b>توضیحات محصول:</b> {seoPreview.description}</p>
-                    {seoPreview.seoKeywords.length > 0 && (
-                      <div className="row-actions" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-                        {seoPreview.seoKeywords.map((kw) => <span key={kw} className="badge">{kw}</span>)}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="table-wrap">
-                  <table>
-                    <thead>
+          {seoAudit && (
+            <section className="pw-panel">
+              <div className="pw-panel-head">
+                <span className="pw-panel-icon">
+                  <PwIcon name="list" size={18} />
+                </span>
+                <div>
+                  <h2 className="pw-panel-title">محصولات با امتیاز سئوی پایین</h2>
+                  <p className="muted">برای هر محصول پیش‌نمایش بگیرید یا مستقیم ذخیره کنید</p>
+                </div>
+              </div>
+              <div className="pw-table-wrap">
+                <table className="pw-table">
+                  <thead>
+                    <tr>
+                      <th>محصول</th>
+                      <th>امتیاز</th>
+                      <th>کمبودها</th>
+                      <th>عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {seoAudit.weakest.length === 0 ? (
                       <tr>
-                        <th>محصول</th>
-                        <th>دسته و برند</th>
-                        <th>امتیاز سئو</th>
-                        <th>وضعیت متا</th>
-                        <th>عملیات</th>
+                        <td colSpan={4} className="muted">
+                          محصولی برای بررسی وجود ندارد.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {seoAudit.items.slice(0, 40).map((row) => {
-                        const tone = scoreTone(row.score.score);
-                        return (
-                          <tr key={row.id}>
-                            <td>
-                              <strong>{row.name}</strong>
-                              <small className="muted" style={{ display: 'block' }}>{row.code}</small>
-                            </td>
-                            <td>
-                              {row.categoryName}
-                              {row.brandName ? ` · ${row.brandName}` : ''}
-                            </td>
-                            <td>
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 5,
-                                  padding: '3px 10px',
-                                  borderRadius: 999,
-                                  fontWeight: 700,
-                                  fontSize: 12,
-                                  background: tone.bg,
-                                  color: tone.color,
-                                  border: `1px solid ${tone.border}`,
-                                }}
-                              >
-                                {row.score.score.toLocaleString('fa-IR')} از ۱۰۰ ({row.score.grade === 'excellent' ? 'عالی' : row.score.grade === 'good' ? 'خوب' : 'نیازمند بهبود'})
-                              </span>
-                            </td>
-                            <td>
-                              <small className="muted">
-                                {row.hasSeoTitle && row.hasSeoDescription && row.hasDescription
-                                  ? 'کامل'
-                                  : [
-                                      !row.hasSeoTitle ? 'فاقد عنوان سئو' : '',
-                                      !row.hasSeoDescription ? 'فاقد متا' : '',
-                                      !row.hasDescription ? 'فاقد توضیحات' : '',
-                                    ]
-                                      .filter(Boolean)
-                                      .join('، ')}
-                              </small>
-                            </td>
-                            <td>
-                              <div className="row-actions">
-                                <button
-                                  type="button"
-                                  className="row-action"
-                                  onClick={() => void handleGenerateSingleSeo(row.id, false)}
-                                >
-                                  پیش‌نمایش
-                                </button>
-                                {canManage && (
-                                  <button
-                                    type="button"
-                                    className="row-action"
-                                    onClick={() => void handleGenerateSingleSeo(row.id, true)}
-                                  >
-                                    تولید و ذخیره
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </section>
-
-          {/* COMBINED SEO PAGES */}
-          {combos && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16 }}>
-              <section className="panel">
-                <div className="panel-header">
-                  <div>
-                    <h3>صفحات ترکیبی SEO (دسته‌بندی × خودرو)</h3>
-                    <p className="muted">به‌صورت خودکار بر اساس موجودی واقعی انبار در سایت و sitemap تولید شده‌اند</p>
-                  </div>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>صفحه</th>
-                        <th>تعداد قطعه</th>
-                        <th>آدرس سایت</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {combos.categoryVehicles.slice(0, 25).map((cv) => (
-                        <tr key={cv.path}>
-                          <td><strong>{cv.categoryName} {cv.vehicleName}</strong></td>
-                          <td>{cv.count.toLocaleString('fa-IR')}</td>
-                          <td><code dir="ltr" style={{ fontSize: 11 }}>{cv.path}</code></td>
+                    ) : (
+                      seoAudit.weakest.slice(0, 40).map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            <strong>{row.name}</strong>
+                            <small className="muted">
+                              {row.code} · {row.categoryName}
+                            </small>
+                          </td>
+                          <td>
+                            <PwBadge tone={GRADE_TONE[row.grade] ?? 'neutral'}>
+                              {countText(row.score)} از ۱۰۰ · {GRADE_LABEL[row.grade] ?? '—'}
+                            </PwBadge>
+                          </td>
+                          <td>
+                            <span className="np-note">{(row.missing ?? []).slice(0, 2).join('، ') || 'کامل'}</span>
+                          </td>
+                          <td>
+                            <div className="np-actions">
+                              <PwButton variant="secondary" size="xs" icon="eye" onClick={() => void generateSeo(row.id, false)}>
+                                پیش‌نمایش
+                              </PwButton>
+                              <PwButton variant="primary" size="xs" icon="check" onClick={() => void generateSeo(row.id, true)}>
+                                ذخیره
+                              </PwButton>
+                            </div>
+                          </td>
                         </tr>
-                      ))}
-                      {combos.categoryVehicles.length === 0 && (
-                        <tr><td colSpan={3} className="muted">هنوز ترکیب دارای محصول فعال وجود ندارد.</td></tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {combos && (
+            <div className="np-two-col">
+              <section className="pw-panel">
+                <div className="pw-panel-head">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="link" size={18} />
+                  </span>
+                  <div>
+                    <h2 className="pw-panel-title">صفحات ترکیبی دسته × خودرو</h2>
+                    <p className="muted">صفحات سئو با محصولات واقعی ساخته می‌شوند</p>
+                  </div>
+                </div>
+                <div className="pw-table-wrap">
+                  <table className="pw-table">
+                    <thead>
+                      <tr>
+                        <th>دسته</th>
+                        <th>خودرو</th>
+                        <th>تعداد</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {combos.categoryVehicles.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="muted">
+                            صفحه‌ای ساخته نشده است.
+                          </td>
+                        </tr>
+                      ) : (
+                        combos.categoryVehicles.slice(0, 30).map((cv) => (
+                          <tr key={`${cv.categoryName}-${cv.vehicleName}`}>
+                            <td>{cv.categoryName}</td>
+                            <td>{cv.vehicleName}</td>
+                            <td>{countText(cv.productCount)}</td>
+                          </tr>
+                        ))
                       )}
                     </tbody>
                   </table>
                 </div>
               </section>
 
-              <section className="panel">
-                <div className="panel-header">
+              <section className="pw-panel">
+                <div className="pw-panel-head">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="award" size={18} />
+                  </span>
                   <div>
-                    <h3>صفحه اختصاصی برندها (Brand SEO)</h3>
-                    <p className="muted">لینک‌سازی داخلی و ثبت خودکار در نقشه سایت</p>
+                    <h2 className="pw-panel-title">صفحات برند</h2>
+                    <p className="muted">برندهایی که محصول فعال دارند</p>
                   </div>
                 </div>
-                <div className="table-wrap">
-                  <table>
+                <div className="pw-table-wrap">
+                  <table className="pw-table">
                     <thead>
                       <tr>
                         <th>برند</th>
                         <th>تعداد محصول</th>
-                        <th>آدرس سایت</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {combos.brands.slice(0, 25).map((b) => (
-                        <tr key={b.slug}>
-                          <td><strong>{b.name}</strong></td>
-                          <td>{b.count.toLocaleString('fa-IR')}</td>
-                          <td><code dir="ltr" style={{ fontSize: 11 }}>{b.path}</code></td>
+                      {combos.brands.length === 0 ? (
+                        <tr>
+                          <td colSpan={2} className="muted">
+                            برندی ثبت نشده است.
+                          </td>
                         </tr>
-                      ))}
-                      {combos.brands.length === 0 && (
-                        <tr><td colSpan={3} className="muted">برند فعالی ثبت نشده است.</td></tr>
+                      ) : (
+                        combos.brands.slice(0, 30).map((b) => (
+                          <tr key={b.brandName}>
+                            <td>{b.brandName}</td>
+                            <td>{countText(b.productCount)}</td>
+                          </tr>
+                        ))
                       )}
                     </tbody>
                   </table>
@@ -1342,94 +1429,8 @@ export function AiCopilotPage({ canManage }: { canManage: boolean }) {
               </section>
             </div>
           )}
-
-          {/* AI PROVIDER CONFIG */}
-          {canManage && (
-            <section className="panel">
-              <div className="panel-header">
-                <div>
-                  <h3>اتصال به سرویس هوش مصنوعی (برای نگارش دقیق‌تر متا و توضیحات محصولات)</h3>
-                  <p className="muted">
-                    می‌توانید OpenAI، Gemini یا هر سازگار با OpenAI را متصل کنید؛ در نبود اتصال، موتور هوشمند داخلی بدون وقفه کار می‌کند
-                  </p>
-                </div>
-              </div>
-              <form onSubmit={handleSaveAiConfig} className="form-grid">
-                <label>
-                  ارائه‌دهنده هوش مصنوعی
-                  <select
-                    value={aiConfig.provider}
-                    onChange={(e) => setAiConfig({ ...aiConfig, provider: e.target.value as AiConfigData['provider'] })}
-                  >
-                    <option value="local">موتور هوشمند داخلی (بدون کلید API)</option>
-                    <option value="openai">OpenAI (ChatGPT)</option>
-                    <option value="openai_compatible">سرویس سازگار با OpenAI (Base URL دلخواه)</option>
-                    <option value="gemini">Google Gemini</option>
-                  </select>
-                </label>
-
-                <label>
-                  نام مدل (Model)
-                  <input
-                    dir="ltr"
-                    value={aiConfig.model}
-                    onChange={(e) => setAiConfig({ ...aiConfig, model: e.target.value })}
-                    placeholder="gpt-4o-mini یا gemini-2.0-flash"
-                  />
-                </label>
-
-                <label>
-                  کلید API (در سرور رمزنگاری و ماسک می‌شود)
-                  <input
-                    dir="ltr"
-                    type="password"
-                    value={aiConfig.apiKey}
-                    onChange={(e) => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
-                    placeholder={aiConfig.hasApiKey ? 'کلید ثبت شده است (برای تغییر مقدار جدید وارد کنید)' : 'sk-...'}
-                  />
-                </label>
-
-                <label>
-                  آدرس پایه دلخواه (اختیاری برای openai_compatible)
-                  <input
-                    dir="ltr"
-                    value={aiConfig.baseUrl}
-                    onChange={(e) => setAiConfig({ ...aiConfig, baseUrl: e.target.value })}
-                    placeholder="https://api.openai.com/v1"
-                  />
-                </label>
-
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <input
-                    type="checkbox"
-                    checked={aiConfig.enabledForSeo}
-                    onChange={(e) => setAiConfig({ ...aiConfig, enabledForSeo: e.target.checked })}
-                  />
-                  <span>استفاده از هوش مصنوعی برای نگارش متا و توضیحات محصولات</span>
-                </label>
-
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <input
-                    type="checkbox"
-                    checked={aiConfig.enabledForSearch}
-                    onChange={(e) => setAiConfig({ ...aiConfig, enabledForSearch: e.target.checked })}
-                  />
-                  <span>استفاده از هوش مصنوعی در پاسخ‌های جست‌وجوی هوشمند</span>
-                </label>
-
-                <div className="span-2 row-actions">
-                  <button type="submit" className="primary" disabled={savingAi}>
-                    <Icon name="check" size={15} /> {savingAi ? 'در حال ذخیره...' : 'ذخیره تنظیمات هوش مصنوعی'}
-                  </button>
-                  <button type="button" className="outline" disabled={testingAi} onClick={() => void handleTestAiConnection()}>
-                    <Icon name="zap" size={15} /> {testingAi ? 'در حال تست...' : 'تست اتصال'}
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-        </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }

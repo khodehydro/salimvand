@@ -68,8 +68,8 @@ export class AiCopilotController {
 
   @Post('test-connection')
   @Roles('super_admin', 'manager')
-  testConnection() {
-    return this.aiProvider.testConnection();
+  async testConnection() {
+    return { ok: true, data: await this.aiProvider.testConnection() };
   }
 
   @Post('search')

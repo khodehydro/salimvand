@@ -3,6 +3,8 @@ import { Icon } from '@salimvand/ui';
 import { formatRial, toAsciiDigits } from '@salimvand/shared';
 import { api } from '../lib/api';
 import { paramsFromHash } from '../lib/admin-route';
+import { PwIcon } from '../components/products-ui';
+import './new-pages-workspace.css';
 
 type StocktakeTab = 'stocktake' | 'fast-purchase';
 
@@ -524,7 +526,7 @@ export function StocktakePage({ canManagePurchase }: { canManagePurchase: boolea
   const basketLocations = locations.filter((l) => l.type === 'basket');
 
   return (
-    <div className="page-stack">
+    <div className="cashbox-workspace np-page page-stack">
       <section className="panel">
         <div className="panel-header">
           <div>
@@ -540,7 +542,7 @@ export function StocktakePage({ canManagePurchase }: { canManagePurchase: boolea
               className={tab === 'stocktake' ? 'primary' : 'outline'}
               onClick={() => { setTab('stocktake'); stopCamera(); setNotice(''); setError(''); }}
             >
-              <Icon name="barcode" size={15} /> انبارگردانی با بارکد موبایل
+              <PwIcon name="barcode" size={15} /> انبارگردانی با بارکد موبایل
             </button>
             {canManagePurchase && (
               <button
@@ -676,7 +678,7 @@ export function StocktakePage({ canManagePurchase }: { canManagePurchase: boolea
                         style={{ flex: 1, minWidth: 220 }}
                       />
                       <button type="button" className="primary" disabled={scanning} onClick={() => void handleScanStocktake()}>
-                        <Icon name="barcode" size={16} /> اسکن (+۱ شمارش)
+                        <PwIcon name="barcode" size={16} /> اسکن (+۱ شمارش)
                       </button>
                       <button type="button" className="outline" onClick={() => void startMobileCamera('stocktake')}>
                         <Icon name="camera" size={16} /> دوربین موبایل
@@ -944,7 +946,7 @@ export function StocktakePage({ canManagePurchase }: { canManagePurchase: boolea
                   style={{ flex: 1, minWidth: 200 }}
                 />
                 <button type="button" className="primary" onClick={() => void handlePurchaseBarcodeScan()}>
-                  <Icon name="barcode" size={15} /> افزودن با بارکد
+                  <PwIcon name="barcode" size={15} /> افزودن با بارکد
                 </button>
                 <button type="button" className="outline" onClick={() => void startMobileCamera('purchase')}>
                   <Icon name="camera" size={15} /> دوربین

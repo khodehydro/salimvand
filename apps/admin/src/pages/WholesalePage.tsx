@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Icon } from '@salimvand/ui';
 import { api } from '../lib/api';
 import { formatRial, toAsciiDigits } from '@salimvand/shared';
+import './new-pages-workspace.css';
 
 type Item = { brand: string; price: string; inStock: boolean };
 type Store = { phone: string; address: string; website: string };
@@ -279,7 +280,7 @@ export function WholesalePage({ canManagePartners = true }: { canManagePartners?
   );
 
   return (
-    <section className="wholesale-page page-stack">
+    <section className="wholesale-page np-page page-stack">
       <section className="panel">
         <div className="panel-header">
           <div>

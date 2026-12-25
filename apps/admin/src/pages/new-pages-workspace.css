@@ -1,0 +1,479 @@
+/* ============================================================================
+   New admin workspaces (AI Copilot, Accounting, Stocktake, Campaigns, Wholesale)
+   Every page root carries `.np-page` together with `.cashbox-workspace`, so it
+   inherits the same full-width grid shell, header, KPI strip, notices, panels and
+   table styling as the Cashbox reference page. Colours come only from --sv-* /
+   --pw-* tokens, so light and dark themes stay in sync.
+   Legacy class names used by the older pages (page-stack, panel, kpi-card, …)
+   are mapped onto the same design system here, scoped to `.np-page`.
+   ============================================================================ */
+
+.np-page {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* ---- layout primitives ---- */
+.np-page .np-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+.np-page .np-stack,
+.np-page .page-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.np-page .np-body-pad {
+  padding: 14px 16px;
+}
+.np-page .np-form-grid,
+.np-page .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.np-page .np-span-2,
+.np-page .span-2 {
+  grid-column: 1 / -1;
+}
+.np-page .np-actions,
+.np-page .row-actions,
+.np-page .span-2.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.np-page .np-chips,
+.np-page .chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.np-page .np-inline-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.np-page .np-inline-form .pw-input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.np-page .np-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.np-page .np-note {
+  color: var(--sv-text-2);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.np-page .np-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sv-text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.np-page .np-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sv-primary);
+}
+
+/* ---- tabs (PwSegmented wrapper) ---- */
+.np-page .np-tabs {
+  display: flex;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+/* ---- inputs ---- */
+.np-page .pw-input,
+.np-page .pw-select,
+.np-page input:not([type='checkbox']):not([type='radio']),
+.np-page select,
+.np-page textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--pw-h-md, 38px);
+  padding: 8px 12px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.np-page .np-textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.8;
+}
+.np-page .pw-input:focus,
+.np-page input:focus,
+.np-page select:focus,
+.np-page textarea:focus {
+  outline: none;
+  border-color: var(--sv-link);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-link) 16%, transparent);
+  background: var(--sv-surface);
+}
+
+/* ---- buttons: map legacy primary/outline/row-action to the design system ---- */
+.np-page button.primary,
+.np-page .button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--pw-h-md, 38px);
+  padding: 0 16px;
+  border: 1px solid var(--sv-primary);
+  border-radius: var(--pw-radius-btn, 8px);
+  background: var(--sv-primary);
+  color: var(--sv-on-brand, #fff);
+  font: 600 13px/1 Vazirmatn, Tahoma, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.np-page button.outline,
+.np-page .row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--pw-h-ctrl, 36px);
+  padding: 0 12px;
+  border: 1px solid var(--sv-border-2);
+  border-radius: var(--pw-radius-btn, 8px);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font: 600 12.5px/1 Vazirmatn, Tahoma, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.np-page button.primary:hover:not(:disabled),
+.np-page button.outline:hover:not(:disabled),
+.np-page .row-action:hover {
+  border-color: var(--sv-primary);
+  color: var(--sv-primary);
+}
+.np-page button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.np-page .row-action {
+  min-height: var(--pw-h-sm, 30px);
+  padding: 0 10px;
+  font-size: 12px;
+}
+.np-page .row-action.is-danger {
+  color: var(--sv-danger);
+  border-color: color-mix(in srgb, var(--sv-danger) 35%, var(--sv-border));
+}
+
+/* ---- panels & headers (legacy .panel = design-system .pw-panel) ---- */
+.np-page .panel,
+.np-page .pw-panel {
+  min-width: 0;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+  overflow: hidden;
+}
+.np-page .panel-header,
+.np-page .pw-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+}
+.np-page .panel-header h2,
+.np-page .panel-header h3,
+.np-page .pw-panel-head h2,
+.np-page .pw-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sv-text);
+}
+.np-page .panel-header > div,
+.np-page .pw-panel-head > div:not(.pw-panel-icon) {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.np-page .panel > .pw-panel-body,
+.np-page .pw-panel-body {
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.np-page .panel > .table-wrap,
+.np-page .panel > .pw-table-wrap {
+  margin: 0;
+}
+.np-page .eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sv-link);
+  margin-bottom: 4px;
+}
+.np-page .muted,
+.np-page .pw-panel-head .muted {
+  color: var(--sv-text-3);
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 0;
+}
+.np-page h1,
+.np-page h2,
+.np-page h3 {
+  color: var(--sv-text);
+}
+
+/* ---- KPI cards (legacy .kpi-grid/.kpi-card = design-system .pw-kpis/.pw-kpi) ---- */
+.np-page .kpi-grid,
+.np-page .pw-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.np-page .kpi-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-card, 14px);
+  box-shadow: var(--sv-shadow-1);
+  min-width: 0;
+}
+.np-page .kpi-card small {
+  color: var(--sv-text-2);
+  font-size: 12px;
+}
+.np-page .kpi-card strong {
+  color: var(--sv-text);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.np-page .kpi-card span {
+  color: var(--sv-text-3);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* ---- tables (legacy .table-wrap table = design-system .pw-table) ---- */
+.np-page .table-wrap,
+.np-page .pw-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface);
+}
+.np-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.np-page table th,
+.np-page table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sv-border);
+  text-align: right;
+  vertical-align: middle;
+  color: var(--sv-text);
+}
+.np-page table th {
+  background: var(--sv-surface-2);
+  color: var(--sv-text-2);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.np-page table tbody tr:hover {
+  background: var(--sv-surface-2);
+}
+.np-page table td small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sv-text-3);
+  font-size: 11px;
+}
+.np-page table td button {
+  margin-inline: 2px;
+}
+
+/* ---- badges ---- */
+.np-page .badge,
+.np-page .pw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface-2);
+  color: var(--sv-text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.np-page .chip {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text-2);
+  font-size: 12px;
+}
+
+/* ---- chat ---- */
+.np-page .np-chat-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 420px;
+  min-height: 240px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+}
+.np-page .np-bubble {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  line-height: 1.9;
+  font-size: 13.5px;
+}
+.np-page .np-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.np-page .np-bubble ul {
+  margin: 8px 0 0;
+  padding-inline-start: 18px;
+  color: var(--sv-text-2);
+  font-size: 12.5px;
+}
+.np-page .np-bubble.is-user {
+  align-self: flex-start;
+  background: var(--sv-primary);
+  border-color: var(--sv-primary);
+  color: var(--sv-on-brand, #fff);
+}
+.np-page .np-bubble.is-assistant {
+  align-self: flex-end;
+}
+.np-page .np-bubble.is-error {
+  border-color: color-mix(in srgb, var(--sv-danger) 40%, var(--sv-border));
+  color: var(--sv-danger);
+  background: var(--sv-danger-soft);
+}
+
+/* ---- search results & SEO preview ---- */
+.np-page .np-result-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-size: 13px;
+}
+.np-page .np-result-card strong {
+  display: block;
+}
+.np-page .np-result-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+}
+.np-page .np-seo-preview {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px dashed var(--sv-border-2);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.np-page .np-seo-preview p {
+  margin: 0;
+}
+
+/* ---- notices (legacy .notice.success/.danger) ---- */
+.np-page .notice.success {
+  border-color: var(--pw-ok-border);
+  background: var(--sv-ok-soft);
+  color: var(--sv-ok);
+}
+.np-page .notice.danger {
+  border-color: var(--pw-danger-border);
+  background: var(--sv-danger-soft);
+  color: var(--sv-danger);
+}
+
+/* ---- responsive ---- */
+@media (max-width: 1100px) {
+  .np-page .kpi-grid,
+  .np-page .pw-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .np-page .np-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .np-page .np-form-grid,
+  .np-page .form-grid,
+  .np-page .kpi-grid,
+  .np-page .pw-kpis {
+    grid-template-columns: 1fr;
+  }
+  .np-page .np-bubble {
+    max-width: 100%;
+  }
+}

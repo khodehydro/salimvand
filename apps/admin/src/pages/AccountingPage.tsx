@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '@salimvand/ui';
 import { formatRial, toAsciiDigits } from '@salimvand/shared';
 import { api } from '../lib/api';
+import './new-pages-workspace.css';
 
 type AccountingTab = 'ledger' | 'checks' | 'pnl' | 'daki';
 
@@ -454,7 +455,7 @@ export function AccountingPage() {
           : pnl?.bySeller ?? [];
 
   return (
-    <div className="page-stack">
+    <div className="cashbox-workspace np-page page-stack">
       <section className="panel">
         <div className="panel-header">
           <div>

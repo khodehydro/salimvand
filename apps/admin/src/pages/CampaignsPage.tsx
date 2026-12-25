@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Icon } from '@salimvand/ui';
 import { api } from '../lib/api';
 import { formatRial } from '@salimvand/shared';
+import './new-pages-workspace.css';
 
 type ProductOption = { id: string; name: string; code: string };
 type VehicleMake = { id: string; name: string; models: Array<{ id: string; name: string }> };
@@ -242,7 +243,7 @@ export function CampaignsPage() {
   };
 
   return (
-    <section className="page-stack">
+    <section className="cashbox-workspace np-page page-stack">
       <section className="panel">
         <div className="panel-header">
           <div>
