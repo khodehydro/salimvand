@@ -10,12 +10,12 @@ export function buildBotCommandKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: 'موجودی فعال', callback_data: 'stock', style: 'primary' as const },
-        { text: 'اقلام ناموجود', callback_data: 'low', style: 'danger' as const },
+        { text: '📊 موجودی فعال', callback_data: 'stock', style: 'primary' as const },
+        { text: '⚠️ اقلام ناموجود', callback_data: 'low', style: 'danger' as const },
       ],
       [
-        { text: 'فروش امروز', callback_data: 'sales', style: 'success' as const },
-        { text: 'وب‌سایت سلیم‌وند', url: 'https://salimvand.ir', style: 'primary' as const },
+        { text: '💰 فروش امروز', callback_data: 'sales', style: 'success' as const },
+        { text: '🌐 وب‌سایت سلیم‌وند', url: 'https://salimvand.ir', style: 'primary' as const },
       ],
     ],
   };

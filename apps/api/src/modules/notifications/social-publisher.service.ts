@@ -63,9 +63,9 @@ export function buildProductCaption(
   const escape = isTg ? escapeHtml : (s: string) => s;
 
   // 1) Product specifications
-  const lines = [`${escape(post.name)}`, '', `کد محصول: ${escape(post.code)}`];
+  const lines = [`🛠 ${escape(post.name)}`, '', `🔖 کد محصول: ${escape(post.code)}`];
   if (post.vehicles.length) {
-    lines.push(`مناسب برای خودروهای: ${escape(post.vehicles.join('، '))}`);
+    lines.push(`🚗 مناسب برای خودروهای: ${escape(post.vehicles.join('، '))}`);
   }
 
   // 2) Store info box (separated from specifications)
@@ -88,11 +88,11 @@ export function buildProductCaption(
           ? `<code>${escapeHtml(post.phones.trim())}</code>`
           : `\`${post.phones.trim()}\``;
 
-      lines.push(`تماس (کلیک جهت کپی): ${formattedPhones}`);
+      lines.push(`📞 تماس (کلیک جهت کپی): ${formattedPhones}`);
     }
 
     if (post.address?.trim()) {
-      lines.push(`${escape(post.address.trim())}`);
+      lines.push(`📍 ${escape(post.address.trim())}`);
     }
   }
 
@@ -119,7 +119,7 @@ export function buildProductKeyboard(
   const rows: SocialButton[][] = [
     [
       {
-        text: 'استعلام و خرید',
+        text: '🛒 استعلام و خرید',
         url: adminPmUrl(platform, cleanAdmin),
         ...(isTg ? { style: 'success' as const } : {}),
       },
@@ -128,21 +128,21 @@ export function buildProductKeyboard(
   if (post.aparatVideoId?.trim())
     rows.push([
       {
-        text: 'نمایش ویدیو',
+        text: '🎬 نمایش ویدیو',
         url: aparatUrl(post.aparatVideoId.trim()),
         ...(isTg ? { style: 'primary' as const } : {}),
       },
     ]);
   const lastRow: SocialButton[] = [
     {
-      text: post.miniAppLinks?.[platform] ? post.miniAppButtonText || 'فروشگاه داخل پیام‌رسان' : 'کاتالوگ محصولات',
+      text: post.miniAppLinks?.[platform] ? post.miniAppButtonText || '🛍 فروشگاه داخل پیام‌رسان' : '📦 کاتالوگ محصولات',
       url: post.miniAppLinks?.[platform] || post.siteUrl,
       ...(isTg ? { style: 'primary' as const } : {}),
     },
   ];
   if (post.navUrl)
     lastRow.push({
-      text: 'مسیریابی سریع',
+      text: '🧭 مسیریابی سریع',
       url: post.navUrl,
       ...(isTg ? { style: 'primary' as const } : {}),
     });

@@ -80,7 +80,7 @@ export class AuthService {
             inline_keyboard: [
               [
                 {
-                  text: 'تغییر رمز عبور',
+                  text: '🔑 تغییر رمز عبور',
                   url: link,
                   style: 'primary',
                 },

@@ -666,7 +666,7 @@ export class NotificationsService implements OnModuleDestroy {
                       inline_keyboard: [
                         [
                           {
-                            text: 'مشاهده فاکتور کامل',
+                            text: '📄 مشاهده فاکتور کامل',
                             url: `${(env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/+$/, '')}/i/${job.data.invoicePreview.shortCode}`,
                             style: 'primary',
                           },

@@ -58,14 +58,14 @@ describe('product post content', () => {
   it('builds the caption with name, code, vehicles, phone and address', () => {
     const caption = buildProductCaption(post, 'telegram');
     expect(caption).toContain('لنت ترمز جلو');
-    expect(caption).toContain('کد محصول: BRK-100');
-    expect(caption).toContain('مناسب برای خودروهای: پژو ۲۰۶، پژو ۲۰۷');
+    expect(caption).toContain('🔖 کد محصول: BRK-100');
+    expect(caption).toContain('🚗 مناسب برای خودروهای: پژو ۲۰۶، پژو ۲۰۷');
     expect(caption).toContain('──────────────');
-    expect(caption).toContain('تماس (کلیک جهت کپی): <code>۰۴۱-۳۲۳۴۵۶۷۸</code>');
+    expect(caption).toContain('📞 تماس (کلیک جهت کپی): <code>۰۴۱-۳۲۳۴۵۶۷۸</code>');
     expect(caption).toContain('میاندوآب، خیابان امام');
 
     const baleCaption = buildProductCaption(post, 'bale');
-    expect(baleCaption).toContain('تماس (کلیک جهت کپی): `۰۴۱-۳۲۳۴۵۶۷۸`');
+    expect(baleCaption).toContain('📞 تماس (کلیک جهت کپی): `۰۴۱-۳۲۳۴۵۶۷۸`');
   });
 
   it('omits the vehicles line when the product has no compatibility', () => {
@@ -101,14 +101,14 @@ describe('product post content', () => {
   it('builds the inline keyboard per platform', () => {
     const telegram = buildProductKeyboard(post, 'telegram');
     expect(telegram[0]).toEqual([
-      { text: 'استعلام و خرید', url: 'https://t.me/salimvandiradmin2', style: 'success' },
+      { text: '🛒 استعلام و خرید', url: 'https://t.me/salimvandiradmin2', style: 'success' },
     ]);
     expect(telegram[1]).toEqual([
-      { text: 'نمایش ویدیو', url: 'https://www.aparat.com/v/abc123', style: 'primary' },
+      { text: '🎬 نمایش ویدیو', url: 'https://www.aparat.com/v/abc123', style: 'primary' },
     ]);
     expect(telegram[2]).toEqual([
-      { text: 'کاتالوگ محصولات', url: 'https://salimvand.ir', style: 'primary' },
-      { text: 'مسیریابی سریع', url: post.navUrl, style: 'primary' },
+      { text: '📦 کاتالوگ محصولات', url: 'https://salimvand.ir', style: 'primary' },
+      { text: '🧭 مسیریابی سریع', url: post.navUrl, style: 'primary' },
     ]);
 
     const bale = buildProductKeyboard(post, 'bale');
@@ -134,14 +134,14 @@ describe('product post content', () => {
   it('drops the video button when the product has no Aparat video', () => {
     const rows = buildProductKeyboard({ ...post, aparatVideoId: null }, 'telegram');
     expect(rows).toHaveLength(2);
-    expect(rows.flat().map((button) => button.text)).not.toContain('نمایش ویدیو');
+    expect(rows.flat().map((button) => button.text)).not.toContain('🎬 نمایش ویدیو');
   });
 
   it('hides the navigation button when the store has no coordinates', () => {
     // Same rule as the mobile site: no navLat/navLng → no «مسیریابی سریع».
     const rows = buildProductKeyboard({ ...post, navUrl: null }, 'telegram');
     expect(rows[rows.length - 1]).toEqual([
-      { text: 'کاتالوگ محصولات', url: 'https://salimvand.ir', style: 'primary' },
+      { text: '📦 کاتالوگ محصولات', url: 'https://salimvand.ir', style: 'primary' },
     ]);
   });
 
@@ -251,7 +251,7 @@ describe('SocialPublisherService', () => {
       expect(createChannelPhoto).toHaveBeenCalledWith(product.images[0].path, expect.any(Object));
       expect(body.chat_id).toBe('-1003798951709');
       expect(body.parse_mode).toBe('HTML');
-      expect(String(body.caption)).toContain('کد محصول: BRK-100');
+      expect(String(body.caption)).toContain('🔖 کد محصول: BRK-100');
       expect(String(body.caption)).toContain('پژو ۲۰۶ تیپ ۵');
       expect(String(body.caption)).not.toContain('پژو ۲۰۶ تیپ ۵، پژو ۲۰۶ تیپ ۵');
       expect(body.reply_markup).toBeTruthy();
@@ -259,7 +259,7 @@ describe('SocialPublisherService', () => {
       const keyboard = (
         body.reply_markup as { inline_keyboard: Array<Array<{ text: string; url: string }>> }
       ).inline_keyboard.flat();
-      const nav = keyboard.find((button) => button.text === 'مسیریابی سریع');
+      const nav = keyboard.find((button) => button.text === '🧭 مسیریابی سریع');
       expect(nav?.url).toContain('https://balad.ir/directions/driving?destination=');
       expect(nav?.url).toContain('46.0856154%2C36.9680048');
       expect(keyboard.some((button) => button.text === 'آدرس فروشگاه')).toBe(false);
@@ -305,7 +305,7 @@ describe('SocialPublisherService', () => {
           expect(photo.type).toBe('image/jpeg');
           expect(await photo.text()).toBe('watermarked-jpeg');
           expect(init?.headers).not.toHaveProperty('content-type');
-          expect(JSON.parse(String((init?.body as FormData).get('reply_markup'))).inline_keyboard.flat()).toContainEqual({ text: 'کاتالوگ محصولات', url: 'https://salimvand.ir' });
+          expect(JSON.parse(String((init?.body as FormData).get('reply_markup'))).inline_keyboard.flat()).toContainEqual({ text: '📦 کاتالوگ محصولات', url: 'https://salimvand.ir' });
         }
       }
       expect(product.images).toEqual([{ path: '/uploads/products/x.jpg' }]);
@@ -489,5 +489,5 @@ it('uses ordinary launch URL buttons in channel posts and keeps website fallback
   expect(telegram).toContainEqual({ text: 'فروشگاه', url: links.telegram, style: 'primary' });
   expect(JSON.stringify(telegram)).not.toContain('web_app');
   const bale = buildProductKeyboard({ ...post, miniAppLinks: links }, 'bale').flat();
-  expect(bale).toContainEqual({ text: 'کاتالوگ محصولات', url: post.siteUrl });
+  expect(bale).toContainEqual({ text: '📦 کاتالوگ محصولات', url: post.siteUrl });
 });

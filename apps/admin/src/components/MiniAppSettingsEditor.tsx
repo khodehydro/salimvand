@@ -66,7 +66,7 @@ export function MiniAppSettingsEditor({
                   type="button"
                   onClick={() =>
                     void copy(
-                      `کاتالوگ محصولات فروشگاه\nجست‌وجو، موجودی و استعلام قطعه:\n${launch}`,
+                      `🛍 کاتالوگ محصولات فروشگاه\nجست‌وجو، موجودی و استعلام قطعه:\n${launch}`,
                     )
                   }
                 >
