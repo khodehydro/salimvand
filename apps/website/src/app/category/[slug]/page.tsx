@@ -182,8 +182,12 @@ export default async function CategoryPage({
             <span className="compat-vehicles-label">خودروهای سازگار در این دسته:</span>
             <div className="vehicle-pill-list">
               {compatibleVehicles.map((vehicle) => (
-                <a key={vehicle.slug} href={vehicle.href} className="vehicle-pill">
-                  {vehicle.name}
+                <a
+                  key={vehicle.slug}
+                  href={`/category/${encodeURIComponent(data.category.slug)}/${encodeURIComponent(vehicle.slug)}`}
+                  className="vehicle-pill"
+                >
+                  {data.category.name} {vehicle.name}
                 </a>
               ))}
               <a href="/vehicles" className="vehicle-pill">

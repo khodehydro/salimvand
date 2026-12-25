@@ -10,9 +10,10 @@ import { CompatibilityController } from './compatibility.controller';
 import { CompatibilityService } from './compatibility.service';
 import { ProductsBackupService } from './products-backup.service';
 import { AnalyticsModule } from '../analytics/analytics.module';
+import { CampaignsModule } from '../campaigns/campaigns.module';
 
 @Module({
-  imports: [AuthModule, AnalyticsModule],
+  imports: [AuthModule, AnalyticsModule, CampaignsModule],
   controllers: [
     CatalogController,
     CatalogAdminController,

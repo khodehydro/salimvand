@@ -1,7 +1,9 @@
 export const pageIds = [
   'dashboard',
+  'ai-copilot',
   'analytics',
   'products',
+  'stocktake',
   'wholesale',
   'inventory',
   'labels',
@@ -10,6 +12,8 @@ export const pageIds = [
   'content-studio',
   'references',
   'reports',
+  'accounting',
+  'campaigns',
   'cashbox',
   'settings',
   'users',

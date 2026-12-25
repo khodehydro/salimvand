@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import {
+  applyFlashSaleDiscount,
   formatJalaliDate,
   parseStoreSlider,
   parseMiniAppSettings,
@@ -138,10 +140,46 @@ const PUBLIC_PRODUCT_SELECT = {
 export class CatalogService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly analytics?: AnalyticsService,
+    @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly campaigns?: CampaignsService,
   ) {}
 
-  private serializePublicProduct(product: PublicProduct, showPrices: boolean) {
+  private buildFlashSaleBadge(
+    productId: string,
+    basePrice: string | null,
+    flashMap: Awaited<ReturnType<CampaignsService['getActiveFlashSaleMap']>>,
+  ) {
+    const entry = flashMap.get(productId);
+    if (!entry) return undefined;
+    const calc = basePrice
+      ? applyFlashSaleDiscount(BigInt(basePrice), entry.discountPercent)
+      : null;
+    return {
+      campaignId: entry.campaignId,
+      campaignTitle: entry.campaignTitle,
+      endsAt: entry.endsAt,
+      discountPercent: calc?.discountPercent ?? entry.discountPercent,
+      originalPrice: basePrice,
+      salePrice: calc && calc.finalPriceRial > 0n ? String(calc.finalPriceRial) : null,
+    };
+  }
+
+  private cachedFlashMap: { expiresAt: number; map: Awaited<ReturnType<CampaignsService['getActiveFlashSaleMap']>> } | null = null;
+
+  private async getFlashSaleMapSafe() {
+    if (!this.campaigns) return new Map();
+    const now = Date.now();
+    if (this.cachedFlashMap && this.cachedFlashMap.expiresAt > now) return this.cachedFlashMap.map;
+    const map = await this.campaigns.getActiveFlashSaleMap();
+    this.cachedFlashMap = { expiresAt: now + 10_000, map };
+    return map;
+  }
+
+  private serializePublicProduct(
+    product: PublicProduct,
+    showPrices: boolean,
+    flashMap?: Awaited<ReturnType<CampaignsService['getActiveFlashSaleMap']>>,
+  ) {
     const brandMap = new Map<string, { id?: string; name: string; inStock: boolean }>();
     for (const item of product.inventoryItems) {
       if (!item.brand?.name) continue;
@@ -157,6 +195,9 @@ export class CatalogService {
       }
     }
     const brands = Array.from(brandMap.values());
+    const price = this.publicPrice(product, showPrices);
+    const resolvedFlashMap = flashMap ?? this.cachedFlashMap?.map;
+    const flashSale = resolvedFlashMap ? this.buildFlashSaleBadge(product.id, price, resolvedFlashMap) : undefined;
     return {
       id: product.id,
       code: product.code,
@@ -181,7 +222,8 @@ export class CatalogService {
           : image.path,
       })),
       availability: this.availability(product.inventoryItems, product.availabilityOverride),
-      price: this.publicPrice(product, showPrices),
+      price,
+      flashSale,
       priceUpdatedAtJalali: this.publicPriceDate(product, showPrices),
       brands,
       gtin: this.publicGtin(product) ?? undefined,
@@ -275,7 +317,7 @@ export class CatalogService {
     const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 24));
     // Site-wide master switch (settings › نمایش قیمت در سایت): when off, prices
     // stay internal unless a single product opts in with priceDisplay='show'.
-    const showPrices = await this.showPrices();
+    const [showPrices, flashMap] = await Promise.all([this.showPrices(), this.getFlashSaleMapSafe()]);
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
         where: where as never,
@@ -324,39 +366,44 @@ export class CatalogService {
     const publicProducts = products as unknown as PublicProduct[];
     return {
       ok: true,
-      data: publicProducts.map((product) => ({
-        id: product.id,
-        code: product.code,
-        slug: product.slug,
-        name: product.name,
-        description: product.description,
-        specs: product.specs,
-        partNumber: product.partNumber,
-        aparatVideoId: product.aparatVideoId,
-        seoTitle: product.seoTitle,
-        seoDescription: product.seoDescription,
-        status: product.status,
-        category: product.category,
-        compatibilities: product.compatibilities,
-        images: product.images.map((image) => ({
-          ...image,
-          thumbnailPath: image.path.endsWith('/large.webp')
-            ? image.path.replace(/\/large\.webp$/, '/small.webp')
-            : image.path,
-        })),
-        availability: this.availability(product.inventoryItems, product.availabilityOverride),
-        price: this.publicPrice(product, showPrices),
-        // Shamsi date of when the displayed price took effect — the badge that
-        // tells customers (and the operator) the number is current.
-        priceUpdatedAtJalali: this.publicPriceDate(product, showPrices),
-        brands: product.inventoryItems
-          .filter((item) => item.brand)
-          .map((item) => ({
-            name: item.brand!.name,
-            inStock: item.quantity > 0,
+      data: publicProducts.map((product) => {
+        const price = this.publicPrice(product, showPrices);
+        const flashSale = this.buildFlashSaleBadge(product.id, price, flashMap);
+        return {
+          id: product.id,
+          code: product.code,
+          slug: product.slug,
+          name: product.name,
+          description: product.description,
+          specs: product.specs,
+          partNumber: product.partNumber,
+          aparatVideoId: product.aparatVideoId,
+          seoTitle: product.seoTitle,
+          seoDescription: product.seoDescription,
+          status: product.status,
+          category: product.category,
+          compatibilities: product.compatibilities,
+          images: product.images.map((image) => ({
+            ...image,
+            thumbnailPath: image.path.endsWith('/large.webp')
+              ? image.path.replace(/\/large\.webp$/, '/small.webp')
+              : image.path,
           })),
-        gtin: this.publicGtin(product) ?? undefined,
-      })),
+          availability: this.availability(product.inventoryItems, product.availabilityOverride),
+          price,
+          flashSale,
+          // Shamsi date of when the displayed price took effect — the badge that
+          // tells customers (and the operator) the number is current.
+          priceUpdatedAtJalali: this.publicPriceDate(product, showPrices),
+          brands: product.inventoryItems
+            .filter((item) => item.brand)
+            .map((item) => ({
+              name: item.brand!.name,
+              inStock: item.quantity > 0,
+            })),
+          gtin: this.publicGtin(product) ?? undefined,
+        };
+      }),
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     };
   }
@@ -735,6 +782,7 @@ export class CatalogService {
    * make / model / trim / year SEO pages. Never exposes internal inventory
    * fields (purchasePrice, quantity, minStock, barcode, shelf). */
   async vehicleExplorer(query: VehicleExplorerQuery = {}) {
+    await this.getFlashSaleMapSafe();
     const [makesRaw, categories, brands, showPrices, compatRows] = await Promise.all([
       this.prisma.vehicleMake.findMany({
         orderBy: { name: 'asc' },
@@ -1302,6 +1350,216 @@ export class CatalogService {
     };
   }
 
+  /** Combined SEO landing page: /category/:categorySlug/:vehicleSlug (e.g. /category/لنت-ترمز/پژو-۲۰۶). */
+  async getCategoryVehiclePage(query: {
+    categorySlug: string;
+    vehicleSlug: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    await this.getFlashSaleMapSafe();
+    const decodedCat = decodeURIComponent(query.categorySlug);
+    const decodedVeh = decodeURIComponent(query.vehicleSlug);
+    const [categories, makes, pricingSetting] = await Promise.all([
+      this.prisma.category.findMany({ where: { isActive: true } }),
+      this.prisma.vehicleMake.findMany({
+        include: { models: { include: { trims: true } } },
+      }),
+      this.prisma.setting.findUnique({ where: { key: 'store.pricing' } }),
+    ]);
+    const category = categories.find(
+      (c) => c.slug === decodedCat || c.slug === query.categorySlug || c.id === decodedCat,
+    );
+    if (!category) throw new NotFoundException('دسته‌بندی یافت نشد');
+
+    let matchedVehicle: { makeName: string; modelId: string; modelName: string; vehicleSlug: string; vehicleHref: string } | null = null;
+    for (const make of makes) {
+      for (const model of make.models) {
+        const bare = vehicleModelBareSlug(model.name);
+        const full = vehicleSlug(make.name, model.name);
+        const fullHyphen = full.replace(/\s+/g, '-');
+        if (
+          decodedVeh === bare ||
+          decodedVeh === full ||
+          decodedVeh === fullHyphen ||
+          query.vehicleSlug === bare ||
+          query.vehicleSlug === full
+        ) {
+          matchedVehicle = {
+            makeName: make.name,
+            modelId: model.id,
+            modelName: model.name,
+            vehicleSlug: bare,
+            vehicleHref: `/vehicle/${encodeURIComponent(bare)}`,
+          };
+          break;
+        }
+      }
+      if (matchedVehicle) break;
+    }
+    if (!matchedVehicle) throw new NotFoundException('خودرو یافت نشد');
+
+    const showPrices =
+      (pricingSetting?.value as { showPrices?: boolean } | null)?.showPrices === true;
+
+    const products = await this.prisma.product.findMany({
+      where: {
+        status: 'active',
+        deletedAt: null,
+        categoryId: category.id,
+        compatibilities: { some: { modelId: matchedVehicle.modelId } },
+      },
+      include: {
+        category: true,
+        images: { orderBy: { sort: 'asc' } },
+        compatibilities: { include: { model: { include: { make: true } }, trim: true } },
+        inventoryItems: { where: { isActive: true }, include: { brand: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    // Sibling vehicles that ALSO have products in this category
+    const siblingProds = await this.prisma.product.findMany({
+      where: { status: 'active', deletedAt: null, categoryId: category.id },
+      select: {
+        compatibilities: {
+          select: { model: { select: { id: true, name: true, make: { select: { name: true } } } } },
+        },
+      },
+    });
+    const siblingVehiclesMap = new Map<string, { name: string; makeName: string; slug: string; href: string; count: number }>();
+    for (const sp of siblingProds) {
+      for (const c of sp.compatibilities) {
+        const bare = vehicleModelBareSlug(c.model.name);
+        const cur = siblingVehiclesMap.get(c.model.id);
+        if (cur) cur.count += 1;
+        else
+          siblingVehiclesMap.set(c.model.id, {
+            name: c.model.name,
+            makeName: c.model.make.name,
+            slug: bare,
+            href: `/category/${encodeURIComponent(category.slug)}/${encodeURIComponent(bare)}`,
+            count: 1,
+          });
+      }
+    }
+
+    const page = Math.max(1, query.page ?? 1);
+    const pageSize = Math.min(48, Math.max(1, query.pageSize ?? 24));
+    const total = products.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const items = products
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map((p) => this.serializePublicProduct(p as PublicProduct, showPrices));
+
+    return {
+      ok: true,
+      data: {
+        category: { id: category.id, name: category.name, slug: category.slug },
+        vehicle: matchedVehicle,
+        items,
+        total,
+        page,
+        totalPages,
+        siblingVehicles: [...siblingVehiclesMap.values()].sort((a, b) => b.count - a.count),
+      },
+    };
+  }
+
+  /** Dedicated SEO brand page: /brand/:slug (e.g. /brand/ایساکو). */
+  async getBrandPage(rawSlug: string, query?: { page?: number; pageSize?: number; inStock?: boolean }) {
+    await this.getFlashSaleMapSafe();
+    const decoded = decodeURIComponent(rawSlug).replace(/-/g, ' ').trim();
+    const [brands, pricingSetting] = await Promise.all([
+      this.prisma.brand.findMany({ where: { isActive: true } }),
+      this.prisma.setting.findUnique({ where: { key: 'store.pricing' } }),
+    ]);
+    const brand = brands.find(
+      (b) =>
+        b.name === decoded ||
+        b.name === rawSlug ||
+        b.name.replace(/[\s\u200c]+/g, '-') === rawSlug ||
+        b.id === rawSlug,
+    );
+    if (!brand) throw new NotFoundException('برند یافت نشد');
+
+    const showPrices =
+      (pricingSetting?.value as { showPrices?: boolean } | null)?.showPrices === true;
+    const products = await this.prisma.product.findMany({
+      where: {
+        status: 'active',
+        deletedAt: null,
+        inventoryItems: {
+          some: {
+            isActive: true,
+            OR: [{ brandId: brand.id }, { brand: { name: brand.name } }],
+            ...(query?.inStock ? { quantity: { gt: 0 } } : {}),
+          },
+        },
+      },
+      include: {
+        category: true,
+        images: { orderBy: { sort: 'asc' } },
+        compatibilities: { include: { model: { include: { make: true } }, trim: true } },
+        inventoryItems: {
+          where: {
+            isActive: true,
+            OR: [{ brandId: brand.id }, { brand: { name: brand.name } }],
+          },
+          include: { brand: true },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    const vehiclesMap = new Map<string, { name: string; makeName: string; href: string; count: number }>();
+    const categoriesMap = new Map<string, { name: string; slug: string; count: number }>();
+    for (const p of products) {
+      if (p.category) {
+        const c = categoriesMap.get(p.category.slug);
+        if (c) c.count += 1;
+        else categoriesMap.set(p.category.slug, { name: p.category.name, slug: p.category.slug, count: 1 });
+      }
+      for (const comp of p.compatibilities) {
+        const bare = vehicleModelBareSlug(comp.model.name);
+        const cur = vehiclesMap.get(comp.model.id);
+        if (cur) cur.count += 1;
+        else
+          vehiclesMap.set(comp.model.id, {
+            name: comp.model.name,
+            makeName: comp.model.make.name,
+            href: `/vehicle/${encodeURIComponent(bare)}`,
+            count: 1,
+          });
+      }
+    }
+
+    const page = Math.max(1, query?.page ?? 1);
+    const pageSize = Math.min(48, Math.max(1, query?.pageSize ?? 24));
+    const total = products.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const items = products
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map((p) => this.serializePublicProduct(p as PublicProduct, showPrices));
+
+    return {
+      ok: true,
+      data: {
+        brand: {
+          id: brand.id,
+          name: brand.name,
+          slug: brand.name.replace(/[\s\u200c]+/g, '-'),
+        },
+        items,
+        total,
+        page,
+        totalPages,
+        vehicles: [...vehiclesMap.values()].sort((a, b) => b.count - a.count),
+        categories: [...categoriesMap.values()].sort((a, b) => b.count - a.count),
+      },
+    };
+  }
+
   async sitemap() {
     const [products, categories, vehicles] = await Promise.all([
       this.prisma.product.findMany({
@@ -1309,6 +1567,16 @@ export class CatalogService {
         select: {
           slug: true,
           updatedAt: true,
+          category: { select: { slug: true } },
+          compatibilities: {
+            select: {
+              model: { select: { name: true } },
+            },
+          },
+          inventoryItems: {
+            where: { isActive: true },
+            select: { brand: { select: { name: true } } },
+          },
           images: {
             where: { isPrimary: true },
             take: 1,
@@ -1334,6 +1602,36 @@ export class CatalogService {
         },
       }),
     ]);
+    type SitemapProductRaw = {
+      slug: string;
+      updatedAt: Date;
+      category?: { slug: string } | null;
+      compatibilities?: Array<{ model: { name: string } }>;
+      inventoryItems?: Array<{ brand?: { name: string } | null }>;
+      images?: Array<{ path: string }>;
+    };
+    const typedProducts = products as SitemapProductRaw[];
+    const catVehicleSeen = new Map<string, { categorySlug: string; vehicleSlug: string; updatedAt: Date }>();
+    const brandSeen = new Map<string, { slug: string; updatedAt: Date }>();
+    for (const p of typedProducts) {
+      if (p.category?.slug) {
+        for (const c of p.compatibilities ?? []) {
+          const bare = vehicleModelBareSlug(c.model.name);
+          const key = `${p.category.slug}::${bare}`;
+          if (!catVehicleSeen.has(key) || p.updatedAt > catVehicleSeen.get(key)!.updatedAt) {
+            catVehicleSeen.set(key, { categorySlug: p.category.slug, vehicleSlug: bare, updatedAt: p.updatedAt });
+          }
+        }
+      }
+      for (const inv of p.inventoryItems ?? []) {
+        const name = inv.brand?.name?.trim();
+        if (!name) continue;
+        const slug = name.replace(/[\s\u200c]+/g, '-');
+        if (!brandSeen.has(slug) || p.updatedAt > brandSeen.get(slug)!.updatedAt) {
+          brandSeen.set(slug, { slug, updatedAt: p.updatedAt });
+        }
+      }
+    }
     type SitemapMake = {
       id?: string;
       name: string;
@@ -1382,6 +1680,8 @@ export class CatalogService {
         ),
         vehicleTrims,
         vehicleMakes,
+        categoryVehicles: [...catVehicleSeen.values()],
+        brands: [...brandSeen.values()],
       },
     };
   }

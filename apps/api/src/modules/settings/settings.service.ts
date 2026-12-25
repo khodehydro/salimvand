@@ -18,6 +18,11 @@ import {
   maskMessagingSecrets,
   mergeMessagingSecrets,
 } from '../notifications/messaging-config';
+import {
+  AI_SETTINGS_KEY,
+  maskAiSecrets,
+  mergeAiSecrets,
+} from '../../common/config/ai-config';
 
 const allowedKeys = new Set([
   'store.profile',
@@ -31,18 +36,22 @@ const allowedKeys = new Set([
   'integrations.telegram',
   'integrations.bale',
   MESSAGING_SETTINGS_KEY,
+  AI_SETTINGS_KEY,
   'inventory.default_min_stock',
   'backup.schedule',
   'github.backup',
 ]);
 
-/** Keeps raw messaging secrets out of responses and the audit trail. */
+/** Keeps raw messaging & AI secrets out of responses and the audit trail. */
 function sanitizeSettingsPayload(values: Record<string, unknown>): Record<string, unknown> {
-  if (!(MESSAGING_SETTINGS_KEY in values)) return values;
-  return {
-    ...values,
-    [MESSAGING_SETTINGS_KEY]: maskMessagingSecrets(values[MESSAGING_SETTINGS_KEY]),
-  };
+  const out: Record<string, unknown> = { ...values };
+  if (MESSAGING_SETTINGS_KEY in out) {
+    out[MESSAGING_SETTINGS_KEY] = maskMessagingSecrets(out[MESSAGING_SETTINGS_KEY]);
+  }
+  if (AI_SETTINGS_KEY in out) {
+    out[AI_SETTINGS_KEY] = maskAiSecrets(out[AI_SETTINGS_KEY]);
+  }
+  return out;
 }
 
 @Injectable()
@@ -56,7 +65,11 @@ export class SettingsService {
       data: Object.fromEntries(
         rows.map((row) => [
           row.key,
-          row.key === MESSAGING_SETTINGS_KEY ? maskMessagingSecrets(row.value) : row.value,
+          row.key === MESSAGING_SETTINGS_KEY
+            ? maskMessagingSecrets(row.value)
+            : row.key === AI_SETTINGS_KEY
+              ? maskAiSecrets(row.value)
+              : row.value,
         ]),
       ),
     };
@@ -330,6 +343,10 @@ export class SettingsService {
         existing,
       );
     }
+    if (AI_SETTINGS_KEY in merged) {
+      const existing = before.find((row) => row.key === AI_SETTINGS_KEY)?.value;
+      merged[AI_SETTINGS_KEY] = mergeAiSecrets(merged[AI_SETTINGS_KEY], existing);
+    }
     const result = await this.prisma.$transaction(async (tx) => {
       for (const [key, value] of Object.entries(merged)) {
         await tx.setting.upsert({
@@ -355,7 +372,11 @@ export class SettingsService {
       data: Object.fromEntries(
         result.map((row) => [
           row.key,
-          row.key === MESSAGING_SETTINGS_KEY ? maskMessagingSecrets(row.value) : row.value,
+          row.key === MESSAGING_SETTINGS_KEY
+            ? maskMessagingSecrets(row.value)
+            : row.key === AI_SETTINGS_KEY
+              ? maskAiSecrets(row.value)
+              : row.value,
         ]),
       ),
     };

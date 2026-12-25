@@ -81,6 +81,68 @@ export class PurchaseController {
     );
     return response.send(workbook);
   }
+  @Get('scan-barcode')
+  @Roles('super_admin', 'manager', 'accountant', 'warehouse')
+  scanBarcode(@Query('barcode') barcode?: string, @Query('markupPercent') markupPercent?: string) {
+    return this.purchases.scanBarcodeForPurchase(barcode ?? '', markupPercent ? Number(markupPercent) : 30);
+  }
+
+  @Post('excel-preview')
+  @Roles('super_admin', 'manager', 'accountant', 'warehouse')
+  excelPreview(
+    @Body()
+    body: {
+      fileBase64?: string;
+      csvText?: string;
+      fileName?: string;
+      supplierId?: string;
+      markupPercent?: number;
+    },
+  ) {
+    return this.purchases.previewSupplierExcel(body ?? {});
+  }
+
+  @Post('fast-create')
+  @Roles('super_admin', 'manager', 'accountant')
+  fastCreate(
+    @Body()
+    body: {
+      supplierId?: string;
+      lines?: Array<{
+        inventoryItemId?: string;
+        barcode?: string;
+        productName?: string;
+        brandName?: string;
+        categoryId?: string;
+        quantity?: number;
+        unitPrice?: number | string;
+        newSalePrice?: number | string;
+      }>;
+      paidAmount?: number | string;
+      pricingMode?: 'wac' | 'latest';
+      autoUpdateSalePrice?: boolean;
+      markupPercent?: number;
+      createMissing?: boolean;
+      defaultCategoryId?: string;
+    },
+    @Req() request: AuthRequest,
+  ) {
+    return this.purchases.fastCreate(
+      {
+        supplierId: body?.supplierId ?? '',
+        lines: body?.lines ?? [],
+        paidAmount: body?.paidAmount,
+        pricingMode: body?.pricingMode ?? 'wac',
+        autoUpdateSalePrice: Boolean(body?.autoUpdateSalePrice),
+        markupPercent: body?.markupPercent,
+        createMissing: Boolean(body?.createMissing),
+        defaultCategoryId: body?.defaultCategoryId,
+      },
+      request.user?.id ?? '',
+      request.ip,
+    );
+  }
+
   @Get(':id') get(@Param('id') id: string) {
     return this.purchases.get(id);
   }

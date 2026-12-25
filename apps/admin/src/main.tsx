@@ -18,6 +18,10 @@ import { LabelsPage } from './pages/LabelsPage';
 import { ReferencesPage } from './pages/ReferencesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { AiCopilotPage } from './pages/AiCopilotPage';
+import { StocktakePage } from './pages/StocktakePage';
+import { AccountingPage } from './pages/AccountingPage';
+import { CampaignsPage } from './pages/CampaignsPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -43,12 +47,14 @@ const ContentStudioPage = lazy(() => import('./pages/ContentStudioPage'));
 
 type NavIconName =
   | 'dashboard'
+  | 'ai-copilot'
   | 'analytics'
   | 'invoice'
   | 'customers'
   | 'inventory'
   | 'labels'
   | 'products'
+  | 'stocktake'
   | 'wholesale'
   | 'purchases'
   | 'suppliers'
@@ -56,6 +62,8 @@ type NavIconName =
   | 'studio'
   | 'references'
   | 'reports'
+  | 'accounting'
+  | 'campaigns'
   | 'cashbox'
   | 'messaging'
   | 'users'
@@ -75,12 +83,14 @@ type NotificationItem = {
 function NavIcon({ name }: { name: NavIconName }) {
   const paths: Record<NavIconName, ReactNode> = {
     dashboard: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></>,
+    'ai-copilot': <><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" /><path d="M5 3v4M3 5h4M19 17v4M17 19h4" /></>,
     analytics: <><path d="M4 4v16h16" /><path d="M8 16v-5M12 16V7M16 16v-3M20 16V10" /></>,
     invoice: <><path d="M6 3h9l3 3v15H6z" /><path d="M15 3v4h4M9 12h6M9 16h6" /></>,
     customers: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.5M18 15a4 4 0 0 1 3 4v1" /></>,
     inventory: <><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8" /></>,
     labels: <><path d="M4 5a2 2 0 0 1 2-2h7l7 7-9 9-7-7z" /><circle cx="8" cy="7" r="1" /></>,
     products: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
+    stocktake: <><path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14" /></>,
     wholesale: <><path d="M4 6h16v13H4z" /><path d="M8 6V4h8v2M8 11h8M8 15h5" /></>,
     purchases: <><path d="M5 5h10a3 3 0 0 1 3 3v11M5 5v14a2 2 0 0 0 2 2h11" /><path d="M9 9h5M9 13h5" /></>,
     suppliers: <><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7" /><circle cx="7" cy="19" r="2" /><circle cx="18" cy="19" r="2" /></>,
@@ -88,6 +98,8 @@ function NavIcon({ name }: { name: NavIconName }) {
     studio: <><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></>,
     references: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16" /></>,
     reports: <><path d="M5 20V10M12 20V4M19 20v-7" /><path d="M3 20h18" /></>,
+    campaigns: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+    accounting: <><line x1="3" y1="22" x2="21" y2="22" /><line x1="6" y1="18" x2="6" y2="11" /><line x1="10" y1="18" x2="10" y2="11" /><line x1="14" y1="18" x2="14" y2="11" /><line x1="18" y1="18" x2="18" y2="11" /><polygon points="12 2 20 7 4 7" /></>,
     cashbox: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h5v3h-5a1.5 1.5 0 0 1 0-3Z" /><path d="M6 6V4h12v2" /></>,
     messaging: <><path d="M4 5h16v11H8l-4 4z" /><path d="M8 9h8M8 12h5" /></>,
     users: <><circle cx="12" cy="8" r="3" /><path d="M5 20a7 7 0 0 1 14 0M18 6a3 3 0 0 1 3 3" /></>,
@@ -98,11 +110,13 @@ function NavIcon({ name }: { name: NavIconName }) {
 }
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'داشبورد', icon: 'dashboard' },
+  { id: 'ai-copilot', label: 'دستیار هوشمند و سئو', icon: 'ai-copilot' },
   { id: 'analytics', label: 'آمار و بازدیدها', icon: 'analytics' },
   { id: 'invoices', label: 'فروش و فاکتورها', icon: 'invoice' },
   { id: 'customers', label: 'مشتریان', icon: 'customers' },
   { id: 'labels', label: 'برچسب محصولات', icon: 'labels' },
   { id: 'products', label: 'محصولات و انبار', icon: 'products' },
+  { id: 'stocktake', label: 'انبارگردانی و بارکد', icon: 'stocktake' },
   { id: 'wholesale', label: 'لیست محصولات (عمده)', icon: 'products' },
   { id: 'purchases', label: 'خرید و تأمین', icon: 'purchases' },
   { id: 'suppliers', label: 'تأمین‌کنندگان', icon: 'suppliers' },
@@ -110,7 +124,9 @@ const navItems: NavItem[] = [
   { id: 'content-studio', label: 'استودیوی محتوا', icon: 'studio' },
   { id: 'references', label: 'برندها و خودروها', icon: 'references' },
   { id: 'reports', label: 'گزارش‌ها', icon: 'reports' },
+  { id: 'accounting', label: 'حسابداری و خزانه‌داری', icon: 'accounting' },
   { id: 'cashbox', label: 'صندوق و هزینه‌ها', icon: 'cashbox' },
+  { id: 'campaigns', label: 'حراج زمان‌دار و پیامک', icon: 'campaigns' },
   { id: 'messaging', label: 'پیامک و کانال\u200cها', icon: 'messaging' },
   { id: 'users', label: 'کاربران', icon: 'users' },
   { id: 'audit', label: 'تاریخچه تغییرات', icon: 'audit' },
@@ -121,11 +137,12 @@ const navItems: NavItem[] = [
 // the sidebar, mobile navigation and command palette use the same information
 // architecture as the UI reference.
 const navGroups: Array<{ label: string; ids: Page[] }> = [
-  { label: 'اصلی', ids: ['dashboard', 'analytics'] },
+  { label: 'اصلی', ids: ['dashboard', 'ai-copilot', 'analytics'] },
   {
     label: 'فروشگاه',
     ids: [
       'products',
+      'stocktake',
       'wholesale',
       'labels',
       'invoices',
@@ -137,13 +154,15 @@ const navGroups: Array<{ label: string; ids: Page[] }> = [
       'references',
     ],
   },
-  { label: 'مدیریت', ids: ['reports', 'cashbox', 'messaging', 'settings', 'users', 'audit'] },
+  { label: 'مدیریت', ids: ['reports', 'accounting', 'campaigns', 'cashbox', 'messaging', 'settings', 'users', 'audit'] },
 ];
 const pageTitles: Record<Page, string> = {
   dashboard: 'داشبورد',
+  'ai-copilot': 'دستیار هوشمند و سئو',
   analytics: 'آمار و بازدیدها',
   messaging: 'پیامک و کانال\u200cها',
   products: 'محصولات و انبار',
+  stocktake: 'انبارگردانی و بارکد',
   wholesale: 'لیست محصولات (عمده)',
   inventory: 'محصولات و انبار',
   labels: 'برچسب محصولات',
@@ -152,6 +171,8 @@ const pageTitles: Record<Page, string> = {
   'content-studio': 'استودیوی تولید محتوا',
   references: 'برندها و خودروها',
   reports: 'گزارش‌ها',
+  accounting: 'حسابداری و خزانه‌داری',
+  campaigns: 'حراج زمان‌دار و پیامک هدفمند',
   cashbox: 'صندوق و هزینه‌های جاری',
   settings: 'تنظیمات سیستم',
   users: 'کاربران و نقش‌ها',
@@ -572,13 +593,17 @@ function App() {
         <PageErrorBoundary>
           {page === 'dashboard' ? (
             <DashboardPage {...dashboardAccess} onNavigate={navigate} />
+          ) : page === 'ai-copilot' ? (
+            <AiCopilotPage canManage={role === 'manager' || role === 'super_admin'} />
           ) : page === 'analytics' ? (
             <AnalyticsPage />
           ) : page === 'products' || page === 'inventory' ? (
             // ONE unified list: both old routes render the same page.
             <ProductsPage role={role} initialMode={page === 'inventory' ? 'inventory' : 'catalog'} />
+          ) : page === 'stocktake' ? (
+            <StocktakePage canManagePurchase={role === 'manager' || role === 'super_admin' || role === 'accountant'} />
           ) : page === 'wholesale' ? (
-            <WholesalePage />
+            <WholesalePage canManagePartners={role === 'manager' || role === 'super_admin'} />
           ) : page === 'invoices' ? (
             <InvoicesPage {...invoiceAccess} />
           ) : page === 'content-studio' ? (
@@ -591,6 +616,10 @@ function App() {
             <LabelsPage />
           ) : page === 'reports' ? (
             <ReportsPage onNavigate={navigate} />
+          ) : page === 'accounting' ? (
+            <AccountingPage />
+          ) : page === 'campaigns' ? (
+            <CampaignsPage />
           ) : page === 'cashbox' ? (
             <CashboxPage />
           ) : page === 'settings' ? (

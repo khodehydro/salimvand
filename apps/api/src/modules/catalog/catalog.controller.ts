@@ -42,6 +42,36 @@ export class CatalogController {
     return this.catalog.getPublicProduct(slug);
   }
 
+  @Get('public/category-vehicle')
+  categoryVehicle(
+    @Query('categorySlug') categorySlug?: string,
+    @Query('vehicleSlug') vehicleSlugParam?: string,
+    @Query('vehicle') vehicleParam?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.catalog.getCategoryVehiclePage({
+      categorySlug: categorySlug ?? '',
+      vehicleSlug: vehicleSlugParam ?? vehicleParam ?? '',
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 24,
+    });
+  }
+
+  @Get('public/brands/:slug')
+  brandPage(
+    @Param('slug') slug: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('inStock') inStock?: string,
+  ) {
+    return this.catalog.getBrandPage(slug, {
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 24,
+      inStock: inStock === 'true' || inStock === '1',
+    });
+  }
+
   @Get('public/sitemap')
   sitemap() {
     return this.catalog.sitemap();

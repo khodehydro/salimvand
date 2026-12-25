@@ -29,6 +29,7 @@ import {
 } from '../../seo-helpers';
 import { trackVisit } from '../../analytics';
 import { UiIcon } from '../../UiIcon';
+import { FlashSaleCountdown } from '../../FlashSaleCountdown';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
 type Spec = { key?: string; label?: string; value?: string };
@@ -47,6 +48,14 @@ type Product = {
   price?: string | null;
   /** Shamsi date of when the displayed price took effect (badge). */
   priceUpdatedAtJalali?: string | null;
+  /** Active timed Flash Sale discount metadata. */
+  flashSale?: {
+    campaignTitle: string;
+    endsAt: string;
+    discountPercent: number;
+    originalPrice?: string | null;
+    salePrice?: string | null;
+  } | null;
   /** Validated GS1 GTIN when a product carries a genuine manufacturer barcode. */
   gtin?: string | null;
   brands: Array<{ name: string; inStock: boolean }>;
@@ -397,6 +406,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               )}
             </div>
 
+            {product.flashSale && (
+              <div className="product-flash-deal">
+                <div className="product-flash-deal-head">
+                  <span className="flash-discount-badge">
+                    ٪{formatPersianNumber(product.flashSale.discountPercent)} تخفیف
+                  </span>
+                  <strong>{product.flashSale.campaignTitle}</strong>
+                </div>
+                <FlashSaleCountdown endsAt={product.flashSale.endsAt} />
+              </div>
+            )}
+
             {hasPrice ? (
               <div className="product-price product-price--shop">
                 <small>قیمت روز انبار</small>
@@ -573,10 +594,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <h2>برندهای این قطعه ({formatPersianNumber(product.brands.length)} برند)</h2>
               <div className="brands-list product-brands-list">
                 {product.brands.map((brand) => (
-                  <span key={brand.name} className={brand.inStock ? 'brand-in' : 'brand-out'}>
+                  <a
+                    key={brand.name}
+                    href={`/brand/${encodeURIComponent(brand.name.replace(/[\s‌]+/g, '-'))}`}
+                    className={brand.inStock ? 'brand-in' : 'brand-out'}
+                  >
                     <UiIcon name={brand.inStock ? 'check' : 'x'} size={13} /> {brand.name}
                     <small>{brand.inStock ? 'موجود' : 'ناموجود'}</small>
-                  </span>
+                  </a>
                 ))}
               </div>
             </section>

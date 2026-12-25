@@ -294,6 +294,83 @@ export class NotificationsService implements OnModuleDestroy {
     return this.enqueue({ type: 'low-stock', testChannel: channel, mobile, message });
   }
 
+  /** Direct synchronous send to sms.ir / Telegram / Bale using panel-configured credentials (works even without BullMQ/Redis). */
+  async sendDirectMessage(input: {
+    channels: Channel[];
+    message: string;
+    mobile?: string;
+    template?: string;
+  }): Promise<{
+    ok: boolean;
+    results: Array<{ channel: Channel; configured: boolean; sent: boolean; error?: string }>;
+  }> {
+    const env = await this.messagingEnv();
+    const results: Array<{ channel: Channel; configured: boolean; sent: boolean; error?: string }> = [];
+    const logJob: NotificationJob = {
+      type: 'low-stock',
+      mobile: input.mobile,
+      message: input.message,
+    };
+    for (const channel of input.channels) {
+      if (!integrationConfigured(channel, env)) {
+        results.push({ channel, configured: false, sent: false, error: 'در تنظیمات پیام‌رسانی پیکربندی نشده است' });
+        continue;
+      }
+      if (channel === 'sms') {
+        if (!input.mobile?.trim()) {
+          results.push({ channel, configured: true, sent: false, error: 'شماره موبایل مقصد ثبت نشده است' });
+          continue;
+        }
+        try {
+          const response = await fetch(smsIrSendUrl(env), {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: 'application/json',
+              'x-api-key': env.SMS_API_KEY!,
+            },
+            body: JSON.stringify(smsIrPayload(input.mobile.trim(), input.message, env)),
+            signal: AbortSignal.timeout(NotificationsService.providerTimeoutMs),
+          });
+          const body = (await response.json().catch(() => null)) as SmsIrResponse | null;
+          if (!response.ok || body?.status !== 1) {
+            const reason = smsIrFailure(response, body);
+            await this.logSms(logJob, 'failed', reason);
+            results.push({ channel, configured: true, sent: false, error: reason });
+          } else {
+            await this.logSms({ ...logJob, type: (input.template as NotificationJob['type']) || 'low-stock' }, 'sent');
+            results.push({ channel, configured: true, sent: true });
+          }
+        } catch (error) {
+          const reason = `sms.ir: ${(error as Error)?.message ?? 'خطای اتصال'}`;
+          results.push({ channel, configured: true, sent: false, error: reason });
+        }
+      } else {
+        const chatId = channel === 'telegram' ? env.TELEGRAM_CHAT_ID! : env.BALE_CHAT_ID!;
+        try {
+          const response = await fetch(integrationUrl(channel, env), {
+            method: 'POST',
+            headers: channel === 'telegram' ? telegramApiHeaders(env) : { 'content-type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: input.message, disable_web_page_preview: true }),
+            signal: AbortSignal.timeout(NotificationsService.providerTimeoutMs),
+          });
+          if (!response.ok) {
+            const errText = `HTTP ${response.status}`;
+            await this.logChannel(channel, input.message, 'failed', errText, chatId);
+            results.push({ channel, configured: true, sent: false, error: errText });
+          } else {
+            await this.logChannel(channel, input.message, 'sent', undefined, chatId);
+            results.push({ channel, configured: true, sent: true });
+          }
+        } catch (error) {
+          const reason = (error as Error)?.message ?? 'خطای اتصال';
+          results.push({ channel, configured: true, sent: false, error: reason });
+        }
+      }
+    }
+    return { ok: true, results };
+  }
+
   async counts() {
     return this.queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed');
   }
@@ -589,7 +666,7 @@ export class NotificationsService implements OnModuleDestroy {
                       inline_keyboard: [
                         [
                           {
-                            text: '📄 مشاهده فاکتور کامل',
+                            text: 'مشاهده فاکتور کامل',
                             url: `${(env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/+$/, '')}/i/${job.data.invoicePreview.shortCode}`,
                             style: 'primary',
                           },

@@ -13,6 +13,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { CatalogAdminService } from '../catalog/catalog-admin.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { PurchaseService } from '../suppliers/purchase.service';
+import { StocktakeService } from '../stocktake/stocktake.service';
 import { SocialPublisherService } from '../notifications/social-publisher.service';
 import { SYNC_CONFLICT_DECISIONS, validateSyncOperationEnvelope } from '@salimvand/shared';
 import {
@@ -45,6 +46,8 @@ const RECOVERABLE_OPERATION_TYPES = [
   'product.create',
   'product.update',
   'product.publish',
+  'stocktake.count',
+  'stocktake.commit',
 ];
 
 type SyncOperationRow = {
@@ -92,6 +95,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     private readonly invoice: InvoiceService,
     private readonly purchases: PurchaseService,
     @Optional() private readonly social?: SocialPublisherService,
+    @Optional() private readonly stocktake?: StocktakeService,
   ) {}
 
   onModuleInit() {
@@ -533,6 +537,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     const inventoryOperation = type.startsWith('inventory.');
     const productOperation = type.startsWith('product.');
     const customerOperation = type === 'customer.create';
+    const stocktakeOperation = type === 'stocktake.count' || type === 'stocktake.commit';
     // Operational roles can create catalog entries and move stock from the
     // mobile app the moment they need them — the web panel stays limited to
     // managers, but sync is the field workflow (same rationale as
@@ -561,7 +566,9 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
                   user.role === 'warehouse'
                 : customerOperation
                   ? user.role === 'seller' || user.role === 'manager' || user.role === 'super_admin'
-                  : false;
+                  : stocktakeOperation
+                    ? user.role === 'manager' || user.role === 'super_admin' || user.role === 'warehouse'
+                    : false;
     if (!allowed) throw new BadRequestException('نقش کاربر اجازهٔ اجرای این عملیات را ندارد');
   }
 
@@ -733,6 +740,38 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         undefined,
         payload.check as never,
         input.operationId,
+      );
+    }
+    if (input.type === 'stocktake.count') {
+      if (!this.stocktake) throw new BadRequestException('سرویس انبارگردانی در دسترس نیست');
+      const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
+      const inventoryItemId = typeof payload.inventoryItemId === 'string' ? payload.inventoryItemId : '';
+      if (!sessionId || !inventoryItemId)
+        throw new BadRequestException('sessionId و inventoryItemId برای stocktake.count الزامی است');
+      return this.stocktake.recordCount(
+        sessionId,
+        {
+          inventoryItemId,
+          countedQty: typeof payload.countedQty === 'number' ? payload.countedQty : undefined,
+          incrementBy: typeof payload.incrementBy === 'number' ? payload.incrementBy : undefined,
+          notes: typeof payload.notes === 'string' ? payload.notes : undefined,
+          operationId: input.operationId,
+        },
+        userId,
+      );
+    }
+    if (input.type === 'stocktake.commit') {
+      if (!this.stocktake) throw new BadRequestException('سرویس انبارگردانی در دسترس نیست');
+      const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
+      if (!sessionId) throw new BadRequestException('sessionId برای stocktake.commit الزامی است');
+      return this.stocktake.commitSession(
+        sessionId,
+        {
+          applyAdjustment: payload.applyAdjustment !== false,
+          onlyCounted: payload.onlyCounted !== false,
+          operationId: input.operationId,
+        },
+        userId,
       );
     }
     throw new BadRequestException(`نوع عملیات پشتیبانی نمی‌شود: ${input.type}`);

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { formatRial, vehicleHref } from '@salimvand/shared';
+import { formatPersianNumber, formatRial, vehicleHref } from '@salimvand/shared';
 import { SmsInquiryLink } from './SmsInquiryLink';
 import { UiIcon } from './UiIcon';
+import { FlashSaleCountdown } from './FlashSaleCountdown';
 
 /**
  * The single catalog card used by the homepage grid and every SEO landing
@@ -34,6 +35,15 @@ export type CardProduct = {
   badgeTone?: 'best' | 'hot' | 'default';
   /** Whether this part matches the exact selected trim or all trims of the model. */
   trimMatch?: 'exact_trim' | 'all_trims' | null;
+  /** Active timed Flash Sale discount metadata when included in a running campaign. */
+  flashSale?: {
+    campaignId?: string;
+    campaignTitle: string;
+    endsAt: string;
+    discountPercent: number;
+    originalPrice?: string | null;
+    salePrice?: string | null;
+  } | null;
 };
 
 // The public site only ever shows two states — «موجود» / «ناموجود». Low stock
@@ -98,12 +108,22 @@ export function ProductCard({
           <span className={`status-badge ${displayAvailability}`}>
             {availabilityLabels[product.availability] ?? 'استعلام'}
           </span>
-          {product.badge && (
+          {product.flashSale && (
+            <span className="flash-discount-badge">
+              ٪{formatPersianNumber(product.flashSale.discountPercent)} تخفیف
+            </span>
+          )}
+          {product.badge && !product.flashSale && (
             <span className={`card-context-badge is-${product.badgeTone ?? 'default'}`}>
               {product.badge}
             </span>
           )}
         </div>
+        {product.flashSale && (
+          <div className="card-flash-bar">
+            <FlashSaleCountdown endsAt={product.flashSale.endsAt} compact />
+          </div>
+        )}
         {(product.category?.name || product.trimMatch) && (
           <div className="card-meta-tags">
             {product.category?.name && <span className="category-label">{product.category.name}</span>}
@@ -128,7 +148,15 @@ export function ProductCard({
         )}
         <div className="card-footer">
           <code>{product.code}</code>
-          {product.price ? (
+          {product.flashSale?.salePrice ? (
+            <span className="card-price is-flash">
+              {(product.brands?.length ?? 0) > 1 ? 'از ' : ''}
+              {formatRial(Number(product.flashSale.salePrice))}
+              {product.flashSale.originalPrice && Number(product.flashSale.originalPrice) > Number(product.flashSale.salePrice) && (
+                <del className="flash-sale-old-price">{formatRial(Number(product.flashSale.originalPrice))}</del>
+              )}
+            </span>
+          ) : product.price ? (
             <span className="card-price">
               {(product.brands?.length ?? 0) > 1 ? 'از ' : ''}
               {formatRial(Number(product.price))}

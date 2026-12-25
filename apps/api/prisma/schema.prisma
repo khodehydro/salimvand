@@ -126,12 +126,15 @@ model Product {
   seoTitle              String?                @db.VarChar(255)
   seoDescription        String?                @db.VarChar(320)
   seoKeywords           String[]               @default([])
+  wholesalePrice        BigInt?
   deletedAt             DateTime?              @db.Timestamptz(6)
   category              Category               @relation(fields: [categoryId], references: [id])
   images                ProductImage[]
   compatibilities       ProductVehicleCompat[]
   inventoryItems        InventoryItem[]
   visits                PageVisit[]
+  flashSaleItems        FlashSaleItem[]
+  partnerPriceOverrides PartnerPriceOverride[]
   createdAt             DateTime               @default(now()) @db.Timestamptz(6)
   updatedAt             DateTime               @updatedAt @db.Timestamptz(6)
   @@index([categoryId, deletedAt])
@@ -489,17 +492,22 @@ model PurchaseInvoiceItem {
 }
 
 model Customer {
-  id          String    @id @default(uuid()) @db.Uuid
-  name        String    @db.VarChar(150)
-  mobile      String    @unique @db.VarChar(20)
-  address     String?
-  notes       String?
-  isActive    Boolean   @default(true)
-  invoices    Invoice[]
-  payments    CustomerPayment[]
-  vehicles    CustomerVehicle[]
-  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+  id                   String                   @id @default(uuid()) @db.Uuid
+  name                 String                   @db.VarChar(150)
+  mobile               String                   @unique @db.VarChar(20)
+  address              String?
+  notes                String?
+  creditLimit          BigInt                   @default(0)
+  isWholesalePartner   Boolean                  @default(false)
+  partnerDiscountPercent Int                    @default(0)
+  isActive             Boolean                  @default(true)
+  invoices             Invoice[]
+  payments             CustomerPayment[]
+  vehicles             CustomerVehicle[]
+  installmentPlans     CustomerInstallmentPlan[]
+  wholesalePartner     WholesalePartner?
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz(6)
   @@index([name])
   @@map("customers")
 }
@@ -787,4 +795,204 @@ model PageVisit {
   @@index([kind, createdAt])
   @@index([productId, createdAt])
   @@map("page_visits")
+}
+
+/// Mobile / web stocktake sessions — supports scanning shelf/basket/product
+/// barcodes, counting real stock, calculating variance and committing
+/// inventory adjustments automatically.
+model StocktakeSession {
+  id            String           @id @default(uuid()) @db.Uuid
+  title         String           @db.VarChar(150)
+  scopeType     String           @default("all") @db.VarChar(30)
+  scopeId       String?          @db.Uuid
+  scopeLabel    String?          @db.VarChar(150)
+  status        String           @default("open") @db.VarChar(20)
+  notes         String?
+  startedById   String?          @db.Uuid
+  completedById String?          @db.Uuid
+  startedAt     DateTime         @default(now()) @db.Timestamptz(6)
+  completedAt   DateTime?        @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(6)
+  items         StocktakeItem[]
+  @@index([status, startedAt(sort: Desc)])
+  @@map("stocktake_sessions")
+}
+
+model StocktakeItem {
+  id              String          @id @default(uuid()) @db.Uuid
+  sessionId       String          @db.Uuid
+  inventoryItemId String          @db.Uuid
+  expectedQty     Int             @default(0)
+  countedQty      Int             @default(0)
+  variance        Int             @default(0)
+  notes           String?         @db.VarChar(255)
+  countedById     String?         @db.Uuid
+  scannedAt       DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(6)
+  session         StocktakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, inventoryItemId])
+  @@index([sessionId, variance])
+  @@map("stocktake_items")
+}
+
+/// Installment / credit (اقساط و دفتر دکی) plans for customers & local mechanics.
+model CustomerInstallmentPlan {
+  id               String                @id @default(uuid()) @db.Uuid
+  customerId       String                @db.Uuid
+  invoiceId        String?               @db.Uuid
+  title            String                @db.VarChar(150)
+  totalAmount      BigInt
+  downPayment      BigInt                @default(0)
+  installmentCount Int                   @default(1)
+  intervalDays     Int                   @default(30)
+  status           String                @default("active") @db.VarChar(20)
+  notes            String?
+  createdById      String?               @db.Uuid
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @db.Timestamptz(6)
+  customer         Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  installments     CustomerInstallment[]
+  @@index([customerId, status])
+  @@map("customer_installment_plans")
+}
+
+model CustomerInstallment {
+  id         String                  @id @default(uuid()) @db.Uuid
+  planId     String                  @db.Uuid
+  sequence   Int
+  amount     BigInt
+  paidAmount BigInt                  @default(0)
+  dueDate    DateTime                @db.Date
+  status     String                  @default("pending") @db.VarChar(20)
+  paidAt     DateTime?               @db.Timestamptz(6)
+  remindedAt DateTime?               @db.Timestamptz(6)
+  notes      String?
+  createdAt  DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime                @updatedAt @db.Timestamptz(6)
+  plan       CustomerInstallmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  @@index([dueDate, status])
+  @@index([planId, sequence])
+  @@map("customer_installments")
+}
+
+/// Dedicated wholesale / mechanic partner portal («باشگاه تعمیرکاران و همکاران»).
+model WholesalePartner {
+  id              String                 @id @default(uuid()) @db.Uuid
+  customerId      String?                @unique @db.Uuid
+  name            String                 @db.VarChar(150)
+  shopName        String?                @db.VarChar(150)
+  mobile          String                 @unique @db.VarChar(20)
+  portalCode      String                 @unique @db.VarChar(30)
+  discountPercent Int                    @default(0)
+  creditLimit     BigInt                 @default(0)
+  address         String?
+  notes           String?
+  isActive        Boolean                @default(true)
+  lastLoginAt     DateTime?              @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @db.Timestamptz(6)
+  customer        Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  priceOverrides  PartnerPriceOverride[]
+  orders          WholesaleOrder[]
+  @@index([isActive])
+  @@map("wholesale_partners")
+}
+
+model PartnerPriceOverride {
+  id             String           @id @default(uuid()) @db.Uuid
+  partnerId      String           @db.Uuid
+  productId      String           @db.Uuid
+  wholesalePrice BigInt
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(6)
+  partner        WholesalePartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  product        Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@unique([partnerId, productId])
+  @@index([productId])
+  @@map("partner_price_overrides")
+}
+
+model WholesaleOrder {
+  id            String               @id @default(uuid()) @db.Uuid
+  number        String               @unique @db.VarChar(30)
+  partnerId     String               @db.Uuid
+  status        String               @default("pending") @db.VarChar(20)
+  subtotal      BigInt               @default(0)
+  discount      BigInt               @default(0)
+  total         BigInt               @default(0)
+  notes         String?
+  invoiceId     String?              @db.Uuid
+  invoiceNumber String?              @db.VarChar(30)
+  customerNote  String?              @db.VarChar(500)
+  createdAt     DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(6)
+  partner       WholesalePartner     @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  items         WholesaleOrderItem[]
+  @@index([partnerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("wholesale_orders")
+}
+
+model WholesaleOrderItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  orderId         String         @db.Uuid
+  productId       String         @db.Uuid
+  inventoryItemId String?        @db.Uuid
+  productName     String         @db.VarChar(200)
+  brandName       String?        @db.VarChar(100)
+  quantity        Int
+  unitPrice       BigInt
+  lineTotal       BigInt
+  order           WholesaleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@index([orderId])
+  @@map("wholesale_order_items")
+}
+
+/// Targeted SMS campaigns («کمپین‌های پیامکی هدفمند»).
+model SmsCampaign {
+  id             String    @id @default(uuid()) @db.Uuid
+  title          String    @db.VarChar(150)
+  segmentType    String    @default("all") @db.VarChar(30)
+  segmentFilter  Json?
+  message        String    @db.VarChar(1000)
+  recipientCount Int       @default(0)
+  sentCount      Int       @default(0)
+  failedCount    Int       @default(0)
+  status         String    @default("completed") @db.VarChar(20)
+  createdById    String?   @db.Uuid
+  sentAt         DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  @@index([createdAt(sort: Desc)])
+  @@map("sms_campaigns")
+}
+
+/// Timed flash-sale & discount campaigns («کمپین حراج و تخفیف زمان‌دار»).
+model FlashSaleCampaign {
+  id              String          @id @default(uuid()) @db.Uuid
+  title           String          @db.VarChar(150)
+  slug            String          @unique @db.VarChar(150)
+  description     String?
+  startsAt        DateTime        @db.Timestamptz(6)
+  endsAt          DateTime        @db.Timestamptz(6)
+  discountPercent Int             @default(0)
+  isActive        Boolean         @default(true)
+  notifyTelegram  Boolean         @default(false)
+  notifyBale      Boolean         @default(false)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(6)
+  items           FlashSaleItem[]
+  @@index([isActive, startsAt, endsAt])
+  @@map("flash_sale_campaigns")
+}
+
+model FlashSaleItem {
+  id              String             @id @default(uuid()) @db.Uuid
+  campaignId      String             @db.Uuid
+  productId       String             @db.Uuid
+  discountPercent Int?
+  specialPrice    BigInt?
+  campaign        FlashSaleCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  product         Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@unique([campaignId, productId])
+  @@index([productId])
+  @@map("flash_sale_items")
 }

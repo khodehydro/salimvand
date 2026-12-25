@@ -8,6 +8,8 @@ type SitemapData = {
   vehicles: Array<{ slug?: string; bareSlug?: string; name?: string; updatedAt?: string }>;
   vehicleTrims?: Array<{ id?: string; slug?: string; name?: string }>;
   vehicleMakes?: Array<{ id?: string; slug?: string; name?: string }>;
+  categoryVehicles?: Array<{ categorySlug: string; vehicleSlug: string; updatedAt?: string }>;
+  brands?: Array<{ slug: string; updatedAt?: string }>;
 };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -124,6 +126,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           url: `${base}/vehicle/${encodeURIComponent(make.slug)}`,
           changeFrequency: 'weekly' as const,
           priority: 0.75,
+        })),
+      );
+      const validCategoryVehicles = (body.data?.categoryVehicles ?? []).filter(
+        (cv) => cv.categorySlug?.trim() && cv.vehicleSlug?.trim(),
+      );
+      entries.push(
+        ...validCategoryVehicles.map((cv) => ({
+          url: `${base}/category/${encodeURIComponent(cv.categorySlug)}/${encodeURIComponent(cv.vehicleSlug)}`,
+          lastModified: cv.updatedAt ? new Date(cv.updatedAt) : undefined,
+          changeFrequency: 'weekly' as const,
+          priority: 0.75,
+        })),
+      );
+      const validBrands = (body.data?.brands ?? []).filter((b) => b.slug?.trim());
+      entries.push(
+        ...validBrands.map((brand) => ({
+          url: `${base}/brand/${encodeURIComponent(brand.slug)}`,
+          lastModified: brand.updatedAt ? new Date(brand.updatedAt) : undefined,
+          changeFrequency: 'weekly' as const,
+          priority: 0.7,
         })),
       );
     }

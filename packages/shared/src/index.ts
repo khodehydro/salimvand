@@ -261,6 +261,8 @@ export const SYNC_OPERATION_TYPES = [
   'customer.create',
   'purchase.create',
   'purchase.pay',
+  'stocktake.count',
+  'stocktake.commit',
 ] as const;
 export type SyncOperationType = (typeof SYNC_OPERATION_TYPES)[number];
 export type SyncOperationStatus = 'pending' | 'applied' | 'conflict' | 'failed';
@@ -429,3 +431,5 @@ export * from './seo';
 export * from './structured-data';
 
 export * from './vehicle-catalog';
+
+export * from './ai-copilot';

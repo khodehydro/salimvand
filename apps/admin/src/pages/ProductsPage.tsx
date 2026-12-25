@@ -5,6 +5,7 @@ import {
   formatJalaliDate,
   formatPersianNumber,
   formatRial,
+  calculateProductSeoScore,
   type UserRole,
 } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
@@ -42,6 +43,9 @@ type ProductRow = {
   status: string;
   deletedAt?: string | null;
   partNumber?: string | null;
+  description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   seoKeywords?: string[];
   category?: { name: string };
   supplier?: { id: string; name: string } | null;
@@ -1149,6 +1153,28 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                             {formatPersianNumber(product.compatibilities.length)} خودرو
                           </PwBadge>
                         ) : null}
+                        {(() => {
+                          const sc = calculateProductSeoScore({
+                            name: product.name,
+                            code: product.code,
+                            partNumber: product.partNumber,
+                            description: product.description,
+                            seoTitle: product.seoTitle,
+                            seoDescription: product.seoDescription,
+                            seoKeywords: product.seoKeywords,
+                            images: product.images,
+                            compatibilities: product.compatibilities,
+                            inventoryItems: product.inventoryItems,
+                          });
+                          return (
+                            <PwBadge
+                              tone={sc.score >= 75 ? 'ok' : sc.score >= 45 ? 'warn' : 'danger'}
+                              title={`امتیاز سئو: ${sc.score} از ۱۰۰ (${sc.grade})`}
+                            >
+                              امتیاز سئو {formatPersianNumber(sc.score)}
+                            </PwBadge>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -2042,6 +2068,57 @@ function ProductEditor({
                   تک‌واژه‌ها و ترکیب‌های دوکلمه‌ای، سه‌کلمه‌ای و بیشتر به‌صورت خودکار ساخته می‌شوند.
                 </small>
               </label>
+              {(() => {
+                const liveSeo = calculateProductSeoScore({
+                  name: basic.name || product.name,
+                  code: product.code,
+                  partNumber: product.partNumber,
+                  description: basic.description,
+                  seoTitle: basic.seoTitle,
+                  seoDescription: basic.seoDescription,
+                  seoKeywords: basic.seoKeywords.split('،').map((k) => k.trim()).filter(Boolean),
+                  images: product.images,
+                  compatibilities: product.compatibilities,
+                  inventoryItems: product.inventoryItems,
+                });
+                return (
+                  <div className="span-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, background: 'var(--surface-2, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <PwBadge tone={liveSeo.score >= 75 ? 'ok' : liveSeo.score >= 45 ? 'warn' : 'danger'}>
+                        امتیاز سئو: {formatPersianNumber(liveSeo.score)} از ۱۰۰ ({liveSeo.grade})
+                      </PwBadge>
+                      <small className="muted">
+                        {liveSeo.missing.slice(0, 2).join(' · ') || 'ساختار سئوی این محصول کامل است.'}
+                      </small>
+                    </div>
+                    <PwButton
+                      variant="secondary"
+                      size="sm"
+                      icon="sparkles"
+                      onClick={async () => {
+                        try {
+                          const res = await api<{ data: { seoTitle: string; seoDescription: string; description: string; seoKeywords: string[]; source: string } }>(`/ai-copilot/seo/generate/${product.id}`, {
+                            method: 'POST',
+                            body: JSON.stringify({ useAi: true, apply: false }),
+                          });
+                          setBasic((cur) => ({
+                            ...cur,
+                            description: res.data.description || cur.description,
+                            seoTitle: res.data.seoTitle || cur.seoTitle,
+                            seoDescription: res.data.seoDescription || cur.seoDescription,
+                            seoKeywords: res.data.seoKeywords.join('، '),
+                          }));
+                          notify(`متا و توضیحات هوشمند (${res.data.source === 'ai' ? 'هوش مصنوعی' : 'موتور هوشمند'}) آماده شد؛ پس از بررسی ذخیره کنید.`);
+                        } catch (err) {
+                          notify((err as Error).message);
+                        }
+                      }}
+                    >
+                      تولید هوشمند سئو (یک‌کلیک)
+                    </PwButton>
+                  </div>
+                );
+              })()}
             </form>
           )}
 

@@ -20,6 +20,11 @@ import { SyncModule } from './modules/sync/sync.module';
 import { GithubBackupModule } from './modules/github-backup/github-backup.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
+import { AiCopilotModule } from './modules/ai-copilot/ai-copilot.module';
+import { StocktakeModule } from './modules/stocktake/stocktake.module';
+import { AccountingModule } from './modules/accounting/accounting.module';
+import { WholesalePortalModule } from './modules/wholesale-portal/wholesale-portal.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { SystemController } from './system.controller';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -47,6 +52,11 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     GithubBackupModule,
     AnalyticsModule,
     TreasuryModule,
+    AiCopilotModule,
+    StocktakeModule,
+    AccountingModule,
+    WholesalePortalModule,
+    CampaignsModule,
   ],
   controllers: [SystemController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

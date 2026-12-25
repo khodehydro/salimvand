@@ -9,6 +9,8 @@ import { StoreSlider } from './StoreSlider';
 import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './store-info';
 import { StoreContact } from './PublicSubHeader';
 import { VehicleDirectory } from './VehicleDirectory';
+import { SmartPartSearch } from './SmartPartSearch';
+import { ActiveFlashSaleBanner, type ActiveFlashSaleCampaign } from './ActiveFlashSaleBanner';
 import { trackVisit } from './analytics';
 import { UiIcon } from './UiIcon';
 
@@ -38,6 +40,16 @@ async function getProducts(query: string): Promise<CatalogPage> {
     return await getCatalogPage(new URLSearchParams(query));
   } catch {
     return { items: [], total: 0, totalPages: 0, page: 1 };
+  }
+}
+async function getActiveFlashSales(): Promise<ActiveFlashSaleCampaign[]> {
+  try {
+    const response = await fetch(`${apiUrl}/public/flash-sales/active`, { next: { revalidate: 60 } });
+    if (!response.ok) return [];
+    const body = (await response.json()) as { data?: { campaigns?: ActiveFlashSaleCampaign[] } };
+    return asArray<ActiveFlashSaleCampaign>(body.data?.campaigns).filter((c) => Array.isArray(c.items) && c.items.length > 0);
+  } catch {
+    return [];
   }
 }
 async function getFilters(): Promise<typeof emptyFilters> {
@@ -158,11 +170,12 @@ export default async function HomePage({
   ])
     if (params[key]) query.set(key, params[key]!);
   if (params.inStock === 'true') query.set('inStock', 'true');
-  const [products, filters, meta, info] = await Promise.all([
+  const [products, filters, meta, info, flashSales] = await Promise.all([
     getProducts(query.toString()),
     getFilters(),
     getMeta(),
     getStoreInfo(),
+    getActiveFlashSales(),
   ]);
   // vehicleMakeId only scopes the cascading vehicle dropdowns; the API filters
   // by model/trim, so it is not part of the products query.
@@ -186,6 +199,7 @@ export default async function HomePage({
         <nav className="desktop-nav">
           <a href="#catalog">{info.header.navCatalog}</a>
           <a href="/vehicles">لوازم یدکی هر خودرو</a>
+          <a href="/wholesale">پنل همکاران و تعمیرکاران</a>
           <a href="#video">{info.header.navVideo}</a>
           <a href="/location/miandoab">فروشگاه</a>
           <a href="#contact">{info.header.navContact}</a>
@@ -226,6 +240,7 @@ export default async function HomePage({
         <a href={`/vehicle/${encodeURIComponent('پراید')}`}>همهٔ قطعات پراید</a>
         <a href="/location/miandoab"><UiIcon name="map-pin" size={14} /> آدرس و گوگل‌مپ فروشگاه</a>
       </section>
+      <ActiveFlashSaleBanner initialCampaigns={flashSales} />
       <section className="catalog-section" id="catalog">
         {' '}
         <div className="section-heading">
@@ -238,6 +253,7 @@ export default async function HomePage({
             {info.pricing.showPrices ? 'قیمت‌های روز انبار' : 'قیمت فقط با استعلام'}
           </span>
         </div>
+        <SmartPartSearch tel={telHref(info)} />
         <CatalogFilters key={query.toString()} filters={filters} params={params} />
         {products.items.length ? (
           <LoadMoreProducts
@@ -290,6 +306,7 @@ export default async function HomePage({
         <nav aria-label="پیوندهای فوتر">
           <a href="#catalog">کاتالوگ قطعات</a>
           <a href="/vehicles">خودروهای ایرانی</a>
+          <a href="/wholesale">پنل تعمیرکاران و همکاران</a>
           <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
           <a href="#video">ویدئوی فروشگاه</a>
           <a href="#contact">تماس و آدرس</a>
