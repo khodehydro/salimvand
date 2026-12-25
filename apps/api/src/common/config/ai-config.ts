@@ -19,7 +19,13 @@ export type AiKeyEntry = {
   label: string;
   apiKey: string;
   enabled: boolean;
+  /** Each key can belong to its own provider (e.g. Gemini first, Arena second). */
+  provider?: AiProviderKind;
+  model?: string;
+  baseUrl?: string;
 };
+
+export type ResolvedAiKey = AiKeyEntry & { provider: AiProviderKind };
 
 export type AiConfig = {
   provider?: AiProviderKind;
@@ -55,11 +61,15 @@ function asKeys(value: unknown): AiKeyEntry[] {
     let id = asString(row.id) ?? `key-${index + 1}`;
     while (seenIds.has(id)) id = `${id}-${index + 1}`;
     seenIds.add(id);
+    const provider = asProvider(row.provider);
     out.push({
       id,
       label: asString(row.label) ?? `کلید ${index + 1}`,
       apiKey,
       enabled: typeof row.enabled === 'boolean' ? row.enabled : true,
+      provider: provider && provider !== 'local' ? provider : undefined,
+      model: asString(row.model),
+      baseUrl: asString(row.baseUrl),
     });
   });
   return out;
@@ -124,7 +134,7 @@ export type SettingsReader = {
 export type ResolvedAiConfig = Required<Pick<AiConfig, 'provider' | 'enabledForSeo' | 'enabledForSearch'>> &
   AiConfig & {
     /** Every usable key in priority order: keys saved in the admin panel first, then the legacy/env key. */
-    keyPool: AiKeyEntry[];
+    keyPool: ResolvedAiKey[];
   };
 
 export async function resolveAiConfig(
@@ -147,7 +157,21 @@ export async function resolveAiConfig(
       ? stored.provider
       : envProvider ?? (envApiKey ? 'openai' : 'local');
 
-  const keyPool: AiKeyEntry[] = [...(stored.keys ?? [])];
+  // Keys without their own provider (saved before per-key providers existed) use the
+  // global provider/model/baseUrl. Keys with their own provider never inherit those,
+  // so a Gemini key can't accidentally be sent to an OpenAI endpoint.
+  const defaultProvider: AiProviderKind = provider !== 'local' ? provider : 'openai';
+  const globalModel = stored.model ?? asString(baseEnv.AI_MODEL);
+  const globalBaseUrl = stored.baseUrl ?? asString(baseEnv.AI_BASE_URL);
+  const keyPool: ResolvedAiKey[] = (stored.keys ?? []).map((key) => {
+    const own = key.provider !== undefined;
+    return {
+      ...key,
+      provider: key.provider ?? defaultProvider,
+      model: key.model ?? (own ? undefined : globalModel),
+      baseUrl: key.baseUrl ?? (own ? undefined : globalBaseUrl),
+    };
+  });
   const legacyKey = stored.apiKey ?? envApiKey;
   if (legacyKey && !keyPool.some((key) => key.apiKey === legacyKey)) {
     keyPool.push({
@@ -155,6 +179,9 @@ export async function resolveAiConfig(
       label: stored.apiKey ? 'کلید اصلی' : 'کلید .env',
       apiKey: legacyKey,
       enabled: true,
+      provider: defaultProvider,
+      model: globalModel,
+      baseUrl: globalBaseUrl,
     });
   }
 
@@ -163,8 +190,8 @@ export async function resolveAiConfig(
     apiKey: keyPool[0]?.apiKey,
     keys: stored.keys,
     keyPool,
-    baseUrl: stored.baseUrl ?? asString(baseEnv.AI_BASE_URL),
-    model: stored.model ?? asString(baseEnv.AI_MODEL),
+    baseUrl: globalBaseUrl,
+    model: globalModel,
     enabledForSeo: stored.enabledForSeo ?? true,
     enabledForSearch: stored.enabledForSearch ?? false,
   };

@@ -136,7 +136,40 @@ type SeoPreview = {
   score: number;
 };
 
-type AiKeyRow = { id: string; label: string; apiKey: string; enabled: boolean };
+type KeyProvider = 'gemini' | 'openai_compatible' | 'openai';
+type AiKeyRow = {
+  id: string;
+  label: string;
+  apiKey: string;
+  enabled: boolean;
+  provider: KeyProvider;
+  model: string;
+  baseUrl: string;
+};
+type KeyPreset = 'arena' | 'gemini' | 'openai';
+
+const KEY_PROVIDER_LABEL: Record<KeyProvider, string> = {
+  gemini: 'Google Gemini',
+  openai_compatible: 'Arena / سازگار با OpenAI',
+  openai: 'OpenAI',
+};
+const KEY_PRESETS: Record<KeyPreset, Pick<AiKeyRow, 'label' | 'provider' | 'model' | 'baseUrl'>> = {
+  arena: { label: 'Arena API', provider: 'openai_compatible', model: 'arena-auto', baseUrl: 'https://api.arena.ai/v1' },
+  gemini: { label: 'Google Gemini', provider: 'gemini', model: 'gemini-1.5-flash', baseUrl: '' },
+  openai: { label: 'OpenAI', provider: 'openai', model: 'gpt-4o-mini', baseUrl: '' },
+};
+const KEY_PRESET_BUTTON: Record<KeyPreset, string> = {
+  arena: 'افزودن Arena API',
+  gemini: 'افزودن Gemini',
+  openai: 'افزودن OpenAI',
+};
+
+function normalizeKeyProvider(value: unknown, fallback: unknown): KeyProvider {
+  const isKeyProvider = (v: unknown): v is KeyProvider => v === 'gemini' || v === 'openai' || v === 'openai_compatible';
+  if (isKeyProvider(value)) return value;
+  if (isKeyProvider(fallback)) return fallback;
+  return 'openai';
+}
 
 type AiSettings = {
   provider: ProviderKind;
@@ -337,10 +370,21 @@ export function AiCopilotPage({ canManage }: Props) {
             label: String(k.label ?? `کلید ${i + 1}`),
             apiKey: String(k.apiKey ?? ''),
             enabled: k.enabled ?? true,
+            provider: normalizeKeyProvider(k.provider, stored.provider),
+            model: String(k.model ?? ''),
+            baseUrl: String(k.baseUrl ?? ''),
           }));
           // Legacy single key saved before multi-key support.
           if (keys.length === 0 && stored.apiKey) {
-            keys.push({ id: 'primary', label: 'کلید اصلی', apiKey: String(stored.apiKey), enabled: true });
+            keys.push({
+              id: 'primary',
+              label: 'کلید اصلی',
+              apiKey: String(stored.apiKey),
+              enabled: true,
+              provider: normalizeKeyProvider(undefined, stored.provider),
+              model: String(stored.model ?? ''),
+              baseUrl: String(stored.baseUrl ?? ''),
+            });
           }
           setAiSettings({
             provider: stored.provider ?? 'local',
@@ -586,18 +630,25 @@ export function AiCopilotPage({ canManage }: Props) {
     }
   };
 
-  const applyArenaPreset = () => {
-    setAiSettings((cur) => ({ ...cur, provider: 'openai_compatible', baseUrl: ARENA_BASE_URL, model: ARENA_MODEL }));
-  };
-
-  const addKey = () => {
+  const addKey = (preset: KeyPreset) => {
     setAiSettings((cur) => ({
       ...cur,
       keys: [
         ...cur.keys,
-        { id: `key-${Date.now().toString(36)}`, label: `کلید ${cur.keys.length + 1}`, apiKey: '', enabled: true },
+        { id: `key-${Date.now().toString(36)}`, apiKey: '', enabled: true, ...KEY_PRESETS[preset] },
       ],
     }));
+  };
+
+  const moveKey = (id: string, direction: -1 | 1) => {
+    setAiSettings((cur) => {
+      const from = cur.keys.findIndex((k) => k.id === id);
+      const to = from + direction;
+      if (from < 0 || to < 0 || to >= cur.keys.length) return cur;
+      const keys = [...cur.keys];
+      [keys[from], keys[to]] = [keys[to], keys[from]];
+      return { ...cur, keys };
+    });
   };
 
   const patchKey = (id: string, patch: Partial<AiKeyRow>) => {
@@ -614,13 +665,26 @@ export function AiCopilotPage({ canManage }: Props) {
       setNotice({ text: 'برای همه کلیدها مقدار وارد کنید یا کلید خالی را حذف کنید.', tone: 'danger' });
       return;
     }
+    if (aiSettings.keys.some((k) => k.provider === 'openai_compatible' && !k.baseUrl.trim())) {
+      setNotice({ text: 'برای کلیدهای Arena / سازگار با OpenAI آدرس سرویس را وارد کنید.', tone: 'danger' });
+      return;
+    }
     setSavingAi(true);
     setNotice(null);
     try {
       // The settings endpoint is PUT /settings with a { key: value } body.
       await api('/settings', {
         method: 'PUT',
-        body: JSON.stringify({ 'integrations.ai': aiSettings }),
+        body: JSON.stringify({
+          'integrations.ai': {
+            ...aiSettings,
+            keys: aiSettings.keys.map((k) => ({
+              ...k,
+              model: k.model.trim() || undefined,
+              baseUrl: k.baseUrl.trim() || undefined,
+            })),
+          },
+        }),
       });
       setNotice({ text: 'تنظیمات اتصال هوش مصنوعی ذخیره شد.', tone: 'ok' });
       void loadSeo();
@@ -1260,103 +1324,111 @@ export function AiCopilotPage({ canManage }: Props) {
               </div>
               {canManage ? (
                 <form className="pw-panel-body np-stack" onSubmit={saveAiSettings}>
-                  <div className="np-actions">
-                    <PwButton variant="secondary" size="sm" icon="globe" onClick={applyArenaPreset}>
-                      تنظیم برای Arena API
-                    </PwButton>
-                    <span className="muted np-hint">آدرس {ARENA_BASE_URL} و مدل {ARENA_MODEL}</span>
-                  </div>
-
-                  <div className="np-form-grid">
-                    <label className="pw-field">
-                      <span>سرویس</span>
-                      <select
-                        className="pw-select"
-                        value={aiSettings.provider}
-                        onChange={(e) => setAiSettings({ ...aiSettings, provider: e.target.value as ProviderKind })}
-                      >
-                        <option value="local">موتور داخلی (بدون کلید)</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="openai_compatible">سازگار با OpenAI (Arena API، AvalAI، OpenRouter و…)</option>
-                        <option value="gemini">Google Gemini</option>
-                      </select>
-                    </label>
-                    <label className="pw-field">
-                      <span>مدل</span>
-                      <input
-                        className="pw-input"
-                        dir="ltr"
-                        placeholder="gpt-4o-mini یا arena-auto"
-                        value={aiSettings.model}
-                        onChange={(e) => setAiSettings({ ...aiSettings, model: e.target.value })}
-                      />
-                    </label>
-                    <label className="pw-field np-span-2">
-                      <span>آدرس سرویس (اختیاری)</span>
-                      <input
-                        className="pw-input"
-                        dir="ltr"
-                        placeholder="https://api.openai.com/v1"
-                        value={aiSettings.baseUrl}
-                        onChange={(e) => setAiSettings({ ...aiSettings, baseUrl: e.target.value })}
-                      />
-                    </label>
-                  </div>
-
                   <div className="np-stack">
                     <div className="np-actions np-keys-head">
                       <strong>کلیدهای API ({countText(aiSettings.keys.length)} از {countText(MAX_KEYS)})</strong>
-                      <PwButton
-                        variant="secondary"
-                        size="sm"
-                        icon="plus"
-                        disabled={aiSettings.keys.length >= MAX_KEYS}
-                        onClick={addKey}
-                      >
-                        افزودن کلید
-                      </PwButton>
+                      <div className="np-actions">
+                        {(['gemini', 'arena', 'openai'] as KeyPreset[]).map((preset) => (
+                          <PwButton
+                            key={preset}
+                            variant="secondary"
+                            size="sm"
+                            icon="plus"
+                            disabled={aiSettings.keys.length >= MAX_KEYS}
+                            onClick={() => addKey(preset)}
+                          >
+                            {KEY_PRESET_BUTTON[preset]}
+                          </PwButton>
+                        ))}
+                      </div>
                     </div>
                     <p className="muted np-hint">
-                      کلیدها به ترتیب استفاده می‌شوند. وقتی کلیدی به سقف مصرف یا محدودیت نرخ برسد، سیستم خودکار به کلید بعدی می‌رود و کلید محدود را پس از مدت انتظار دوباره امتحان می‌کند. توجه: کلیدهای یک حساب سقف مصرف مشترک دارند، پس جابه‌جایی بین کلیدهای یک حساب در برابر محدودیت کمکی نمی‌کند.
+                      کلیدها به ترتیب فهرست استفاده می‌شوند. کلید رایگان (مثل Gemini) را بالاتر بگذارید تا اول از آن استفاده شود؛ وقتی به سهمیه یا محدودیت نرخ برسد، سیستم خودکار به کلید بعدی (مثلاً Arena) می‌رود و کلید محدود را بعد از مدت انتظار دوباره امتحان می‌کند. توجه: کلیدهای یک حساب سقف مصرف مشترک دارند، پس جابه‌جایی بین کلیدهای یک حساب در برابر محدودیت کمکی نمی‌کند.
                     </p>
 
                     {aiSettings.keys.length === 0 ? (
-                      <p className="muted">هنوز کلیدی ثبت نشده است. با «افزودن کلید» اولین کلید را وارد کنید.</p>
+                      <p className="muted">هنوز کلیدی ثبت نشده است. با یکی از دکمه‌های بالا کلید اضافه کنید.</p>
                     ) : (
-                      aiSettings.keys.map((key) => {
+                      aiSettings.keys.map((key, index) => {
                         const health = keyHealthById.get(key.id);
                         const status = health?.status ?? (key.enabled ? 'ready' : 'disabled');
                         const isStoredSecret = key.apiKey.startsWith('••••');
                         return (
-                          <div key={key.id} className="np-key-row" title={health?.lastError ?? undefined}>
-                            <input
-                              className="pw-input"
-                              value={key.label}
-                              onChange={(e) => patchKey(key.id, { label: e.target.value })}
-                              aria-label="نام کلید"
-                            />
-                            <input
-                              className="pw-input"
-                              dir="ltr"
-                              type="password"
-                              autoComplete="off"
-                              placeholder={isStoredSecret ? `ذخیره شده (${key.apiKey}) — برای تغییر، مقدار جدید وارد کنید` : 'کلید API را وارد کنید'}
-                              value={isStoredSecret ? '' : key.apiKey}
-                              onChange={(e) => patchKey(key.id, { apiKey: e.target.value })}
-                              aria-label="مقدار کلید API"
-                            />
-                            <label className="np-check">
+                          <div key={key.id} className="np-key-block" title={health?.lastError ?? undefined}>
+                            <div className="np-key-row">
                               <input
-                                type="checkbox"
-                                checked={key.enabled}
-                                onChange={(e) => patchKey(key.id, { enabled: e.target.checked })}
+                                className="pw-input"
+                                value={key.label}
+                                onChange={(e) => patchKey(key.id, { label: e.target.value })}
+                                aria-label="نام کلید"
                               />
-                              <span>فعال</span>
-                            </label>
-                            <PwBadge tone={KEY_STATUS_TONE[status]}>
-                              {KEY_STATUS_LABEL[status]}
-                            </PwBadge>
-                            <PwIconButton icon="trash" label="حذف کلید" tone="danger" onClick={() => removeKey(key.id)} />
+                              <select
+                                className="pw-select"
+                                value={key.provider}
+                                onChange={(e) => patchKey(key.id, { provider: e.target.value as KeyProvider })}
+                                aria-label="سرویس کلید"
+                              >
+                                {(Object.keys(KEY_PROVIDER_LABEL) as KeyProvider[]).map((value) => (
+                                  <option key={value} value={value}>
+                                    {KEY_PROVIDER_LABEL[value]}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                className="pw-input"
+                                dir="ltr"
+                                type="password"
+                                autoComplete="off"
+                                placeholder={isStoredSecret ? `ذخیره شده (${key.apiKey})` : 'کلید API'}
+                                value={isStoredSecret ? '' : key.apiKey}
+                                onChange={(e) => patchKey(key.id, { apiKey: e.target.value })}
+                                aria-label="مقدار کلید API"
+                              />
+                              <input
+                                className="pw-input"
+                                dir="ltr"
+                                placeholder="مدل"
+                                value={key.model}
+                                onChange={(e) => patchKey(key.id, { model: e.target.value })}
+                                aria-label="مدل"
+                              />
+                              <label className="np-check">
+                                <input
+                                  type="checkbox"
+                                  checked={key.enabled}
+                                  onChange={(e) => patchKey(key.id, { enabled: e.target.checked })}
+                                />
+                                <span>فعال</span>
+                              </label>
+                              <PwBadge tone={KEY_STATUS_TONE[status]}>{KEY_STATUS_LABEL[status]}</PwBadge>
+                              <div className="np-actions np-key-tools">
+                                <PwIconButton
+                                  icon="arrow-up"
+                                  label="بالا بردن اولویت"
+                                  disabled={index === 0}
+                                  onClick={() => moveKey(key.id, -1)}
+                                />
+                                <PwIconButton
+                                  icon="arrow-down"
+                                  label="پایین بردن اولویت"
+                                  disabled={index === aiSettings.keys.length - 1}
+                                  onClick={() => moveKey(key.id, 1)}
+                                />
+                                <PwIconButton icon="trash" label="حذف کلید" tone="danger" onClick={() => removeKey(key.id)} />
+                              </div>
+                            </div>
+                            {key.provider === 'openai_compatible' && (
+                              <div className="np-key-extra">
+                                <input
+                                  className="pw-input"
+                                  dir="ltr"
+                                  placeholder="https://api.arena.ai/v1"
+                                  value={key.baseUrl}
+                                  onChange={(e) => patchKey(key.id, { baseUrl: e.target.value })}
+                                  aria-label="آدرس سرویس"
+                                />
+                              </div>
+                            )}
                           </div>
                         );
                       })

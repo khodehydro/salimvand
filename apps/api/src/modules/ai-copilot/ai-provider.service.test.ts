@@ -13,7 +13,13 @@ const errorResponse = (status: number, headers: Record<string, string> = {}) =>
 function serviceWithKeys(keys: Array<{ id: string; label: string; apiKey: string; enabled?: boolean }>) {
   const service = new AiProviderService();
   vi.spyOn(service, 'getConfig').mockImplementation(async () => {
-    const pool = keys.map((k) => ({ ...k, enabled: k.enabled ?? true }));
+    const pool = keys.map((k) => ({
+      provider: 'openai_compatible' as const,
+      baseUrl: 'https://api.arena.ai/v1',
+      model: 'arena-auto',
+      ...k,
+      enabled: k.enabled ?? true,
+    }));
     return {
       provider: 'openai_compatible',
       baseUrl: 'https://api.arena.ai/v1',
@@ -98,6 +104,31 @@ describe('AI key pool failover', () => {
     expect(status[0].status).toBe('disabled');
     expect(status[1].status).toBe('cooling');
     expect(JSON.stringify(status)).not.toContain('sk-aaaa-1111');
+  });
+});
+
+describe('mixed providers in one pool', () => {
+  it('fails over from Gemini to Arena when Gemini is rate-limited', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(errorResponse(429))
+      .mockResolvedValueOnce(okResponse('از آرنا'));
+    vi.stubGlobal('fetch', fetchMock);
+    const service = new AiProviderService();
+    vi.spyOn(service, 'getConfig').mockResolvedValue({
+      provider: 'openai_compatible',
+      enabledForSeo: true,
+      enabledForSearch: true,
+      keyPool: [
+        { id: 'g', label: 'Gemini رایگان', apiKey: 'AIza-gemini-0001', enabled: true, provider: 'gemini', model: 'gemini-1.5-flash' },
+        { id: 'a', label: 'Arena', apiKey: 'sk-arena-0002', enabled: true, provider: 'openai_compatible', baseUrl: 'https://api.arena.ai/v1', model: 'arena-auto' },
+      ],
+    } as Awaited<ReturnType<AiProviderService['getConfig']>>);
+
+    const res = await service.complete('سلام');
+    expect(res).toMatchObject({ text: 'از آرنا', keyLabel: 'Arena', provider: 'openai_compatible' });
+    expect(String(fetchMock.mock.calls[0][0])).toContain('generativelanguage.googleapis.com');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('https://api.arena.ai/v1/chat/completions');
   });
 });
 

@@ -497,3 +497,34 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Per-key provider, model and endpoint + priority controls */
+.np-page .np-key-block {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--sv-border);
+  border-radius: var(--pw-radius-ctrl, 10px);
+  background: var(--sv-surface-2);
+}
+.np-page .np-key-block .np-key-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.8fr) minmax(130px, 1fr) minmax(150px, 1.4fr) minmax(100px, 0.9fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.np-page .np-key-tools {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.np-page .np-key-extra {
+  display: grid;
+}
+@media (max-width: 1100px) {
+  .np-page .np-key-block .np-key-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

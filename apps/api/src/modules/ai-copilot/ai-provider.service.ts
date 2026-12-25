@@ -52,7 +52,7 @@ export class AiKeyPool {
     return this.state(key).cooldownUntil > this.now();
   }
 
-  usable(keys: AiKeyEntry[]): AiKeyEntry[] {
+  usable<T extends AiKeyEntry>(keys: T[]): T[] {
     return keys.filter((key) => key.enabled && !this.isCoolingDown(key));
   }
 
@@ -108,7 +108,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 type CompletionOptions = { systemPrompt?: string; jsonMode?: boolean; timeoutMs?: number };
-type CompletionResult = { text: string; source: 'ai'; model?: string; keyLabel: string };
+type CompletionResult = { text: string; source: 'ai'; model?: string; keyLabel: string; provider: AiProviderKind };
 
 @Injectable()
 export class AiProviderService {
@@ -121,8 +121,8 @@ export class AiProviderService {
     return resolveAiConfig(this.prisma?.setting);
   }
 
-  isExternalConfigured(config: Pick<ResolvedAiConfig, 'provider' | 'keyPool'>): boolean {
-    return Boolean(config.provider && config.provider !== 'local' && config.keyPool.some((key) => key.enabled));
+  isExternalConfigured(config: Pick<ResolvedAiConfig, 'keyPool'>): boolean {
+    return config.keyPool.some((key) => key.enabled && key.provider !== 'local');
   }
 
   /** Per-key health for the admin panel. Never returns the raw secret. */
@@ -136,6 +136,8 @@ export class AiProviderService {
       return {
         id: key.id,
         label: key.label,
+        provider: key.provider,
+        model: key.model ?? null,
         maskedKey: maskKey(key.apiKey),
         enabled: key.enabled,
         status,
@@ -156,10 +158,17 @@ export class AiProviderService {
     if (!this.isExternalConfigured(config)) return null;
 
     for (const key of this.pool.usable(config.keyPool)) {
-      const outcome = await this.callOnce(config.provider, config, key.apiKey, prompt, options);
+      // Every key carries its own provider, model and endpoint, so one pool can mix providers.
+      const outcome = await this.callOnce(
+        key.provider,
+        { baseUrl: key.baseUrl, model: key.model },
+        key.apiKey,
+        prompt,
+        options,
+      );
       if (outcome.ok) {
         this.pool.markSuccess(key);
-        return { text: outcome.text, source: 'ai', model: outcome.model, keyLabel: key.label };
+        return { text: outcome.text, source: 'ai', model: outcome.model, keyLabel: key.label, provider: key.provider };
       }
       this.pool.markFailure(key, outcome.failure);
       this.logger.warn(
@@ -281,20 +290,19 @@ export class AiProviderService {
     if (!res) {
       return {
         ok: false,
-        provider: config.provider ?? 'local',
+        provider: config.keyPool.find((k) => k.enabled)?.provider ?? 'local',
         mode: 'local',
-        model: config.model,
         reply:
           'هیچ‌یک از کلیدهای فعال پاسخ نداد (سهمیه تمام‌شده، محدودیت نرخ یا کلید نامعتبر). وضعیت هر کلید را ببینید؛ سیستم تا زمان رفع مشکل با موتور داخلی کار می‌کند.',
       };
     }
     return {
       ok: true,
-      provider: config.provider ?? 'openai',
+      provider: res.provider,
       mode: 'ai',
       model: res.model,
       keyLabel: res.keyLabel,
-      reply: `اتصال با موفقیت برقرار شد (${res.model ?? config.provider} از «${res.keyLabel}»). پاسخ آزمایشی: ${res.text.slice(0, 80)}`,
+      reply: `اتصال با موفقیت برقرار شد (${res.model ?? res.provider} از «${res.keyLabel}»). پاسخ آزمایشی: ${res.text.slice(0, 80)}`,
     };
   }
 }
