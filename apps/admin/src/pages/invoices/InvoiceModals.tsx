@@ -135,7 +135,7 @@ export function InvoiceCreatedModal({
               )}
               <div className="inv-success-kv">
                 <span>کسر از انبار</span>
-                <b>{persianNumber(created.itemCount)} ردیف · ثبت در دفتر تراکنش‌ها ✓</b>
+                <b>{persianNumber(created.itemCount)} ردیف · ثبت در دفتر تراکنش‌ها</b>
               </div>
             </div>
           </div>

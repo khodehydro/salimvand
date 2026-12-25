@@ -76,7 +76,7 @@ describe('persistent mini search', () => {
     const query = new URL(push.mock.calls[0][0], 'https://shop.test').searchParams;
     expect(query.get('q')).toBe('آبگیر');
     expect(query.get('categoryId')).toBe('c');
-    fireEvent.click(screen.getByRole('button', { name: 'پاک کردن فیلترها ×' }));
+    fireEvent.click(screen.getByRole('button', { name: /پاک کردن فیلترها/ }));
     expect(push).toHaveBeenLastCalledWith('/mini/bale', { scroll: false });
     expect(container.querySelector('#mini-search')).toBeNull();
   });

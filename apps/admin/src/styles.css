@@ -9995,3 +9995,29 @@ html[data-theme='dark'] {
   font-size: 12px;
   background: var(--sv-surface-2);
 }
+
+/* ============================================================================
+   Unified SVG icons (Figma / Lucide style) — replaces all emoji & glyphs
+   ============================================================================ */
+.pw-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+.nav-group-toggle .nav-group-chevron {
+  transition: transform 0.18s ease;
+}
+.nav-group.collapsed .nav-group-toggle .nav-group-chevron {
+  transform: rotate(90deg);
+}
+.pc-footer-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.analytics-links .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

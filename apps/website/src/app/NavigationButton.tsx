@@ -1,4 +1,5 @@
 import { baladDirectionsUrl } from '@salimvand/shared';
+import { UiIcon } from './UiIcon';
 
 /**
  * Mobile «مسیریابی سریع» link pinned below the quick-call bar: one tap opens
@@ -16,7 +17,7 @@ export function NavigationButton({ lat, lng }: { lat: number | null; lng: number
       target="_blank"
       rel="noopener noreferrer"
     >
-      🧭 مسیریابی سریع <span>مسیر تا فروشگاه با بلد</span>
+      <UiIcon name="compass" size={16} /> مسیریابی سریع <span>مسیر تا فروشگاه با بلد</span>
     </a>
   );
 }

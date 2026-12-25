@@ -195,7 +195,7 @@ describe('VehicleSmartExplorer', () => {
     expect(calledUrl).toContain('/catalog/vehicles/explorer');
     expect(calledUrl).toContain('year=1398');
     expect(await screen.findByRole('heading', { level: 2, name: 'همهٔ قطعات پژو ۲۰۶ تیپ ۵ (مدل ۱۳۹۸)' })).toBeTruthy();
-    expect(screen.getByText('✓ در بازهٔ تولید این خودرو')).toBeTruthy();
+    expect(screen.getByText(/در بازهٔ تولید این خودرو/)).toBeTruthy();
   });
 
   it('resolves quick shortcut «پراید» interactively', async () => {

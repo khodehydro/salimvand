@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 import {
   baladDirectionsUrl,
   formatPersianNumber,
@@ -320,7 +321,7 @@ export async function InvoiceDocument({
           <div className="inv-contact-actions">
             {callHref && (
               <a className="inv-contact-btn call" href={callHref}>
-                <b>تماس با فروشگاه</b>
+                <b><UiIcon name="phone" size={16} /> تماس با فروشگاه</b>
                 <small dir="ltr">{formatPersianNumber(dialable)}</small>
               </a>
             )}
@@ -331,7 +332,7 @@ export async function InvoiceDocument({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <b>مسیریابی سریع</b>
+                <b><UiIcon name="compass" size={16} /> مسیریابی سریع</b>
                 <small>مسیر تا فروشگاه با بلد</small>
               </a>
             )}

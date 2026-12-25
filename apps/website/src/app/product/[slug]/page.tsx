@@ -28,6 +28,7 @@ import {
   getStoreFilters,
 } from '../../seo-helpers';
 import { trackVisit } from '../../analytics';
+import { UiIcon } from '../../UiIcon';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
 type Spec = { key?: string; label?: string; value?: string };
@@ -323,15 +324,15 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <article className="product-page product-page--shop">
         <nav className="breadcrumb product-breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span aria-hidden="true">←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <a href="/vehicles">خودروهای ایرانی</a>
           {product.category?.slug && (
             <>
-              <span aria-hidden="true">←</span>
+              <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
               <a href={categoryHref(product.category.slug)}>{product.category.name}</a>
             </>
           )}
-          <span aria-hidden="true">←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <span aria-current="page">{product.name}</span>
         </nav>
 
@@ -344,7 +345,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             )}
             <div className="product-gallery-badges" aria-label="ویژگی‌های محصول">
               <span className={`product-gallery-badge ${isInStock ? 'is-in' : 'is-out'}`}>
-                {isInStock ? '✓' : '×'} {statusLabel}
+                <UiIcon name={isInStock ? 'check' : 'x'} size={13} /> {statusLabel}
               </span>
               {product.category?.name && (
                 <span className="product-gallery-badge is-neutral">{product.category.name}</span>
@@ -449,15 +450,15 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
             <ul className="product-trust-row" aria-label="مزایای خرید از فروشگاه">
               <li>
-                <span aria-hidden="true">🚚</span>
+                <span className="trust-icon-wrap" aria-hidden="true"><UiIcon name="truck" size={19} /></span>
                 <span>ارسال به سراسر ایران</span>
               </li>
               <li>
-                <span aria-hidden="true">🛡️</span>
+                <span className="trust-icon-wrap" aria-hidden="true"><UiIcon name="shield-check" size={19} /></span>
                 <span>ضمانت اصالت کالا</span>
               </li>
               <li>
-                <span aria-hidden="true">↩️</span>
+                <span className="trust-icon-wrap" aria-hidden="true"><UiIcon name="rotate-ccw" size={19} /></span>
                 <a href="/policies">مرجوعی آسان</a>
               </li>
             </ul>
@@ -573,7 +574,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <div className="brands-list product-brands-list">
                 {product.brands.map((brand) => (
                   <span key={brand.name} className={brand.inStock ? 'brand-in' : 'brand-out'}>
-                    {brand.inStock ? '✓' : '×'} {brand.name}
+                    <UiIcon name={brand.inStock ? 'check' : 'x'} size={13} /> {brand.name}
                     <small>{brand.inStock ? 'موجود' : 'ناموجود'}</small>
                   </span>
                 ))}
@@ -611,7 +612,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   </div>
                   {product.category?.slug && (
                     <a className="button button-outline" href={categoryHref(product.category.slug)}>
-                      همهٔ قطعات {product.category.name} ←
+                      <UiIcon name="arrow-left" size={14} /> همهٔ قطعات {product.category.name}
                     </a>
                   )}
                 </div>
@@ -630,11 +631,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="seo-inline-links">
               {compatibleVehicleLinks.map((vehicle) => (
                 <a key={vehicle.slug} href={vehicle.href} className="vehicle-pill">
-                  همهٔ لوازم یدکی {vehicle.name} ←
+                  <UiIcon name="arrow-left" size={14} /> همهٔ لوازم یدکی {vehicle.name}
                 </a>
               ))}
               <a href="/vehicles" className="button button-outline">
-                فهرست همهٔ خودروهای ایرانی ←
+                <UiIcon name="arrow-left" size={14} /> فهرست همهٔ خودروهای ایرانی
               </a>
             </div>
           </section>
@@ -650,7 +651,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         }
         href={telHref(info)}
       >
-        تماس سریع <span>برای استعلام قطعه</span> ←
+        تماس سریع <span>برای استعلام قطعه</span> <UiIcon name="phone" size={16} />
       </a>
       <NavigationButton lat={info.nav.lat} lng={info.nav.lng} />
     </main>

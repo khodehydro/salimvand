@@ -334,7 +334,7 @@ export function CashboxPage() {
       setNotice({
         text:
           diff === 0
-            ? `صندوق روز ${formatJalaliDay(res.data.date)} بدون مغایرت بسته شد ✓`
+            ? `صندوق روز ${formatJalaliDay(res.data.date)} بدون مغایرت بسته شد`
             : `بستن روز ثبت شد (${diff > 0 ? 'اضافی' : 'کسری'}: ${formatRial(Math.abs(diff))})`,
         tone: diff === 0 ? 'ok' : 'info',
       });
@@ -1301,7 +1301,7 @@ export function CashboxPage() {
                   </span>
                   <strong>
                     {liveClosingDiff === 0
-                      ? 'بدون مغایرت ✓'
+                      ? 'بدون مغایرت'
                       : `${liveClosingDiff > 0 ? 'اضافی' : 'کسری'} ${formatRial(Math.abs(liveClosingDiff))}`}
                   </strong>
                 </div>

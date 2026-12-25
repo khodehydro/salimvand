@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { UiIcon } from './UiIcon';
 
 type Filter = { id: string; name: string; slug?: string };
 type Vehicle = {
@@ -59,7 +60,7 @@ export function CatalogFilters({
   return (
     <form ref={formRef} className="catalog-filters" onSubmit={onSubmit}>
       <label className="search-field">
-        <span>⌕</span>
+        <span><UiIcon name="search" size={17} /></span>
         <input name="q" defaultValue={params.q} placeholder="نام قطعه یا شماره فنی..." />
       </label>
       <select name="vehicleModelId" defaultValue={modelId} onChange={apply}>
@@ -107,7 +108,7 @@ export function CatalogFilters({
             className="clear-filter"
             onClick={() => router.push('/', { scroll: false })}
           >
-            <span aria-hidden="true">✕</span> پاک کردن فیلترها
+            <UiIcon name="x" size={14} /> پاک کردن فیلترها
           </button>
         );
       })()}

@@ -1,5 +1,7 @@
 'use client';
 
+import { UiIcon } from './UiIcon';
+
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   POPULAR_IRANIAN_VEHICLE_SHORTCUTS,
@@ -656,14 +658,14 @@ export function VehicleSmartExplorer({
               {formatPersianNumber(data.meta.total)} قطعه
             </span>
             {data.selection.yearInProductionRange === true && (
-              <span className="vexp-year-ok">✓ در بازهٔ تولید این خودرو</span>
+              <span className="vexp-year-ok"><UiIcon name="check" size={13} /> در بازهٔ تولید این خودرو</span>
             )}
             {loading && <span className="vexp-loading-pill">در حال به‌روزرسانی…</span>}
           </div>
           <div className="vexp-summary-actions">
             {data.selection.hasVehicleScope && data.selection.href !== '/vehicles' && (
               <a className="vexp-seo-link" href={data.selection.href}>
-                صفحهٔ اختصاصی {data.selection.label} ←
+                <UiIcon name="arrow-left" size={14} /> صفحهٔ اختصاصی {data.selection.label}
               </a>
             )}
             {hasAnyFilter && (
@@ -748,7 +750,7 @@ export function VehicleSmartExplorer({
               </p>
             </div>
             <span className="vexp-popular-badge">
-              🔥 {formatPersianNumber(data.popularAndBestSellers.length)} قطعهٔ منتخب
+              <UiIcon name="flame" size={15} /> {formatPersianNumber(data.popularAndBestSellers.length)} قطعهٔ منتخب
             </span>
           </div>
           <div className="vexp-popular-grid">
@@ -885,7 +887,7 @@ export function VehicleSmartExplorer({
             )}
             {contact?.tel?.startsWith('tel:') && (
               <a className="button button-outline" href={contact.tel}>
-                ☎ تماس برای استعلام موجودی
+                <UiIcon name="phone" size={15} /> تماس برای استعلام موجودی
               </a>
             )}
           </div>

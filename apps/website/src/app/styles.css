@@ -4488,3 +4488,44 @@ p {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   Unified SVG icons (Figma / Lucide style) — replaces all emoji & text glyphs
+   ============================================================================ */
+.ui-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.icon-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.breadcrumb-sep {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  opacity: 0.75;
+}
+.product-trust-row li .ui-icon {
+  color: var(--brand-600);
+}
+.product-trust-row li > .trust-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--brand-600);
+}
+.category-empty-icon .ui-icon {
+  color: var(--text-3);
+}

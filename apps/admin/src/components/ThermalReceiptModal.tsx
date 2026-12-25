@@ -271,7 +271,7 @@ export function ThermalReceiptModal({
                 ) : (
                   <div className="tr-kv is-paid">
                     <span>وضعیت</span>
-                    <b>تسویه کامل ✓</b>
+                    <b className="pw-inline-icon"><PwIcon name="check" size={14} /> تسویه کامل</b>
                   </div>
                 )}
                 {showQr && mergedInvoice.qrDataUrl && (

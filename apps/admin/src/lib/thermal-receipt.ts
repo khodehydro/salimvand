@@ -244,7 +244,7 @@ export function buildThermalInvoiceHtml(
         ${returnedNum > 0 ? `<div class="kv"><span>مرجوعی کسرشده</span><span>−${formatThermalRial(returnedNum)}</span></div>` : ''}
         <div class="kv grand"><span>مبلغ قابل پرداخت</span><b>${formatThermalRial(netPayable)}</b></div>
         <div class="kv"><span>مبلغ پرداختی</span><b>${formatThermalRial(paidNum)}</b></div>
-        ${debtNum > 0 ? `<div class="kv debt"><span>مانده بدهی</span><b>${formatThermalRial(debtNum)}</b></div>` : `<div class="kv paid-ok"><span>وضعیت</span><b>تسویه کامل ✓</b></div>`}
+        ${debtNum > 0 ? `<div class="kv debt"><span>مانده بدهی</span><b>${formatThermalRial(debtNum)}</b></div>` : `<div class="kv paid-ok"><span>وضعیت</span><b>تسویه کامل</b></div>`}
       </div>
 
       ${paymentsHtml}

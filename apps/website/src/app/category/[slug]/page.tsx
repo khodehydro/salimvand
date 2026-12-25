@@ -16,6 +16,7 @@ import {
   extractCompatibleVehiclesFromProducts,
 } from '../../seo-helpers';
 import { trackVisit } from '../../analytics';
+import { UiIcon } from '../../UiIcon';
 
 const api = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
 
@@ -157,9 +158,9 @@ export default async function CategoryPage({
       <section className="catalog category-catalog-page" id="catalog">
         <nav className="breadcrumb">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <a href="/vehicles">خودروهای ایرانی</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <span>{data.category.name}</span>
         </nav>
 
@@ -186,7 +187,7 @@ export default async function CategoryPage({
                 </a>
               ))}
               <a href="/vehicles" className="vehicle-pill">
-                همهٔ خودروها ←
+                <UiIcon name="arrow-left" size={14} /> همهٔ خودروها
               </a>
             </div>
           </div>
@@ -216,7 +217,7 @@ export default async function CategoryPage({
               />
             ) : (
               <div className="category-empty-state">
-                <div className="category-empty-icon">📦</div>
+                <div className="category-empty-icon"><UiIcon name="package" size={36} /></div>
                 <h3>محصولی در دسته‌بندی «{data.category.name}» ثبت نشده است</h3>
                 <p>
                   برای استعلام موجودی انبار یا سفارش قطعه، می‌توانید با فروشگاه تماس بگیرید یا سایر

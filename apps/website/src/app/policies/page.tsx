@@ -8,6 +8,7 @@ import {
 import { PublicSubHeader, PublicFooter } from '../PublicSubHeader';
 import { getStoreInfo, primaryPhone, telHref } from '../store-info';
 import { trackVisit } from '../analytics';
+import { UiIcon } from '../UiIcon';
 
 export async function generateMetadata(): Promise<Metadata> {
   const info = await getStoreInfo();
@@ -75,7 +76,7 @@ export default async function StorePoliciesPage() {
       <article className="product-page">
         <nav className="breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <span>شرایط ارسال، فاکتور و مرجوعی قطعات</span>
         </nav>
 
@@ -88,14 +89,14 @@ export default async function StorePoliciesPage() {
           </p>
           <div className="seo-inline-links">
             <a className="button button-primary" href={telHref(info)}>
-              ☎ تماس برای هماهنگی و استعلام
+              <UiIcon name="phone" size={15} /> تماس برای هماهنگی و استعلام
               {primaryPhone(info) ? ` (${formatPersianNumber(primaryPhone(info))})` : ''}
             </a>
             <a href="/location/miandoab" className="button button-outline">
-              آدرس و لوکیشن فروشگاه میاندوآب ←
+              <UiIcon name="map-pin" size={15} /> آدرس و لوکیشن فروشگاه میاندوآب
             </a>
             <a href="/vehicles" className="button button-outline">
-              مشاهدهٔ لوازم یدکی هر خودرو ←
+              <UiIcon name="arrow-left" size={15} /> مشاهدهٔ لوازم یدکی هر خودرو
             </a>
           </div>
         </header>

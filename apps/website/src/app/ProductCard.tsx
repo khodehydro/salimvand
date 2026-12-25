@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatRial, vehicleHref } from '@salimvand/shared';
 import { SmsInquiryLink } from './SmsInquiryLink';
+import { UiIcon } from './UiIcon';
 
 /**
  * The single catalog card used by the homepage grid and every SEO landing
@@ -120,7 +121,7 @@ export function ProductCard({
           <div className="brand-list">
             {product.brands.slice(0, 4).map((brand) => (
               <span className={brand.inStock ? 'brand-in' : 'brand-out'} key={brand.name}>
-                {brand.inStock ? '✓' : '×'} {brand.name}
+                <UiIcon name={brand.inStock ? 'check' : 'x'} size={12} /> {brand.name}
               </span>
             ))}
           </div>
@@ -136,8 +137,8 @@ export function ProductCard({
               )}
             </span>
           ) : (
-            <span>
-              استعلام قیمت <b>←</b>
+            <span className="icon-inline">
+              استعلام قیمت <UiIcon name="arrow-left" size={14} />
             </span>
           )}
         </div>
@@ -161,7 +162,7 @@ export function ProductCard({
           aria-label={`پخش ویدئوی ${product.name}`}
           title="پخش ویدئوی این محصول"
         >
-          ▶
+          <UiIcon name="play" size={15} />
         </a>
       )}
       {contact && (contact.tel.startsWith('tel:') || contact.telegram || contact.bale) && (
@@ -169,7 +170,7 @@ export function ProductCard({
           {contact.tel.startsWith('tel:') && (
             <div className="quick-row">
               <a className="quick-call" href={contact.tel} aria-label={`تماس برای ${product.name}`}>
-                ☎ تماس
+                <UiIcon name="phone" size={14} /> تماس
               </a>
               <SmsInquiryLink
                 phone={contact.tel}

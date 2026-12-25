@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { formatPersianNumber } from '@salimvand/shared';
 import { CATALOG_LEAVE_EVENT } from '../catalog-return';
 import { MiniIcon } from './MiniIcon';
+import { UiIcon } from '../UiIcon';
 import type { MiniFiltersData } from './mini-data';
 
 export function MiniFilters({
@@ -46,7 +47,7 @@ export function MiniFilters({
         <summary>
           <MiniIcon name="filter" />
           فیلتر محصولات{active > 0 && <b>{formatPersianNumber(active)}</b>}
-          <span aria-hidden="true">⌄</span>
+          <UiIcon name="chevron-down" size={15} />
         </summary>
         <div className="mini-filter-options">
           <label>
@@ -106,7 +107,7 @@ export function MiniFilters({
       </details>
       {(active > 0 || params.q) && (
         <button type="button" className="mini-clear" disabled={pending} onClick={() => apply(true)}>
-          پاک کردن فیلترها ×
+          <UiIcon name="x" size={14} /> پاک کردن فیلترها
         </button>
       )}
     </form>

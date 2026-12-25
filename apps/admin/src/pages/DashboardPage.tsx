@@ -516,8 +516,8 @@ export function DashboardPage({
               revenueDelta !== null ? (
                 <span>
                   {faNum(effectiveTodayInvoices)} فاکتور ·{' '}
-                  <span className={revenueDelta >= 0 ? 'dw-num-ok' : 'dw-num-danger'}>
-                    {revenueDelta >= 0 ? '▲' : '▼'} {faNum(Math.abs(revenueDelta))}٪ نسبت به دیروز
+                  <span className={`${revenueDelta >= 0 ? 'dw-num-ok' : 'dw-num-danger'} pw-inline-icon`}>
+                    <PwIcon name={revenueDelta >= 0 ? 'trend-up' : 'trend-down'} size={13} /> {faNum(Math.abs(revenueDelta))}٪ نسبت به دیروز
                   </span>
                 </span>
               ) : (
@@ -693,7 +693,7 @@ export function DashboardPage({
                       {task.detail ? ` · ${task.detail}` : ''}
                     </span>
                     <span className="dw-task-count">{faNum(task.count)}</span>
-                    <span className="dw-task-arrow">←</span>
+                    <span className="dw-task-arrow"><PwIcon name="arrow-left" size={14} /></span>
                   </button>
                 ))}
               </div>
@@ -1115,7 +1115,7 @@ export function DashboardPage({
                     <span className="dw-quality-label">{label}</span>
                     <span className="dw-quality-foot">
                       <b className="dw-quality-num">{faNum(count)}</b>
-                      <i className="dw-quality-cta">ویرایش ←</i>
+                      <i className="dw-quality-cta pw-inline-icon">ویرایش <PwIcon name="arrow-left" size={12} /></i>
                     </span>
                   </button>
                 ))}

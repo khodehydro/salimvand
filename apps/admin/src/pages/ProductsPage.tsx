@@ -365,7 +365,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
         channel.skipped
           ? `${name}: پیکربندی نشده`
           : channel.ok
-            ? `${name}: ارسال شد ✓`
+            ? `${name}: ارسال شد`
             : `${name}: خطا — ${channel.reason}`;
       setMessage(
         `انتشار «${product.name}» — ${label('تلگرام', result.data.telegram)} · ${label(
@@ -1923,7 +1923,7 @@ function ProductEditor({
               aria-label="بستن پیام"
               onClick={() => setNotice('')}
             >
-              ✕
+              <PwIcon name="x" size={14} />
             </button>
           </div>
         )}

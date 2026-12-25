@@ -6,6 +6,7 @@ import {
 } from '@salimvand/shared';
 import { api } from '../lib/api';
 import { MediaImage } from './MediaImage';
+import { PwIcon } from './products-ui';
 
 export function StoreSliderEditor({
   value,

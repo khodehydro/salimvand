@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatJalaliDate, formatPersianNumber } from '@salimvand/shared';
 import { api } from '../lib/api';
+import { PwIcon } from '../components/products-ui';
 
 type AuditRow = {
   id: string | number;
@@ -145,11 +146,16 @@ export function AuditLogsPage() {
               onClick={() => setSelected(row)}
             >
               <span className={`audit-icon action-${row.action}`}>
-                {row.action === 'delete' || row.action === 'void'
-                  ? '!'
-                  : row.action === 'create'
-                    ? '+'
-                    : '↻'}
+                <PwIcon
+                  name={
+                    row.action === 'delete' || row.action === 'void'
+                      ? 'alert'
+                      : row.action === 'create'
+                        ? 'plus'
+                        : 'refresh'
+                  }
+                  size={14}
+                />
               </span>
               <span>
                 <strong>

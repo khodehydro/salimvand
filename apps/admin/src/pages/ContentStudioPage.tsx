@@ -564,7 +564,7 @@ export default function ContentStudioPage() {
                   <option value="">همهٔ دسته‌بندی‌ها</option>
                   {options?.categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.parentId ? '↳ ' : ''}
+                      {c.parentId ? '— ' : ''}
                       {c.name}
                     </option>
                   ))}

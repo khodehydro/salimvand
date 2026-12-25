@@ -1,5 +1,7 @@
 'use client';
 
+import { UiIcon } from './UiIcon';
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatPersianNumber } from '@salimvand/shared';
 
@@ -168,7 +170,7 @@ export function CategorySidebar({
                 onClick={() => setSearch('')}
                 aria-label="پاک کردن جست‌وجو"
               >
-                ✕
+                <UiIcon name="x" size={14} />
               </button>
             )}
           </div>
@@ -188,7 +190,7 @@ export function CategorySidebar({
                   <span className="category-nav-name">{item.name}</span>
                   {isActive && (
                     <span className="category-active-dot" aria-label="انتخاب شده">
-                      ●
+                      <UiIcon name="check" size={13} />
                     </span>
                   )}
                 </a>
@@ -201,7 +203,7 @@ export function CategorySidebar({
 
         <a href="/#catalog" className="category-sidebar-all">
           <span>همهٔ قطعات فروشگاه</span>
-          <span aria-hidden="true">←</span>
+          <UiIcon name="arrow-left" size={15} />
         </a>
       </aside>
 
@@ -244,7 +246,7 @@ export function CategorySidebar({
             onClick={() => setIsOpen(false)}
             aria-label="بستن منو"
           >
-            ✕
+            <UiIcon name="x" size={16} />
           </button>
         </div>
 
@@ -277,7 +279,7 @@ export function CategorySidebar({
               onClick={() => setSearch('')}
               aria-label="پاک کردن جست‌وجو"
             >
-              ✕
+              <UiIcon name="x" size={14} />
             </button>
           )}
         </div>
@@ -297,7 +299,7 @@ export function CategorySidebar({
                   <span className="category-nav-name">{item.name}</span>
                   {isActive && (
                     <span className="category-active-dot" aria-label="انتخاب شده">
-                      ●
+                      <UiIcon name="check" size={13} />
                     </span>
                   )}
                 </a>
@@ -314,7 +316,7 @@ export function CategorySidebar({
           onClick={() => setIsOpen(false)}
         >
           <span>مشاهدهٔ همهٔ قطعات</span>
-          <span aria-hidden="true">←</span>
+          <UiIcon name="arrow-left" size={15} />
         </a>
       </div>
     </>

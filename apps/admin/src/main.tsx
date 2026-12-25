@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import {
   CommandPalette,
   ToastStack,
+  Icon,
   installDesignSystemCss,
   type PaletteGroup,
 } from '@salimvand/ui';
@@ -431,7 +432,7 @@ function App() {
                   }
                 >
                   <small>{group.label}</small>
-                  <span aria-hidden="true">⌄</span>
+                  <Icon name="chevron-down" size={15} className="nav-group-chevron" />
                 </button>
                 {expanded && groupItems.map((item) => (
                   <button
@@ -466,7 +467,7 @@ function App() {
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="باز کردن منو"
           >
-            ☰
+            <Icon name="menu" size={18} />
           </button>
           <div className="topbar-title">
             <span>مدیریت</span>
@@ -486,11 +487,11 @@ function App() {
             </button>
           )}
           <button className="global-search" onClick={() => setPaletteOpen(true)}>
-            ⌕ <span>جست‌وجوی سریع</span>
+            <Icon name="search" size={15} /> <span>جست‌وجوی سریع</span>
             <kbd>Ctrl K</kbd>
           </button>
           <button className="theme-button" onClick={() => setDark(!dark)} aria-label="تغییر پوسته">
-            {dark ? '☀' : '☾'}
+            <Icon name={dark ? 'sun' : 'moon'} size={17} />
           </button>
           <div className="notification-menu">
             <button className="notification" type="button" aria-label="اعلان‌ها" title="اعلان‌ها" aria-expanded={notificationOpen} onClick={() => setNotificationOpen((open) => !open)}>

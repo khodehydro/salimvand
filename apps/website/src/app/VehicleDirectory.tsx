@@ -8,6 +8,7 @@ import {
 } from '@salimvand/shared';
 import type { PublicVehicleMake } from './seo-helpers';
 import { buildVehicleGroups } from './seo-helpers';
+import { UiIcon } from './UiIcon';
 
 /**
  * Crawlable Iranian-car and auto-parts-category internal linking block.
@@ -48,7 +49,7 @@ export function VehicleDirectory({
         </div>
         {showHubLink && (
           <a className="button button-outline" href="/vehicles">
-            صفحهٔ اختصاصی لوازم یدکی هر خودرو ←
+            <UiIcon name="arrow-left" size={15} /> صفحهٔ اختصاصی لوازم یدکی هر خودرو
           </a>
         )}
       </div>

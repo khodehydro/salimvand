@@ -333,7 +333,7 @@ export function ReorderSuggestionsPanel({
             <span className="pw-empty-icon">
               <PwIcon name="check-circle" size={22} />
             </span>
-            <strong>هیچ کالایی زیر نقطه سفارش نیست ✓</strong>
+            <strong className="pw-inline-icon"><PwIcon name="check-circle" size={16} /> هیچ کالایی زیر نقطه سفارش نیست</strong>
             <span>موجودی تمام اقلام فعال بالاتر از حد نصاب (نقطه سفارش) ثبت‌شده است.</span>
           </div>
         </div>

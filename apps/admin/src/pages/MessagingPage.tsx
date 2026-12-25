@@ -466,7 +466,7 @@ export function MessagingPage() {
                       onChange={(event) => updateDraft('telegramAdminUsername', event.target.value)}
                     />
                     <small className="mw-field-hint">
-                      نام کاربری ادمین تلگرام برای لینک «🛒 استعلام و خرید» در کانال (بدون @)
+                      نام کاربری ادمین تلگرام برای لینک «استعلام و خرید» در کانال (بدون @)
                     </small>
                   </label>
                   <label className="pw-field">
@@ -543,7 +543,7 @@ export function MessagingPage() {
                       onChange={(event) => updateDraft('baleAdminUsername', event.target.value)}
                     />
                     <small className="mw-field-hint">
-                      نام کاربری ادمین بله برای لینک «🛒 استعلام و خرید» در کانال (بدون @)
+                      نام کاربری ادمین بله برای لینک «استعلام و خرید» در کانال (بدون @)
                     </small>
                   </label>
                   <label className="pw-field">

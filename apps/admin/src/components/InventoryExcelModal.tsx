@@ -206,7 +206,7 @@ export function InventoryExcelModal({
       if (res.data.createdCount > 0) {
         parts.push(`${formatPersianNumber(res.data.createdCount)} کالای جدید ایجاد شد`);
       }
-      setNotice({ text: `${parts.join(' · ')} ✓`, tone: 'ok' });
+      setNotice({ text: parts.join(' · '), tone: 'ok' });
       onApplied();
     } catch (error) {
       setNotice({ text: (error as Error).message, tone: 'danger' });
@@ -476,7 +476,7 @@ export function InventoryExcelModal({
                                       {typeof diff.oldValue === 'number'
                                         ? formatGroupedPersian(diff.oldValue)
                                         : diff.oldValue ?? '—'}{' '}
-                                      ←{' '}
+                                      <PwIcon name="arrow-left" size={13} />{' '}
                                       <strong>
                                         {typeof diff.newValue === 'number'
                                           ? formatGroupedPersian(diff.newValue)

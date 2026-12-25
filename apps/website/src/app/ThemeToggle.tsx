@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { UiIcon } from './UiIcon';
 
 const STORAGE_KEY = 'salimvand.theme';
 
@@ -32,7 +33,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={theme === 'dark' ? 'پوستهٔ روشن' : 'پوستهٔ تاریک'}
     >
-      {theme === 'dark' ? '☀' : '☾'}
+      <UiIcon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
     </button>
   );
 }

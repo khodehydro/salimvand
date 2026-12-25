@@ -1,6 +1,7 @@
 'use client';
 
 import { extractAparatVideoId } from '@salimvand/shared';
+import { UiIcon } from './UiIcon';
 
 /**
  * The store's trust video, embedded with the official Aparat iframe. The
@@ -28,9 +29,9 @@ export function TrustVideo({
         />
       ) : (
         <div className="video-placeholder video-empty" aria-label="ویدئوی فروشگاه">
-          <span className="play-icon">▶</span>
+          <span className="play-icon"><UiIcon name="play" size={22} /></span>
           <span>ویدئوی معرفی فروشگاه به‌زودی اینجا منتشر می‌شود</span>
-          <small>شناسهٔ ویدئو را در پنل ← تنظیمات وارد کنید</small>
+          <small>شناسهٔ ویدئو را در پنل <UiIcon name="chevron-left" size={13} /> تنظیمات وارد کنید</small>
         </div>
       )}
     </div>

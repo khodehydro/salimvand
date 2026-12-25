@@ -10,6 +10,7 @@ import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './sto
 import { StoreContact } from './PublicSubHeader';
 import { VehicleDirectory } from './VehicleDirectory';
 import { trackVisit } from './analytics';
+import { UiIcon } from './UiIcon';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
 type Filter = { id: string; name: string; slug?: string };
@@ -203,7 +204,7 @@ export default async function HomePage({
           <p>{info.header.heroSubheadline}</p>
           <div className="hero-actions">
             <a className="button button-light" href="#catalog">
-              جست‌وجوی قطعه <span>←</span>
+              جست‌وجوی قطعه <UiIcon name="arrow-left" size={16} />
             </a>
             <a className="button button-outline-light" href={telHref(info)}>
               تماس سریع
@@ -223,7 +224,7 @@ export default async function HomePage({
         <a href="/vehicles">لوازم یدکی هر خودرو (انتخاب هوشمند)</a>
         <a href={`/vehicle/${encodeURIComponent('ایران-خودرو-پژو-۲۰۶-تیپ-۵')}`}>قطعات پژو ۲۰۶ تیپ ۵</a>
         <a href={`/vehicle/${encodeURIComponent('پراید')}`}>همهٔ قطعات پراید</a>
-        <a href="/location/miandoab">آدرس و گوگل‌مپ فروشگاه ←</a>
+        <a href="/location/miandoab"><UiIcon name="map-pin" size={14} /> آدرس و گوگل‌مپ فروشگاه</a>
       </section>
       <section className="catalog-section" id="catalog">
         {' '}
@@ -266,10 +267,10 @@ export default async function HomePage({
         </p>
         <div className="seo-inline-links">
           <a href="/vehicles" className="button button-outline">
-            فهرست کامل خودروهای ایرانی ←
+            <UiIcon name="arrow-left" size={15} /> فهرست کامل خودروهای ایرانی
           </a>
           <a href="/location/miandoab" className="button button-outline">
-            آدرس، تلفن و راهنمای فروشگاه میاندوآب (قوشاچای) ←
+            <UiIcon name="arrow-left" size={15} /> آدرس، تلفن و راهنمای فروشگاه میاندوآب (قوشاچای)
           </a>
           <a
             href={info.googleMapsUrl}
@@ -277,7 +278,7 @@ export default async function HomePage({
             target="_blank"
             rel="noopener noreferrer"
           >
-            📍 مشاهده در گوگل‌مپ
+            <UiIcon name="map-pin" size={15} /> مشاهده در گوگل‌مپ
           </a>
         </div>
       </section>
@@ -320,7 +321,7 @@ export default async function HomePage({
         }
         href={telHref(info)}
       >
-        تماس سریع <span>برای استعلام قطعه</span> ←
+        تماس سریع <span>برای استعلام قطعه</span> <UiIcon name="phone" size={16} />
       </a>
       <NavigationButton lat={info.nav.lat} lng={info.nav.lng} />
     </main>

@@ -1,5 +1,6 @@
 import { APP_NAME, STORE_BRAND, formatPersianNumber } from '@salimvand/shared';
 import { ThemeToggle } from './ThemeToggle';
+import { UiIcon } from './UiIcon';
 import { getStoreInfo, telHref, fullMapUrl, type StoreInfo } from './store-info';
 
 /**
@@ -97,7 +98,7 @@ export async function StoreContact({
             target="_blank"
             rel="noopener noreferrer"
           >
-            📍 مشاهده در گوگل‌مپ
+            <UiIcon name="map-pin" size={15} /> مشاهده در گوگل‌مپ
           </a>
           {hasTelegram && (
             <a className="button button-telegram" href={resolved.telegram} rel="noreferrer">

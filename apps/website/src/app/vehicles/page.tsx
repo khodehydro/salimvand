@@ -1,3 +1,4 @@
+import { UiIcon } from '../UiIcon';
 import type { Metadata } from 'next';
 import {
   buildVehicleExplorerFaqs,
@@ -155,7 +156,7 @@ export default async function VehiclesIndexPage({
       <article className="product-page vehicles-hub-page">
         <nav className="breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <span>لوازم یدکی هر خودرو</span>
         </nav>
 
@@ -225,7 +226,7 @@ export default async function VehiclesIndexPage({
               </a>
             ))}
             <a href={`/vehicle/${encodeURIComponent('پراید')}`} className="vehicle-pill">
-              همهٔ قطعات پراید ←
+              <UiIcon name="arrow-left" size={14} /> همهٔ قطعات پراید
             </a>
           </div>
         </section>
@@ -253,10 +254,10 @@ export default async function VehiclesIndexPage({
           </p>
           <div className="seo-inline-links">
             <a href="/#catalog" className="button button-outline">
-              مشاهدهٔ همهٔ قطعات موجود ←
+              <UiIcon name="arrow-left" size={15} /> مشاهدهٔ همهٔ قطعات موجود
             </a>
             <a href="/location/miandoab" className="button button-outline">
-              آدرس و اطلاعات فروشگاه میاندوآب ←
+              <UiIcon name="map-pin" size={15} /> آدرس و اطلاعات فروشگاه میاندوآب
             </a>
             {filters.categories.slice(0, 4).map((category) => (
               <a key={category.id} href={categoryHref(category.slug)} className="category-pill">

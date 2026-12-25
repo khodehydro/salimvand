@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PwIcon } from './products-ui';
 
 /**
  * Media thumbnail that never fails silently: if the file cannot be loaded
@@ -23,7 +24,7 @@ export function MediaImage({
   if (failed)
     return (
       <div className={`media-img-failed ${className ?? ''}`.trim()} title={src}>
-        <b>⚠ فایل بارگذاری نشد</b>
+        <b className="pw-inline-icon"><PwIcon name="alert-circle" size={15} /> فایل بارگذاری نشد</b>
         <small dir="ltr">{src}</small>
       </div>
     );

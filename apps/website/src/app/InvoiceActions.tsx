@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { UiIcon } from './UiIcon';
 
 /**
  * The public invoice document is a server component (it awaits the QR data
@@ -48,7 +49,7 @@ export function InvoiceActions({
                 }
               }}
             >
-              {copied ? 'لینک کپی شد ✓' : 'کپی لینک'}
+              {copied ? (<><UiIcon name="check" size={15} /> لینک کپی شد</>) : (<><UiIcon name="copy" size={15} /> کپی لینک</>)}
             </button>
           )}
         </>

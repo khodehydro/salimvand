@@ -8,6 +8,7 @@ import {
   type GoogleTagSettings,
 } from '@salimvand/shared';
 import { api } from '../lib/api';
+import { Icon } from '@salimvand/ui';
 
 type Overview = {
   rangeDays: number;
@@ -153,10 +154,10 @@ export function AnalyticsPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a className="btn" href="https://analytics.google.com/" target="_blank" rel="noreferrer">
-            پنل Google Analytics ↗
+            پنل Google Analytics <Icon name="external-link" size={14} />
           </a>
           <a className="btn" href="https://tagmanager.google.com/" target="_blank" rel="noreferrer">
-            Google Tag Manager ↗
+            Google Tag Manager <Icon name="external-link" size={14} />
           </a>
         </div>
       </div>
@@ -175,8 +176,8 @@ export function AnalyticsPage() {
                 weeklyChange === null
                   ? undefined
                   : weeklyChange >= 0
-                    ? `٪${formatPersianNumber(weeklyChange)} نسبت به هفتهٔ قبل ↑`
-                    : `٪${formatPersianNumber(Math.abs(weeklyChange))} نسبت به هفتهٔ قبل ↓`
+                    ? `٪${formatPersianNumber(weeklyChange)} نسبت به هفتهٔ قبل (رشد)`
+                    : `٪${formatPersianNumber(Math.abs(weeklyChange))} نسبت به هفتهٔ قبل (کاهش)`
               }
             />
             <KpiCard label="۳۰ روز اخیر" value={data.kpi.last30} />

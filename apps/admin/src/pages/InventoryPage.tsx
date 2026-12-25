@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { hashForPage } from '../lib/admin-route';
 import { api, downloadFile, fetchAllPages } from '../lib/api';
-import { Modal } from '@salimvand/ui';
+import { Modal, Icon } from '@salimvand/ui';
+import { PwIcon } from '../components/products-ui';
 import { StockStepper } from '../components/StockStepper';
 import { ProductCreateModal } from '../components/ProductCreateModal';
 import { SupplierBadge } from '../components/SupplierBadge';
@@ -598,7 +599,7 @@ export function InventoryPage() {
         channel.skipped
           ? `${name}: پیکربندی نشده`
           : channel.ok
-            ? `${name}: ارسال شد ✓`
+            ? `${name}: ارسال شد`
             : `${name}: خطا — ${channel.reason}`;
       setMessage(
         `انتشار «${group.name}» — ${label('تلگرام', result.data.telegram)} · ${label(
@@ -671,7 +672,7 @@ export function InventoryPage() {
           {/* One compact filter toolbar, matching the documented inventory screen. */}
           <div className="inventory-kpis" aria-label="خلاصه موجودی">
             <article className="inventory-kpi">
-              <span className="kpi-icon">▱</span>
+              <span className="kpi-icon"><Icon name="box" size={20} /></span>
               <div>
                 <small>اقلام فعال</small>
                 <strong>{formatPersianNumber(items.length)}</strong>
@@ -679,7 +680,7 @@ export function InventoryPage() {
               </div>
             </article>
             <article className="inventory-kpi">
-              <span className="kpi-icon">▣</span>
+              <span className="kpi-icon"><Icon name="wallet" size={20} /></span>
               <div>
                 <small>ارزش انبار (خرید)</small>
                 <strong>
@@ -695,7 +696,7 @@ export function InventoryPage() {
               </div>
             </article>
             <article className="inventory-kpi inventory-kpi-sale-value">
-              <span className="kpi-icon">◈</span>
+              <span className="kpi-icon"><Icon name="coins" size={20} /></span>
               <div>
                 <small>ارزش انبار (فروش)</small>
                 <strong>
@@ -710,7 +711,7 @@ export function InventoryPage() {
               </div>
             </article>
             <article className="inventory-kpi inventory-kpi-alert">
-              <span className="kpi-icon">△</span>
+              <span className="kpi-icon"><Icon name="alert-triangle" size={20} /></span>
               <div>
                 <small>زیر آستانه</small>
                 <strong>
@@ -751,7 +752,7 @@ export function InventoryPage() {
                   onClick={() => setFilter('')}
                   aria-label="پاک کردن جست‌وجو"
                 >
-                  ✕
+                  <PwIcon name="x" size={14} />
                 </button>
               )}
             </div>
@@ -1047,9 +1048,9 @@ export function InventoryPage() {
                               }
                             >
                               {item.location || item.basket ? (
-                                <>
-                                  📦 {placementLabel(item)}
-                                </>
+                                <span className="pw-inline-icon">
+                                  <PwIcon name="warehouse" size={13} /> {placementLabel(item)}
+                                </span>
                               ) : (
                                 'بدون قفسه'
                               )}
@@ -1316,7 +1317,7 @@ export function InventoryPage() {
 
               <div className="loc-filters">
                 <div className="search-field">
-                  <span className="search-icon">⌕</span>
+                  <span className="search-icon"><Icon name="search" size={15} /></span>
                   <input
                     value={locationQuery}
                     onChange={(e) => setLocationQuery(e.target.value)}
@@ -1471,7 +1472,7 @@ export function InventoryPage() {
 
               <div className="loc-filters">
                 <div className="search-field">
-                  <span className="search-icon">⌕</span>
+                  <span className="search-icon"><Icon name="search" size={15} /></span>
                   <input
                     value={locationQuery}
                     onChange={(e) => setLocationQuery(e.target.value)}

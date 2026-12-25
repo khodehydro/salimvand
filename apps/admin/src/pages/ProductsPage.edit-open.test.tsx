@@ -220,7 +220,7 @@ describe('ProductsPage edit button', () => {
       method: 'POST',
     });
     expect(
-      await screen.findByText(/انتشار «لنت جلو پژو ۲۰۶» — تلگرام: ارسال شد ✓ · بله: پیکربندی نشده/),
+      await screen.findByText(/انتشار «لنت جلو پژو ۲۰۶» — تلگرام: ارسال شد · بله: پیکربندی نشده/),
     ).toBeTruthy();
   });
 

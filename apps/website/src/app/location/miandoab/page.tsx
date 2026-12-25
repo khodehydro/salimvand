@@ -15,6 +15,7 @@ import {
   toPersianDigits,
 } from '@salimvand/shared';
 import { trackVisit } from '../../analytics';
+import { UiIcon } from '../../UiIcon';
 
 export async function generateMetadata(): Promise<Metadata> {
   const info = await getStoreInfo();
@@ -195,7 +196,7 @@ export default async function MiandoabPage() {
       <article className="product-page">
         <nav className="breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <span>فروشگاه لوازم یدکی میاندوآب (قوشاچای)</span>
         </nav>
         <header className="seo-page-hero">
@@ -211,7 +212,7 @@ export default async function MiandoabPage() {
           </p>
           <div className="seo-inline-links">
             <a className="button button-primary" href={telHref(info)}>
-              ☎ تماس مستقیم{' '}
+              <UiIcon name="phone" size={15} /> تماس مستقیم{' '}
               {primaryPhone(info) ? `(${formatPersianNumber(primaryPhone(info))})` : ''}
             </a>
             <a
@@ -220,10 +221,10 @@ export default async function MiandoabPage() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              📍 مشاهده در گوگل‌مپ و مسیریابی
+              <UiIcon name="map-pin" size={15} /> مشاهده در گوگل‌مپ و مسیریابی
             </a>
             <a className="button button-outline" href="/vehicles">
-              فهرست خودروهای ایرانی ←
+              <UiIcon name="arrow-left" size={15} /> فهرست خودروهای ایرانی
             </a>
           </div>
         </header>
@@ -281,7 +282,7 @@ export default async function MiandoabPage() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                📍 باز کردن لوکیشن فروشگاه در گوگل‌مپ
+                <UiIcon name="map-pin" size={15} /> باز کردن لوکیشن فروشگاه در گوگل‌مپ
               </a>
             </div>
             <div className="location-map-box">

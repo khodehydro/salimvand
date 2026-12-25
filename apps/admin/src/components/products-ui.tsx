@@ -44,6 +44,7 @@ export type PwIconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'arrow-right'
+  | 'arrow-left'
   | 'receipt'
   | 'wallet'
   | 'credit-card'
@@ -89,7 +90,11 @@ export type PwIconName =
   | 'check-square'
   | 'settings'
   | 'globe'
-  | 'navigation';
+  | 'navigation'
+  | 'lock'
+  | 'sun'
+  | 'moon'
+  | 'alert-circle';
 
 const ICON_PATHS: Record<PwIconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -287,6 +292,7 @@ const ICON_PATHS: Record<PwIconName, ReactNode> = {
   ),
   'arrow-up': <path d="M12 19V5M5 12l7-7 7 7" />,
   'arrow-down': <path d="M12 5v14M5 12l7 7 7-7" />,
+  'arrow-left': <path d="M19 12H5m7-7-7 7 7 7" />,
   'arrow-right': <path d="M5 12h14M12 5l7 7-7 7" />,
   receipt: (
     <>
@@ -557,6 +563,25 @@ const ICON_PATHS: Record<PwIconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </>
+  ),
+  moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />,
+  'alert-circle': (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4M12 16h.01" />
     </>
   ),
   navigation: (

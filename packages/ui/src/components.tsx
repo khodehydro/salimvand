@@ -25,6 +25,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatPersianNumber } from '@salimvand/shared';
+import { Icon } from './icons';
 import { designSystemCss } from './styles';
 import {
   availabilityLabels,
@@ -78,7 +79,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
       aria-label={theme === 'dark' ? 'پوستهٔ روشن' : 'پوستهٔ تاریک'}
     >
-      {theme === 'dark' ? '☀' : '☾'}
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
     </button>
   );
 }
@@ -149,7 +150,9 @@ export function AvailabilityBadge({
 export function BrandChip({ name, inStock }: { name: string; inStock: boolean }) {
   return (
     <span className={cx('sv-brand-chip', inStock ? 'is-in' : 'is-out')}>
-      <i aria-hidden>{inStock ? '✓' : '×'}</i>
+      <i aria-hidden style={{ display: 'inline-flex', alignItems: 'center' }}>
+        <Icon name={inStock ? 'check' : 'x'} size={12} />
+      </i>
       {name}
     </span>
   );
@@ -280,7 +283,9 @@ export function SearchInput({
 }) {
   return (
     <label className={cx('sv-search', className)}>
-      <span aria-hidden>⌕</span>
+      <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center' }}>
+        <Icon name="search" size={16} />
+      </span>
       <input
         value={value}
         placeholder={placeholder}
@@ -529,19 +534,21 @@ export function Timeline({
 }
 
 export function EmptyState({
-  icon = '◇',
+  icon,
   title,
   description,
   action,
 }: {
-  icon?: string;
+  icon?: ReactNode;
   title: string;
   description?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="sv-empty">
-      <span aria-hidden>{icon}</span>
+      <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+        {icon ?? <Icon name="package" size={26} />}
+      </span>
       <b>{title}</b>
       {description && <p>{description}</p>}
       {action}
@@ -602,7 +609,7 @@ export function Sheet({
             onClick={onClose}
             aria-label="بستن"
           >
-            ✕
+            <Icon name="x" size={16} />
           </button>
         </header>
         <div className="sv-sheet__body">{children}</div>
@@ -650,7 +657,7 @@ export function Modal({
             onClick={onClose}
             aria-label="بستن"
           >
-            ✕
+            <Icon name="x" size={16} />
           </button>
         </header>
         <div className="sv-modal__body">{children}</div>
@@ -797,7 +804,7 @@ export function ToastStack() {
         <div key={toast.id} className={cx('sv-toast', `is-${toast.tone ?? 'neutral'}`)}>
           <span>{toast.message}</span>
           <button type="button" onClick={() => dismissToast(toast.id)} aria-label="بستن پیام">
-            ✕
+            <Icon name="x" size={14} />
           </button>
         </div>
       ))}

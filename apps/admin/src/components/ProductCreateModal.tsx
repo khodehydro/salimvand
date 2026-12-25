@@ -4,7 +4,7 @@ import { FaNumberInput } from './FaNumberInput';
 import { basketLabel, locationLabel } from '../lib/location-label';
 import { api } from '../lib/api';
 import { MediaPicker, type PickerItem } from './MediaPicker';
-import { PwIconButton } from './products-ui';
+import { PwIcon, PwIconButton } from './products-ui';
 
 /**
  * Unified product registration window: catalog entry, inventory item and
@@ -753,7 +753,7 @@ export function ProductCreateModal({
         </div>
 
         <footer className="editor-footer pc-footer">
-          <span className="pc-footer-note">🔒 قیمت خرید فقط داخلی است و در سایت نمایش داده نمی‌شود.</span>
+          <span className="pc-footer-note"><PwIcon name="lock" size={13} /> قیمت خرید فقط داخلی است و در سایت نمایش داده نمی‌شود.</span>
           <div className="pc-footer-actions">
             <button className="button-primary" disabled={busy} onClick={() => void submit()}>
               {busy ? 'در حال ثبت…' : 'ثبت محصول'}

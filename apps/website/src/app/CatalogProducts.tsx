@@ -1,5 +1,7 @@
 'use client';
 
+import { UiIcon } from './UiIcon';
+
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { formatPersianNumber } from '@salimvand/shared';
 import type { CardProduct } from './ProductCard';
@@ -240,7 +242,7 @@ export function CatalogProducts({
               : error
                 ? 'تلاش مجدد برای نمایش بیشتر'
                 : 'نمایش محصولات بیشتر'}
-            {!loading && <span aria-hidden="true">↓</span>}
+            {!loading && <UiIcon name="arrow-down" size={16} />}
           </a>
         ) : (
           <p className="muted">به پایان نتایج رسیدید.</p>

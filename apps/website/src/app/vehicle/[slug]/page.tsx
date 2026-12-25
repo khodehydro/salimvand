@@ -25,6 +25,7 @@ import {
 } from '../../seo-helpers';
 import { getVehicleExplorerData, type VehicleExplorerData } from '../../vehicle-explorer-data';
 import { trackVisit } from '../../analytics';
+import { UiIcon } from '../../UiIcon';
 
 function decodeSlugSafe(raw: string): string {
   try {
@@ -434,17 +435,17 @@ export default async function VehiclePage({
       <section className="catalog vehicle-catalog-page" id="catalog">
         <nav className="breadcrumb" aria-label="مسیر صفحه">
           <a href="/">خانه</a>
-          <span>←</span>
+          <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
           <a href="/vehicles">لوازم یدکی هر خودرو</a>
           {selection.make && (
             <>
-              <span>←</span>
+              <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
               <a href={vehicleMakeHref(selection.make.name)}>{selection.make.name}</a>
             </>
           )}
           {selection.model && (
             <>
-              <span>←</span>
+              <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
               {selection.trim ? (
                 <a href={`/vehicle/${encodeURIComponent(selection.model.slug)}`}>
                   {selection.model.name}
@@ -456,7 +457,7 @@ export default async function VehiclePage({
           )}
           {selection.trim && (
             <>
-              <span>←</span>
+              <span className="breadcrumb-sep" aria-hidden="true"><UiIcon name="chevron-left" size={13} /></span>
               <span>{selection.trim.name}</span>
             </>
           )}
@@ -480,7 +481,7 @@ export default async function VehiclePage({
               استعلام قیمت و موجودی تلفنی
             </a>
             <a className="button button-outline" href="/vehicles">
-              انتخاب هوشمند لوازم یدکی هر خودرو ←
+              <UiIcon name="arrow-left" size={15} /> انتخاب هوشمند لوازم یدکی هر خودرو
             </a>
           </div>
         </header>
@@ -517,7 +518,7 @@ export default async function VehiclePage({
             </p>
             <div className="seo-inline-links">
               <a href={telHref(info)} className="button button-primary">
-                ☎ تماس برای استعلام {selection.label}
+                <UiIcon name="phone" size={15} /> تماس برای استعلام {selection.label}
               </a>
               {/^https?:\/\//.test(info.telegram) && (
                 <a href={info.telegram} className="button button-telegram" rel="noreferrer">
@@ -530,7 +531,7 @@ export default async function VehiclePage({
                 </a>
               )}
               <a href="/#catalog" className="button button-outline">
-                مشاهدهٔ کاتالوگ کل قطعات ←
+                <UiIcon name="arrow-left" size={15} /> مشاهدهٔ کاتالوگ کل قطعات
               </a>
             </div>
           </div>
