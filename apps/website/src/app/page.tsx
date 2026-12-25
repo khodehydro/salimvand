@@ -13,6 +13,7 @@ import { SmartPartSearch } from './SmartPartSearch';
 import { ActiveFlashSaleBanner, type ActiveFlashSaleCampaign } from './ActiveFlashSaleBanner';
 import { trackVisit } from './analytics';
 import { UiIcon } from './UiIcon';
+import { PARTNER_PORTAL_VISIBLE } from './partner-portal';
 
 const apiUrl = process.env.API_URL ?? 'https://api.salimvand.ir/api/v1';
 type Filter = { id: string; name: string; slug?: string };
@@ -199,7 +200,7 @@ export default async function HomePage({
         <nav className="desktop-nav">
           <a href="#catalog">{info.header.navCatalog}</a>
           <a href="/vehicles">لوازم یدکی هر خودرو</a>
-          <a href="/wholesale">پنل همکاران و تعمیرکاران</a>
+          {PARTNER_PORTAL_VISIBLE && <a href="/wholesale">پنل همکاران و تعمیرکاران</a>}
           <a href="#video">{info.header.navVideo}</a>
           <a href="/location/miandoab">فروشگاه</a>
           <a href="#contact">{info.header.navContact}</a>
@@ -306,7 +307,7 @@ export default async function HomePage({
         <nav aria-label="پیوندهای فوتر">
           <a href="#catalog">کاتالوگ قطعات</a>
           <a href="/vehicles">خودروهای ایرانی</a>
-          <a href="/wholesale">پنل تعمیرکاران و همکاران</a>
+          {PARTNER_PORTAL_VISIBLE && <a href="/wholesale">پنل تعمیرکاران و همکاران</a>}
           <a href="/location/miandoab">فروشگاه میاندوآب (قوشاچای)</a>
           <a href="#video">ویدئوی فروشگاه</a>
           <a href="#contact">تماس و آدرس</a>

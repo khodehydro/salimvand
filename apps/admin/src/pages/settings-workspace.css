@@ -1174,3 +1174,139 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Settings layout: sidebar navigation + one section at a time ─────── */
+.settings-workspace .sw-shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.settings-workspace .sw-sidebar {
+  position: sticky;
+  top: 12px;
+}
+
+.settings-workspace .sw-nav {
+  display: grid;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--sv-border);
+  border-radius: 14px;
+  background: var(--sv-surface);
+}
+
+.settings-workspace .sw-nav-group {
+  display: grid;
+  gap: 2px;
+}
+
+.settings-workspace .sw-nav-group-title {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--sv-text-3);
+}
+
+.settings-workspace .sw-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sv-text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+}
+
+.settings-workspace .sw-nav-item > span:not(.sw-nav-alert) {
+  flex: 1;
+}
+
+.settings-workspace .sw-nav-item:hover:not(:disabled) {
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-nav-item.is-active {
+  background: var(--pw-brand-soft);
+  color: var(--sv-primary);
+}
+
+.settings-workspace .sw-nav-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings-workspace .sw-nav-alert {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sv-danger);
+}
+
+.settings-workspace .sw-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.settings-workspace .sw-section-head {
+  display: grid;
+  gap: 4px;
+  padding: 0 2px;
+}
+
+.settings-workspace .sw-section-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .sw-section-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sv-text-2);
+}
+
+@media (max-width: 960px) {
+  .settings-workspace .sw-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .settings-workspace .sw-sidebar {
+    position: static;
+  }
+
+  .settings-workspace .sw-nav {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 8px;
+  }
+
+  .settings-workspace .sw-nav-group {
+    display: flex;
+    gap: 4px;
+    flex: none;
+  }
+
+  .settings-workspace .sw-nav-group-title {
+    display: none;
+  }
+
+  .settings-workspace .sw-nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+}

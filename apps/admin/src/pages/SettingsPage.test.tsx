@@ -116,31 +116,32 @@ describe('SettingsPage harmonized workspace', () => {
 
   afterEach(() => cleanup());
 
-  it('renders unified settings workspace, 4 KPI cards, navigates all 4 tabs cleanly, and saves settings', async () => {
+  it('renders the sidebar sections, shows one section at a time and saves settings', async () => {
     const { container } = render(<SettingsPage />);
 
     await waitFor(() => expect(screen.getByDisplayValue('فروشگاه سلیم‌وند')).toBeTruthy());
 
     expect(container.querySelector('section.settings-workspace')).toBeTruthy();
     expect(container.querySelector('header.pw-header')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'خلاصهٔ وضعیت تنظیمات' })).toBeTruthy();
-    expect(container.querySelectorAll('aside, main, nav')).toHaveLength(1); // Only pw-nav-bar tab nav
+    expect(container.querySelector('aside.sw-sidebar nav.sw-nav')).toBeTruthy();
+    expect(container.querySelector('.pw-kpis')).toBeNull();
 
-    // Tab 1 (default): Store
+    // Default section is the store identity; the slider belongs to «تصاویر و اسلایدر».
+    expect(screen.getByRole('button', { name: 'هویت فروشگاه' }).getAttribute('aria-current')).toBe('true');
+    expect(screen.queryByTestId('slider-editor')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'تصاویر و اسلایدر' }));
     expect(screen.getByTestId('slider-editor')).toBeTruthy();
-    expect(screen.getByTestId('miniapp-editor')).toBeTruthy();
 
-    // Tab 2: Map
     fireEvent.click(screen.getByRole('button', { name: 'نقشه و مسیریابی' }));
     expect(screen.getByText('منبع نقشهٔ سایت و پیش‌نمایش زنده')).toBeTruthy();
+    expect(screen.queryByTestId('slider-editor')).toBeNull();
 
-    // Tab 3: Contact & SMS
-    fireEvent.click(screen.getByRole('button', { name: 'ارتباطات و پیامک' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پیام‌رسانی' }));
+    expect(screen.getByTestId('miniapp-editor')).toBeTruthy();
     expect(screen.getByText('قالب پیامک فاکتور')).toBeTruthy();
     expect(screen.getByText('ارسال پیام آزمایشی')).toBeTruthy();
 
-    // Tab 4: System & Backup
-    fireEvent.click(screen.getByRole('button', { name: 'سیستم و پشتیبان' }));
+    fireEvent.click(screen.getByRole('button', { name: 'انبار و پشتیبان' }));
     expect(screen.getByText('انبار و پشتیبان‌گیری سرور')).toBeTruthy();
     expect(screen.getByText('پشتیبان‌گیری خودکار محصولات به GitHub (private)')).toBeTruthy();
 

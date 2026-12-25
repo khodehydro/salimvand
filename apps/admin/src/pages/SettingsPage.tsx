@@ -25,7 +25,6 @@ import {
   PwButton,
   PwIcon,
   PwIconButton,
-  PwKpiCard,
   PwModalBackdrop,
   type PwIconName,
   type PwTone,
@@ -226,6 +225,37 @@ const SMS_VARS = [
   { token: '{store}', label: 'نام فروشگاه' },
 ] as const;
 
+export type SettingsSectionId =
+  | 'profile'
+  | 'branding'
+  | 'seo'
+  | 'catalog'
+  | 'map'
+  | 'messaging'
+  | 'system';
+
+/** One entry per sidebar item. Grouping decides the sidebar order. */
+const SETTINGS_SECTIONS: Array<{
+  id: SettingsSectionId;
+  label: string;
+  hint: string;
+  icon: PwIconName;
+}> = [
+  { id: 'profile', label: 'هویت فروشگاه', hint: 'نام، متن‌های هدر، ساعت کاری و اطلاعات تماس', icon: 'store' },
+  { id: 'branding', label: 'لوگو و نمایش', hint: 'لوگو، آیکون سایت و نمایش قیمت محصولات', icon: 'award' },
+  { id: 'seo', label: 'سئو و تحلیل', hint: 'عنوان و توضیح سئو، گوگل آنالیتیکس و سیاست‌های Merchant', icon: 'search' },
+  { id: 'catalog', label: 'تصاویر و اسلایدر', hint: 'واترمارک تصاویر محصولات و اسلایدر صفحهٔ اصلی', icon: 'image' },
+  { id: 'map', label: 'نقشه و مسیریابی', hint: 'نقشهٔ بخش تماس سایت و دکمهٔ مسیریابی موبایل', icon: 'map-pin' },
+  { id: 'messaging', label: 'پیام‌رسانی', hint: 'مینی‌اپ، کانال‌های تلگرام و بله، قالب پیامک و تست ارسال', icon: 'sms' },
+  { id: 'system', label: 'انبار و پشتیبان', hint: 'آستانهٔ انبار، پشتیبان‌گیری محلی و پشتیبان GitHub', icon: 'database' },
+];
+
+const SETTINGS_SECTION_GROUPS: Array<{ label: string; ids: SettingsSectionId[] }> = [
+  { label: 'فروشگاه', ids: ['profile', 'branding', 'seo', 'catalog'] },
+  { label: 'ارتباطات', ids: ['map', 'messaging'] },
+  { label: 'سیستم', ids: ['system'] },
+];
+
 export function SettingsPage() {
   const [testChannel, setTestChannel] = useState('sms');
   const [testMobile, setTestMobile] = useState('');
@@ -259,7 +289,7 @@ export function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(initial);
   // Settings are grouped into focused tabs so a first-time operator lands on
   // one clear task at a time instead of a wall of mixed fields.
-  const [tab, setTab] = useState<'store' | 'map' | 'contact' | 'system'>('store');
+  const [section, setSection] = useState<SettingsSectionId>('profile');
   // Which site asset the media picker is choosing for ('logo' | 'favicon').
   const [pickerFor, setPickerFor] = useState<'logo' | 'favicon' | null>(null);
   const [integrationHealth, setIntegrationHealth] = useState<{
@@ -718,38 +748,6 @@ export function SettingsPage() {
     );
   }
 
-  const tabs: Array<{
-    id: 'store' | 'map' | 'contact' | 'system';
-    label: string;
-    hint: string;
-    icon: PwIconName;
-  }> = [
-    {
-      id: 'store',
-      label: 'اطلاعات فروشگاه',
-      hint: 'نام، تماس‌ها، ساعت کاری، لوگو، سئو و متن‌های سایت',
-      icon: 'store',
-    },
-    {
-      id: 'map',
-      label: 'نقشه و مسیریابی',
-      hint: 'نقشهٔ بخش تماس سایت و دکمهٔ مسیریابی موبایل',
-      icon: 'map-pin',
-    },
-    {
-      id: 'contact',
-      label: 'ارتباطات و پیامک',
-      hint: 'تلگرام، بله، قالب پیامک‌ها، صف و تست ارسال',
-      icon: 'sms',
-    },
-    {
-      id: 'system',
-      label: 'سیستم و پشتیبان',
-      hint: 'آستانهٔ انبار، پشتیبان‌گیری محلی و GitHub',
-      icon: 'server',
-    },
-  ];
-  const activeTab = tabs.find((item) => item.id === tab) ?? tabs[0];
 
   // Live scheduler box: the polled status when available, otherwise the config
   // loaded with the page.
@@ -774,6 +772,7 @@ export function SettingsPage() {
         }
       : null);
 
+
   const configuredChannelsCount = integrationHealth
     ? (['sms', 'telegram', 'bale'] as const).filter(
         (ch) => integrationHealth.channels[ch]?.configured,
@@ -781,6 +780,15 @@ export function SettingsPage() {
     : 0;
   const showPrices = settings['store.pricing']?.showPrices ?? false;
   const hasCoords = Boolean(settings['store.profile']?.navLat && settings['store.profile']?.navLng);
+
+  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0];
+  // Sidebar status dots: only conditions that need the operator's attention.
+  const sectionAlerts: Partial<Record<SettingsSectionId, boolean>> = {
+    map: !hasCoords,
+    messaging: (queue?.failed ?? 0) > 0,
+    system:
+      backupStatus?.status === 'failed' || Boolean(ghStatus?.enabled && !ghStatus.schedulerAlive),
+  };
   const isErrorMessage =
     /نامعتبر|ناموفق|نشد|خطا|وارد کنید|مناسب نیست/.test(message);
 
@@ -792,7 +800,6 @@ export function SettingsPage() {
 
   return (
     <section className="settings-workspace">
-      {/* 1) Unified Workspace Header */}
       <header className="pw-header">
         <div className="pw-header-title">
           <span className="pw-header-emblem" aria-hidden="true">
@@ -804,8 +811,8 @@ export function SettingsPage() {
               <span className="sw-eyebrow-sep">·</span>
               <span>پیکربندی فروشگاه و سیستم</span>
             </span>
-            <h1>تنظیمات سیستم</h1>
-            <p className="pw-header-sub">{activeTab.hint}</p>
+            <h1>تنظیمات</h1>
+            <p className="pw-header-sub">هویت سایت، پیام‌رسان‌ها، نقشه و پشتیبان‌گیری در یک جا</p>
           </div>
         </div>
 
@@ -833,90 +840,43 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* 2) Unified 4-card Configuration Health KPI Strip (clickable quick jump) */}
-      <section className="pw-kpis" aria-label="خلاصهٔ وضعیت تنظیمات">
-        <PwKpiCard
-          icon="store"
-          tone="brand"
-          label="فروشگاه و قیمت‌ها"
-          value={settings['store.profile']?.name?.trim() || 'فروشگاه سلیم‌وند'}
-          hint={showPrices ? 'نمایش قیمت در سایت: فعال' : 'قیمت‌ها: فقط با استعلام'}
-          onClick={() => setTab('store')}
-        />
-        <PwKpiCard
-          icon="sms"
-          tone={(queue?.failed ?? 0) > 0 ? 'warn' : 'ok'}
-          label="پیام‌رسان‌ها و صف"
-          value={
-            integrationHealth
-              ? `${formatPersianNumber(configuredChannelsCount)} از ۳ کانال فعال`
-              : 'در حال بررسی'
-          }
-          hint={
-            queue
-              ? `در انتظار: ${formatPersianNumber(queue.waiting)} · ناموفق: ${formatPersianNumber(queue.failed)}`
-              : 'وضعیت پیامک، تلگرام و بله'
-          }
-          alert={(queue?.failed ?? 0) > 0}
-          onClick={() => setTab('contact')}
-        />
-        <PwKpiCard
-          icon="database"
-          tone={backupStatus?.status === 'failed' || ghStatus?.lastRunStatus === 'failed' ? 'warn' : 'ok'}
-          label="پشتیبان و زمان‌بند"
-          value={
-            ghStatus?.enabled
-              ? ghStatus.schedulerAlive
-                ? 'بکاپ GitHub فعال'
-                : 'نیازمند بررسی زمان‌بند'
-              : backupStatus?.status === 'success'
-                ? 'آخرین بکاپ موفق'
-                : 'پشتیبان دستی/خودکار'
-          }
-          hint={
-            ghStatus?.lastRunAt
-              ? `آخرین بکاپ GitHub: ${relativeTime(ghStatus.lastRunAt)}`
-              : backupStatus?.createdAt
-                ? `آخرین بکاپ سرور: ${relativeTime(backupStatus.createdAt)}`
-                : 'هنوز بکاپی ثبت نشده'
-          }
-          alert={backupStatus?.status === 'failed' || (ghStatus?.enabled && !ghStatus.schedulerAlive)}
-          onClick={() => setTab('system')}
-        />
-        <PwKpiCard
-          icon="map-pin"
-          tone="brand"
-          label="نقشه و مسیریابی"
-          value={mapSource() === 'coords' ? 'نقشهٔ خودکار مختصات' : 'نقشهٔ کد iframe'}
-          hint={hasCoords ? 'مختصات مسیریابی ثبت شده' : 'مختصات مسیریابی خالی است'}
-          onClick={() => setTab('map')}
-        />
-      </section>
+      <div className="sw-shell">
+        <aside className="sw-sidebar">
+          <nav className="sw-nav" aria-label="بخش‌های تنظیمات">
+            {SETTINGS_SECTION_GROUPS.map((group) => (
+              <div className="sw-nav-group" key={group.label}>
+                <span className="sw-nav-group-title">{group.label}</span>
+                {group.ids.map((id) => {
+                  const item = SETTINGS_SECTIONS.find((entry) => entry.id === id);
+                  if (!item) return null;
+                  const active = section === id;
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      className={`sw-nav-item${active ? ' is-active' : ''}`}
+                      disabled={sliderBusy}
+                      onClick={() => setSection(id)}
+                      aria-current={active ? 'true' : undefined}
+                    >
+                      <PwIcon name={item.icon} size={16} />
+                      <span>{item.label}</span>
+                      {sectionAlerts[id] && <span className="sw-nav-alert" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </aside>
 
-      {/* 3) Unified Navigation Tabs */}
-      <nav className="pw-nav-bar" aria-label="بخش‌های تنظیمات">
-        <div className="pw-nav-tabs">
-          {tabs.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className={`pw-nav-tab ${tab === item.id ? 'is-active' : ''}`.trim()}
-              disabled={sliderBusy}
-              onClick={() => setTab(item.id)}
-              aria-current={tab === item.id ? 'true' : undefined}
-            >
-              <PwIcon name={item.icon} size={15} />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-        <span className="pw-nav-hint">{activeTab.hint}</span>
-      </nav>
-
-      {/* 4) Settings Form */}
-      <form id="settings-form" className="sw-form" onSubmit={submit}>
-        {/* TAB 1: STORE */}
-        {tab === 'store' && (
+        <div className="sw-main">
+          <form id="settings-form" className="sw-form" onSubmit={submit}>
+            <header className="sw-section-head">
+              <h2>{activeSection.label}</h2>
+              <p>{activeSection.hint}</p>
+            </header>
+        {section === 'profile' && (
           <>
             <article className="pw-panel">
               <div className="pw-panel-head">
@@ -1081,7 +1041,11 @@ export function SettingsPage() {
                 </div>
               </div>
             </article>
+          </>
+        )}
 
+        {section === 'branding' && (
+          <>
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -1257,7 +1221,11 @@ export function SettingsPage() {
                 </div>
               </div>
             </article>
+          </>
+        )}
 
+        {section === 'seo' && (
+          <>
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -1325,7 +1293,11 @@ export function SettingsPage() {
                 />
               </div>
             </article>
+          </>
+        )}
 
+        {section === 'catalog' && (
+          <>
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -1349,7 +1321,6 @@ export function SettingsPage() {
                 />
               </div>
             </article>
-
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -1370,31 +1341,10 @@ export function SettingsPage() {
                 />
               </div>
             </article>
-
-            <article className="pw-panel">
-              <div className="pw-panel-head">
-                <div className="pw-panel-title">
-                  <span className="pw-panel-icon">
-                    <PwIcon name="send" size={17} />
-                  </span>
-                  <div>
-                    <h2>مینی‌اپ فروشگاه در تلگرام و بله</h2>
-                    <p>کاتالوگ مشترک و دکمهٔ کانال برای پیام‌رسان‌ها</p>
-                  </div>
-                </div>
-              </div>
-              <div className="pw-panel-body">
-                <MiniAppSettingsEditor
-                  value={settings['store.miniapp'] ?? DEFAULT_MINI_APP_SETTINGS}
-                  onChange={(value) => setSettings((current) => ({ ...current, 'store.miniapp': value }))}
-                />
-              </div>
-            </article>
           </>
         )}
 
-        {/* TAB 2: MAP */}
-        {tab === 'map' && (
+        {section === 'map' && (
           <>
             <article className="pw-panel">
               <div className="pw-panel-head">
@@ -1484,7 +1434,6 @@ export function SettingsPage() {
                 </div>
               </div>
             </article>
-
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -1551,9 +1500,27 @@ export function SettingsPage() {
           </>
         )}
 
-        {/* TAB 3: CONTACT & SMS */}
-        {tab === 'contact' && (
+        {section === 'messaging' && (
           <>
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="send" size={17} />
+                  </span>
+                  <div>
+                    <h2>مینی‌اپ فروشگاه در تلگرام و بله</h2>
+                    <p>کاتالوگ مشترک و دکمهٔ کانال برای پیام‌رسان‌ها</p>
+                  </div>
+                </div>
+              </div>
+              <div className="pw-panel-body">
+                <MiniAppSettingsEditor
+                  value={settings['store.miniapp'] ?? DEFAULT_MINI_APP_SETTINGS}
+                  onChange={(value) => setSettings((current) => ({ ...current, 'store.miniapp': value }))}
+                />
+              </div>
+            </article>
             <div className="sw-grid-2">
               <article className="pw-panel">
                 <div className="pw-panel-head">
@@ -1719,7 +1686,6 @@ export function SettingsPage() {
                 </div>
               </article>
             </div>
-
             <div className="sw-grid-2b">
               <article className="pw-panel">
                 <div className="pw-panel-head">
@@ -1854,8 +1820,7 @@ export function SettingsPage() {
           </>
         )}
 
-        {/* TAB 4: SYSTEM & BACKUP */}
-        {tab === 'system' && (
+        {section === 'system' && (
           <>
             <article className="pw-panel">
               <div className="pw-panel-head">
@@ -2041,7 +2006,6 @@ export function SettingsPage() {
                 </div>
               </div>
             </article>
-
             <article className="pw-panel">
               <div className="pw-panel-head">
                 <div className="pw-panel-title">
@@ -2366,7 +2330,9 @@ export function SettingsPage() {
             {sliderBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
           </PwButton>
         </div>
-      </form>
+          </form>
+        </div>
+      </div>
 
       {/* Media Picker Modal */}
       <MediaPicker

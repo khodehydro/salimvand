@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { PARTNER_PORTAL_VISIBLE } from '../partner-portal';
 import { PublicSubHeader, PublicFooter } from '../PublicSubHeader';
 import { WholesalePortalClient } from './WholesalePortalClient';
 
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default function WholesalePortalPage() {
+  if (!PARTNER_PORTAL_VISIBLE) notFound();
   return (
     <main className="shell">
       <PublicSubHeader context="پنل همکاران و تعمیرکاران" />
