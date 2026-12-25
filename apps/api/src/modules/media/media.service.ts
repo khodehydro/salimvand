@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import sharp = require('sharp');
 import { PrismaService } from '../../prisma.service';
@@ -11,6 +11,7 @@ import {
   type MediaWatermarkSettings,
 } from '@salimvand/shared';
 import { composeWatermark, renderProductVariants } from './watermark-render';
+import { PRODUCT_IMAGE_MAX_BYTES, fitWebpUnder } from './image-budget';
 import { writeSyncChange } from '../../common/audit/audit-log';
 import { buildProductSyncPayload } from '../../common/sync/sync-payloads';
 
@@ -46,6 +47,35 @@ const IDLE_JOB: WatermarkJobStatus = {
   error: null,
 };
 
+export type CompressJobStatus = {
+  status: 'idle' | 'running' | 'done' | 'failed';
+  total: number;
+  done: number;
+  compressed: number;
+  skipped: number;
+  failed: number;
+  savedBytes: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+};
+
+const IDLE_COMPRESS_JOB: CompressJobStatus = {
+  status: 'idle',
+  total: 0,
+  done: 0,
+  compressed: 0,
+  skipped: 0,
+  failed: 0,
+  savedBytes: 0,
+  startedAt: null,
+  finishedAt: null,
+  error: null,
+};
+
+const LARGE_MAX_WIDTH = 800;
+const SMALL_MAX_WIDTH = 400;
+
 const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
 
 @Injectable()
@@ -55,6 +85,7 @@ export class MediaService {
     process.env.UPLOAD_DIR ?? join(process.cwd(), 'uploads', 'products');
   private watermarkJob: WatermarkJobStatus = { ...IDLE_JOB };
   private watermarkRerunRequested = false;
+  private compressJob: CompressJobStatus = { ...IDLE_COMPRESS_JOB };
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -431,6 +462,8 @@ export class MediaService {
    * Each run writes new files under a fresh w<stamp> folder and points the
    * rows at them, so crawlers and CDNs see new URLs and re-index the photos. */
   async applyWatermarkToAll() {
+    if (this.compressJob.status === 'running')
+      throw new BadRequestException('کاهش حجم تصاویر در حال انجام است؛ پس از پایان دوباره تلاش کنید');
     if (this.watermarkJob.status === 'running') {
       // Settings changed mid-run: render again once the current pass finishes.
       this.watermarkRerunRequested = true;
@@ -506,6 +539,103 @@ export class MediaService {
       this.watermarkRerunRequested = false;
       await this.applyWatermarkToAll();
     }
+  }
+
+  getCompressStatus() {
+    return { ok: true, data: this.compressJob };
+  }
+
+  /** Shrinks every existing local product image to the 30 KB budget. Files are
+   * rewritten in place (same URL, same rows) only when they are over budget and
+   * the new encoding is smaller, so nothing is re-watermarked and nothing stacks. */
+  async startCompression() {
+    if (this.compressJob.status === 'running') return this.getCompressStatus();
+    if (this.watermarkJob.status === 'running')
+      throw new BadRequestException('واترمارک در حال اعمال است؛ پس از پایان دوباره تلاش کنید');
+    const rows = await this.prisma.productImage.findMany({
+      where: { path: { startsWith: '/uploads/products/' } },
+      select: { path: true, productId: true },
+    });
+    const groups = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const folder = row.path.slice(0, row.path.lastIndexOf('/'));
+      const set = groups.get(folder) ?? new Set<string>();
+      set.add(row.productId);
+      groups.set(folder, set);
+    }
+    this.compressJob = {
+      ...IDLE_COMPRESS_JOB,
+      status: 'running',
+      total: groups.size,
+      startedAt: new Date().toISOString(),
+    };
+    void this.runCompression(groups).catch((error: unknown) => {
+      this.logger.error(`compression job failed: ${(error as Error).message}`);
+      this.compressJob = {
+        ...this.compressJob,
+        status: 'failed',
+        error: (error as Error).message,
+        finishedAt: new Date().toISOString(),
+      };
+    });
+    return this.getCompressStatus();
+  }
+
+  private async runCompression(groups: Map<string, Set<string>>) {
+    const touched = new Set<string>();
+    for (const [folder, productIds] of groups) {
+      try {
+        const saved = await this.compressFolder(folder);
+        if (saved > 0) {
+          this.compressJob.compressed += 1;
+          this.compressJob.savedBytes += saved;
+          for (const id of productIds) touched.add(id);
+        } else {
+          this.compressJob.skipped += 1;
+        }
+      } catch (error) {
+        this.compressJob.failed += 1;
+        this.logger.warn(`compression skipped for ${folder}: ${(error as Error).message}`);
+      }
+      this.compressJob.done += 1;
+    }
+    // Same as the watermark job: bump updatedAt and publish so the sitemap and
+    // offline clients pick up the (smaller) image.
+    for (const productId of touched) {
+      await this.prisma.product
+        .update({ where: { id: productId }, data: { updatedAt: new Date() } })
+        .catch(() => undefined);
+      await this.publishProductImageChange(productId).catch(() => undefined);
+    }
+    this.compressJob = {
+      ...this.compressJob,
+      status: 'done',
+      finishedAt: new Date().toISOString(),
+    };
+  }
+
+  /** Re-encodes large.webp / small.webp in one product folder when over budget.
+   * Returns the number of bytes saved (0 when nothing changed). */
+  private async compressFolder(publicFolder: string): Promise<number> {
+    const base = resolve(this.uploadRoot, '..');
+    const dir = resolve(base, publicFolder.slice('/uploads/'.length));
+    if (!dir.startsWith(base + sep)) throw new Error('path outside uploads');
+    let saved = 0;
+    for (const [name, maxWidth] of [
+      ['large.webp', LARGE_MAX_WIDTH],
+      ['small.webp', SMALL_MAX_WIDTH],
+    ] as const) {
+      const file = join(dir, name);
+      const before = await stat(file).catch(() => null);
+      if (!before || before.size <= PRODUCT_IMAGE_MAX_BYTES) continue;
+      const out = await fitWebpUnder(await readFile(file), maxWidth);
+      if (out.length >= before.size) continue;
+      const tmp = `${file}.tmp`;
+      await writeFile(tmp, out);
+      await rename(tmp, file);
+      saved += before.size - out.length;
+    }
+    return saved;
   }
 
   /** Returns the path the image should use after this pass. With the watermark

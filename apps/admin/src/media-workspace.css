@@ -972,3 +972,81 @@
   border: 1px solid var(--sv-border);
   white-space: nowrap;
 }
+
+/* ── Image optimisation progress card ─────────────────────────────────────── */
+.media-workspace .mws-compress-card {
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border-radius: var(--sv-radius-card, 14px);
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+  box-shadow: var(--sv-shadow-1);
+  display: grid;
+  gap: 12px;
+  --mws-cc: var(--sv-primary);
+}
+.media-workspace .mws-compress-card.is-ok { --mws-cc: var(--sv-ok); }
+.media-workspace .mws-compress-card.is-danger { --mws-cc: var(--sv-danger, #dc2626); }
+.media-workspace .mws-compress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.media-workspace .mws-compress-head strong {
+  display: block;
+  font-size: 14px;
+  color: var(--sv-text);
+}
+.media-workspace .mws-compress-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+.media-workspace .mws-compress-percent {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--mws-cc);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.media-workspace .mws-compress-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--sv-surface-3);
+  border: 1px solid var(--sv-border);
+  overflow: hidden;
+}
+.media-workspace .mws-compress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mws-cc) 70%, #ffffff), var(--mws-cc));
+  transition: width 0.4s ease;
+}
+.media-workspace .mws-compress-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+.media-workspace .mws-compress-stats .is-danger { color: var(--sv-danger, #dc2626); font-weight: 700; }
+.media-workspace .mws-compress-again {
+  margin-inline-start: auto;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  border-radius: 8px;
+  padding: 4px 12px;
+  font: 12px Vazirmatn;
+  cursor: pointer;
+}
+.media-workspace .mws-compress-again:hover { background: var(--sv-surface-3); }
+.media-workspace .mws-compress-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sv-danger, #dc2626);
+}

@@ -34,8 +34,82 @@ function sizeLabel(item: { path: string; sizeBytes?: number | null }): string {
 }
 
 type NoticeTone = 'ok' | 'warn' | 'danger' | 'info';
+
+type CompressJob = {
+  status: 'idle' | 'running' | 'done' | 'failed';
+  total: number;
+  done: number;
+  compressed: number;
+  skipped: number;
+  failed: number;
+  savedBytes: number;
+  error: string | null;
+};
 type MediaTab = 'all' | 'products' | 'site' | 'primary';
 type ViewMode = 'grid' | 'list';
+
+function CompressProgressCard({
+  job,
+  onRestart,
+}: {
+  job: CompressJob;
+  onRestart: () => void;
+}) {
+  const running = job.status === 'running';
+  const percent =
+    job.total > 0
+      ? Math.round((job.done / job.total) * 100)
+      : job.status === 'done'
+        ? 100
+        : 0;
+  const tone = job.status === 'failed' ? 'danger' : running ? 'info' : 'ok';
+  const title =
+    job.status === 'running'
+      ? 'در حال کاهش حجم تصاویر'
+      : job.status === 'done'
+        ? 'کاهش حجم تصاویر کامل شد'
+        : 'کاهش حجم تصاویر با خطا متوقف شد';
+  return (
+    <section className={`mws-compress-card is-${tone}`} aria-live="polite">
+      <div className="mws-compress-head">
+        <div>
+          <strong>{title}</strong>
+          <small>
+            هدف: هر تصویر زیر ۳۰ کیلوبایت به‌صورت WebP. آدرس تصاویر ثابت می‌ماند.
+          </small>
+        </div>
+        <span className="mws-compress-percent">{formatPersianNumber(percent)}٪</span>
+      </div>
+      <div
+        className="mws-compress-bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-label="پیشرفت کاهش حجم تصاویر"
+      >
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <div className="mws-compress-stats">
+        <span>
+          {formatPersianNumber(job.done)} از {formatPersianNumber(job.total)} پوشه
+        </span>
+        <span>کوچک‌شده: {formatPersianNumber(job.compressed)}</span>
+        <span>بدون تغییر: {formatPersianNumber(job.skipped)}</span>
+        {job.failed > 0 && <span className="is-danger">خطا: {formatPersianNumber(job.failed)}</span>}
+        <span>
+          صرفه‌جویی: {formatFileSize(job.savedBytes)}
+        </span>
+        {job.status !== 'running' && (
+          <button type="button" className="mws-compress-again" onClick={onRestart}>
+            اجرای دوباره
+          </button>
+        )}
+      </div>
+      {job.error && <p className="mws-compress-error">{job.error}</p>}
+    </section>
+  );
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${formatPersianNumber(bytes)} بایت`;
@@ -93,6 +167,50 @@ export function MediaPage() {
       .catch(() => {});
     void load();
   }, []);
+
+  // Image optimisation (shrink existing product images to the 30 KB budget).
+  const [compress, setCompress] = useState<CompressJob | null>(null);
+  const [compressStarting, setCompressStarting] = useState(false);
+  const compressRunning = compress?.status === 'running';
+
+  useEffect(() => {
+    void api<{ data: CompressJob }>('/media/compress/status')
+      .then((res) => setCompress(res.data))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!compressRunning) return;
+    const timer = window.setTimeout(() => {
+      api<{ data: CompressJob }>('/media/compress/status')
+        .then((res) => setCompress(res.data))
+        .catch(() => undefined);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [compress, compressRunning]);
+
+  // When a run finishes, reload the library so the new file sizes show.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (compressRunning) wasRunning.current = true;
+    if (wasRunning.current && compress && compress.status !== 'running') {
+      wasRunning.current = false;
+      void load();
+    }
+  }, [compress, compressRunning]);
+
+  const startCompression = async () => {
+    setCompressStarting(true);
+    try {
+      const res = await api<{ data: CompressJob }>('/media/compress/apply', { method: 'POST' });
+      setCompress(res.data);
+      notify('کاهش حجم تصاویر شروع شد.', 'info');
+    } catch (error) {
+      notify((error as Error).message, 'danger');
+    } finally {
+      setCompressStarting(false);
+    }
+  };
 
   const stats = useMemo(() => {
     const siteCount = items.filter((i) => i.kind === 'site' || !i.product).length;
@@ -285,6 +403,15 @@ export function MediaPage() {
 
         <div className="pw-header-actions">
           <PwButton
+            variant="secondary"
+            size="md"
+            icon="refresh"
+            disabled={compressRunning || compressStarting}
+            onClick={() => void startCompression()}
+          >
+            {compressRunning ? 'در حال کاهش حجم…' : 'کاهش حجم تصاویر'}
+          </PwButton>
+          <PwButton
             variant="primary"
             size="md"
             icon={uploadOpen ? 'minus' : 'plus'}
@@ -323,6 +450,10 @@ export function MediaPage() {
           </PwButton>
         </div>
       </header>
+
+      {compress && compress.status !== 'idle' && (
+        <CompressProgressCard job={compress} onRestart={() => void startCompression()} />
+      )}
 
       {/* 2) Interactive KPI Strip */}
       <div className="pw-kpis">

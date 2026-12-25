@@ -48,6 +48,15 @@ export class MediaController {
   applyWatermark() {
     return this.media.applyWatermarkToAll();
   }
+  /** Shrinks existing product images to the 30 KB budget (background job). */
+  @Post('compress/apply')
+  startCompression() {
+    return this.media.startCompression();
+  }
+  @Get('compress/status')
+  compressStatus() {
+    return this.media.getCompressStatus();
+  }
   @Get('watermark/status')
   watermarkStatus() {
     return this.media.getWatermarkStatus();
