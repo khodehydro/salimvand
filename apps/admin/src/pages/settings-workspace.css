@@ -937,3 +937,240 @@
     flex-wrap: wrap;
   }
 }
+
+/* ── Product image watermark editor ───────────────────────────────── */
+.settings-workspace .wm-editor {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-workspace .wm-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.settings-workspace .wm-controls,
+.settings-workspace .wm-preview-col {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.settings-workspace .wm-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-workspace .wm-field > strong,
+.settings-workspace .wm-preview-col > strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .wm-field > small {
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.65;
+}
+
+.settings-workspace .wm-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-workspace .wm-field-head b {
+  font-size: 12.5px;
+  color: var(--sv-primary);
+  font-weight: 800;
+}
+
+.settings-workspace .wm-field input[type='range'] {
+  width: 100%;
+  accent-color: var(--sv-primary);
+}
+
+.settings-workspace .wm-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-workspace .wm-position-block {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.settings-workspace .wm-position-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--sv-border-2);
+  border-radius: 12px;
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .wm-position-cell {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--sv-border);
+  border-radius: 8px;
+  background: var(--sv-surface);
+  cursor: pointer;
+  padding: 0;
+}
+
+.settings-workspace .wm-position-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sv-text-3);
+}
+
+.settings-workspace .wm-position-cell.is-active {
+  border-color: var(--sv-primary);
+  background: var(--pw-brand-soft);
+}
+
+.settings-workspace .wm-position-cell.is-active .wm-position-dot {
+  background: var(--sv-primary);
+  width: 14px;
+  height: 14px;
+}
+
+.settings-workspace .wm-position-tiled {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-workspace .wm-position-tiled.is-active {
+  border-color: var(--sv-primary);
+  background: var(--pw-brand-soft);
+  color: var(--sv-primary);
+}
+
+/* Checkerboard keeps semi-transparent marks visible on the preview. */
+.settings-workspace .wm-preview-frame {
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  border: 1px solid var(--sv-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--sv-surface-2);
+  background-image:
+    linear-gradient(45deg, var(--sv-border) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--sv-border) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--sv-border) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--sv-border) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.settings-workspace .wm-preview-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.settings-workspace .wm-preview-empty {
+  margin: 0;
+  padding: 16px;
+  font-size: 12.5px;
+  color: var(--sv-text-2);
+  text-align: center;
+  background: var(--sv-surface);
+  border-radius: 8px;
+}
+
+.settings-workspace .wm-mark-thumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  background: var(--sv-surface-2);
+}
+
+.settings-workspace .wm-mark-thumb small {
+  font-size: 12px;
+  color: var(--sv-text-2);
+}
+
+.settings-workspace .wm-mark-thumb img {
+  width: 64px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.settings-workspace .wm-apply-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--sv-border);
+}
+
+.settings-workspace .wm-apply-row strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sv-text);
+}
+
+.settings-workspace .wm-apply-row > div > small {
+  display: block;
+  font-size: 12px;
+  color: var(--sv-text-2);
+  line-height: 1.65;
+  margin-top: 2px;
+}
+
+.settings-workspace .wm-job {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--sv-text);
+}
+
+.settings-workspace .wm-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sv-surface-3);
+  overflow: hidden;
+}
+
+.settings-workspace .wm-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--sv-primary);
+  transition: width 0.3s ease;
+}
+
+@media (max-width: 900px) {
+  .settings-workspace .wm-grid {
+    grid-template-columns: 1fr;
+  }
+}

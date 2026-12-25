@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma.service';
+import { MediaService } from '../media/media.service';
 import {
+  parseMediaWatermark,
   parseStoreSlider,
   parseMiniAppSettings,
   parseGoogleTagSettings,
@@ -30,6 +32,7 @@ const allowedKeys = new Set([
   'store.merchant_policies',
   'store.trust_video',
   'store.slider',
+  'media.watermark',
   'store.miniapp',
   'store.analytics',
   'sms.templates',
@@ -56,7 +59,10 @@ function sanitizeSettingsPayload(values: Record<string, unknown>): Record<string
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly media?: MediaService,
+  ) {}
 
   async list() {
     const rows = await this.prisma.setting.findMany({ orderBy: { key: 'asc' } });
@@ -347,6 +353,14 @@ export class SettingsService {
       const existing = before.find((row) => row.key === AI_SETTINGS_KEY)?.value;
       merged[AI_SETTINGS_KEY] = mergeAiSecrets(merged[AI_SETTINGS_KEY], existing);
     }
+    // Only a real change to the watermark re-renders the catalogue; saving the
+    // whole settings form with an untouched watermark must not trigger it.
+    const watermarkChanged =
+      'media.watermark' in merged &&
+      JSON.stringify(parseMediaWatermark(merged['media.watermark'])) !==
+        JSON.stringify(
+          parseMediaWatermark(before.find((row) => row.key === 'media.watermark')?.value),
+        );
     const result = await this.prisma.$transaction(async (tx) => {
       for (const [key, value] of Object.entries(merged)) {
         await tx.setting.upsert({
@@ -367,6 +381,10 @@ export class SettingsService {
       });
       return tx.setting.findMany({ where: { key: { in: Object.keys(merged) } } });
     });
+    if (watermarkChanged) {
+      // Runs in the background: the admin gets the job status from the media API.
+      void this.media?.applyWatermarkToAll().catch(() => undefined);
+    }
     return {
       ok: true,
       data: Object.fromEntries(

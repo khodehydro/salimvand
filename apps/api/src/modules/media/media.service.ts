@@ -1,11 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import sharp = require('sharp');
 import { PrismaService } from '../../prisma.service';
 import { Prisma } from '@prisma/client';
-import { parseStoreSlider } from '@salimvand/shared';
+import {
+  parseMediaWatermark,
+  parseStoreSlider,
+  type MediaWatermarkSettings,
+} from '@salimvand/shared';
+import { composeWatermark, renderProductVariants } from './watermark-render';
 import { writeSyncChange } from '../../common/audit/audit-log';
 import { buildProductSyncPayload } from '../../common/sync/sync-payloads';
 
@@ -19,10 +24,37 @@ const SITE_ASSET_MIME: Record<string, string> = {
   'image/vnd.microsoft.icon': 'ico',
 };
 
+export type WatermarkJobStatus = {
+  status: 'idle' | 'running' | 'done' | 'failed';
+  enabled: boolean;
+  total: number;
+  done: number;
+  failed: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+};
+
+const IDLE_JOB: WatermarkJobStatus = {
+  status: 'idle',
+  enabled: false,
+  total: 0,
+  done: 0,
+  failed: 0,
+  startedAt: null,
+  finishedAt: null,
+  error: null,
+};
+
+const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
+
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly uploadRoot =
     process.env.UPLOAD_DIR ?? join(process.cwd(), 'uploads', 'products');
+  private watermarkJob: WatermarkJobStatus = { ...IDLE_JOB };
+  private watermarkRerunRequested = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -58,6 +90,8 @@ export class MediaService {
           ? 'لوگوی سایت'
           : name.startsWith('favicon')
             ? 'آیکون سایت'
+            : name.startsWith('watermark-')
+              ? 'واترمارک محصولات'
             : name.startsWith('slide-')
               ? 'تصویر اسلایدر فروشگاه'
               : 'رسانهٔ سایت',
@@ -87,6 +121,16 @@ export class MediaService {
         data: { value: profile as Prisma.InputJsonValue },
       });
     }
+    if (safe.startsWith('watermark-')) {
+      const wmRow = await this.prisma.setting.findUnique({ where: { key: 'media.watermark' } });
+      const wm = parseMediaWatermark(wmRow?.value);
+      if (wm.imagePath === path) {
+        await this.prisma.setting.update({
+          where: { key: 'media.watermark' },
+          data: { value: { ...wm, imagePath: '', enabled: false } as Prisma.InputJsonValue },
+        });
+      }
+    }
     // Media-library deletion must also remove published slider references.
     if (safe.startsWith('slide-')) {
       const sliderRow = await this.prisma.setting.findUnique({ where: { key: 'store.slider' } });
@@ -114,9 +158,32 @@ export class MediaService {
     kind: string,
     file: { buffer: Buffer; mimetype: string; originalname: string },
   ) {
-    if (kind !== 'logo' && kind !== 'favicon' && kind !== 'slide')
-      throw new BadRequestException('نوع تصویر نامعتبر است (logo، favicon یا slide)');
+    if (kind !== 'logo' && kind !== 'favicon' && kind !== 'slide' && kind !== 'watermark')
+      throw new BadRequestException('نوع تصویر نامعتبر است (logo، favicon، slide یا watermark)');
     if (!file?.buffer?.length) throw new BadRequestException('فایل تصویر معتبر نیست');
+    if (kind === 'watermark') {
+      // Watermarks need transparency, so only PNG/WebP are accepted. The 900 KB
+      // cap keeps the upload under the nginx body limit used for the CMS.
+      if (file.buffer.length > 900 * 1024)
+        throw new BadRequestException('حجم واترمارک باید کمتر از ۹۰۰ کیلوبایت باشد');
+      if (!['image/png', 'image/webp'].includes(file.mimetype))
+        throw new BadRequestException('واترمارک باید PNG یا WebP با پس‌زمینهٔ شفاف باشد');
+      let output: Buffer;
+      try {
+        output = await sharp(file.buffer, { limitInputPixels: 24_000_000 })
+          .rotate()
+          .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
+          .png({ compressionLevel: 9 })
+          .toBuffer();
+      } catch {
+        throw new BadRequestException('فایل واترمارک معتبر نیست');
+      }
+      const dir = this.siteAssetDir();
+      await mkdir(dir, { recursive: true });
+      const name = `watermark-${randomUUID().slice(0, 8)}.png`;
+      await writeFile(join(dir, name), output);
+      return { ok: true, data: { kind, path: `/uploads/site/${name}` } };
+    }
     if (kind === 'slide') {
       if (file.buffer.length > 5 * 1024 * 1024)
         throw new BadRequestException('حجم تصویر اسلایدر نباید بیشتر از ۵ مگابایت باشد');
@@ -170,17 +237,22 @@ export class MediaService {
     const id = randomUUID();
     const dir = join(this.uploadRoot, id);
     await mkdir(dir, { recursive: true });
-    await sharp(file.buffer)
+    // The clean source is kept so the watermark can be re-rendered later
+    // without stacking a second mark on an already watermarked file.
+    const source = await sharp(file.buffer)
       .rotate()
       .resize({ width: 900, withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toFile(join(dir, 'large.webp'));
-    await sharp(file.buffer)
-      .rotate()
-      .resize({ width: 400, withoutEnlargement: true })
-      .webp({ quality: 78 })
-      .toFile(join(dir, 'small.webp'));
-    const path = `/uploads/products/${id}/large.webp`;
+      .webp({ quality: 92 })
+      .toBuffer();
+    await writeFile(join(dir, 'source.webp'), source);
+    const settings = await this.watermarkSettings();
+    const mark = settings.enabled ? await this.loadWatermark(settings) : null;
+    const sub = mark ? `w${this.stamp()}` : '';
+    const variants = await renderProductVariants(source, settings, mark);
+    await mkdir(join(dir, sub), { recursive: true });
+    await writeFile(join(dir, sub, 'large.webp'), variants.large);
+    await writeFile(join(dir, sub, 'small.webp'), variants.small);
+    const path = `/uploads/products/${id}/${sub ? `${sub}/` : ''}large.webp`;
     const image = await this.prisma.productImage.create({
       data: { productId, path, alt: alt?.trim() || undefined, sort: 0, isPrimary },
     });
@@ -260,6 +332,209 @@ export class MediaService {
     await this.prisma.productImage.delete({ where: { id: imageId } });
     await this.publishProductImageChange(productId);
     return { ok: true, data: { id: imageId } };
+  }
+
+  /** Watermark settings as stored in the `media.watermark` key. */
+  private async watermarkSettings(): Promise<MediaWatermarkSettings> {
+    const row = await this.prisma.setting.findUnique({ where: { key: 'media.watermark' } });
+    return parseMediaWatermark(row?.value);
+  }
+
+  private async loadWatermark(settings: MediaWatermarkSettings): Promise<Buffer | null> {
+    if (!settings.imagePath) return null;
+    try {
+      return await readFile(join(this.siteAssetDir(), basename(settings.imagePath)));
+    } catch {
+      return null;
+    }
+  }
+
+  private stamp() {
+    return Date.now().toString(36);
+  }
+
+  /** Renders the watermark preview on a real product photo (or a neutral frame
+   * when the catalogue has no local image yet). Uses the same compositor as the
+   * live rendering, so the preview matches what is published. */
+  async previewWatermark(input: unknown) {
+    const settings = parseMediaWatermark({ ...((input as object) ?? {}), enabled: true });
+    const mark = await this.loadWatermark(settings);
+    if (!mark) throw new BadRequestException('ابتدا یک فایل واترمارک آپلود کنید');
+    const sample = await this.previewSample();
+    const output = await composeWatermark(sample, mark, settings);
+    return {
+      ok: true,
+      data: { dataUrl: `data:image/webp;base64,${output.toString('base64')}` },
+    };
+  }
+
+  private async previewSample(): Promise<Buffer> {
+    const images = await this.prisma.productImage.findMany({
+      where: { path: { startsWith: '/uploads/products/' } },
+      orderBy: { sort: 'asc' },
+      take: 20,
+      select: { path: true },
+    });
+    for (const image of images) {
+      const dirId = image.path.split('/')[3];
+      if (!dirId) continue;
+      try {
+        const source = await readFile(join(this.uploadRoot, dirId, 'source.webp'));
+        return await sharp(source).resize({ width: 900, withoutEnlargement: true }).toBuffer();
+      } catch {
+        // No clean source for this product yet; try the next one.
+      }
+    }
+    return sharp({
+      create: { width: 900, height: 675, channels: 3, background: '#e9edf2' },
+    })
+      .webp()
+      .toBuffer();
+  }
+
+  getWatermarkStatus() {
+    return { ok: true, data: this.watermarkJob };
+  }
+
+  /** Re-renders every product image with the current watermark settings.
+   * Each run writes new files under a fresh w<stamp> folder and points the
+   * rows at them, so crawlers and CDNs see new URLs and re-index the photos. */
+  async applyWatermarkToAll() {
+    if (this.watermarkJob.status === 'running') {
+      // Settings changed mid-run: render again once the current pass finishes.
+      this.watermarkRerunRequested = true;
+      return this.getWatermarkStatus();
+    }
+    const settings = await this.watermarkSettings();
+    const mark = settings.enabled ? await this.loadWatermark(settings) : null;
+    if (settings.enabled && !mark)
+      throw new BadRequestException('ابتدا فایل واترمارک را آپلود و ذخیره کنید');
+
+    const rows = await this.prisma.productImage.findMany({
+      select: { path: true, productId: true },
+    });
+    const groups = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const set = groups.get(row.path) ?? new Set<string>();
+      set.add(row.productId);
+      groups.set(row.path, set);
+    }
+    this.watermarkJob = {
+      ...IDLE_JOB,
+      status: 'running',
+      enabled: settings.enabled,
+      total: groups.size,
+      startedAt: new Date().toISOString(),
+    };
+    void this.runWatermarkJob(settings, mark, groups).catch((error: unknown) => {
+      this.logger.error(`watermark job failed: ${(error as Error).message}`);
+      this.watermarkJob = {
+        ...this.watermarkJob,
+        status: 'failed',
+        error: (error as Error).message,
+        finishedAt: new Date().toISOString(),
+      };
+    });
+    return this.getWatermarkStatus();
+  }
+
+  private async runWatermarkJob(
+    settings: MediaWatermarkSettings,
+    mark: Buffer | null,
+    groups: Map<string, Set<string>>,
+  ) {
+    const stamp = this.stamp();
+    const touched = new Set<string>();
+    for (const [path, productIds] of groups) {
+      try {
+        const next = await this.renderPathForWatermark(path, settings, mark, stamp);
+        if (next !== path) {
+          await this.prisma.productImage.updateMany({ where: { path }, data: { path: next } });
+          for (const id of productIds) touched.add(id);
+        }
+      } catch (error) {
+        this.watermarkJob.failed += 1;
+        this.logger.warn(`watermark skipped for ${path}: ${(error as Error).message}`);
+      }
+      this.watermarkJob.done += 1;
+    }
+    // Touching updatedAt moves the product in the sitemap lastmod, and the sync
+    // row hands the new image URL to offline clients.
+    for (const productId of touched) {
+      await this.prisma.product
+        .update({ where: { id: productId }, data: { updatedAt: new Date() } })
+        .catch(() => undefined);
+      await this.publishProductImageChange(productId).catch(() => undefined);
+    }
+    this.watermarkJob = {
+      ...this.watermarkJob,
+      status: 'done',
+      finishedAt: new Date().toISOString(),
+    };
+    if (this.watermarkRerunRequested) {
+      this.watermarkRerunRequested = false;
+      await this.applyWatermarkToAll();
+    }
+  }
+
+  /** Returns the path the image should use after this pass. With the watermark
+   * off, a clean root variant is produced; with it on, a fresh w<stamp> set. */
+  private async renderPathForWatermark(
+    path: string,
+    settings: MediaWatermarkSettings,
+    mark: Buffer | null,
+    stamp: string,
+  ): Promise<string> {
+    const external = /^https:\/\//i.test(path);
+    if (external && !settings.enabled) return path;
+
+    let dirId: string;
+    let source: Buffer;
+    if (external) {
+      source = await this.downloadSource(path);
+      dirId = randomUUID();
+      await mkdir(join(this.uploadRoot, dirId), { recursive: true });
+      await writeFile(join(this.uploadRoot, dirId, 'source.webp'), source);
+    } else {
+      const match = /^\/uploads\/products\/([A-Za-z0-9-]+)\//.exec(path);
+      if (!match) return path;
+      dirId = match[1];
+      const dir = join(this.uploadRoot, dirId);
+      try {
+        source = await readFile(join(dir, 'source.webp'));
+      } catch {
+        // Upload predates watermarking: the file at `path` is still clean.
+        source = await readFile(join(this.uploadRoot, path.slice('/uploads/products/'.length)));
+        await writeFile(join(dir, 'source.webp'), source);
+      }
+    }
+
+    const sub = settings.enabled ? `w${stamp}` : '';
+    const next = `/uploads/products/${dirId}/${sub ? `${sub}/` : ''}large.webp`;
+    if (!settings.enabled && next === path) return path;
+
+    const variants = await renderProductVariants(source, settings, mark);
+    const target = join(this.uploadRoot, dirId, sub);
+    await mkdir(target, { recursive: true });
+    await writeFile(join(target, 'large.webp'), variants.large);
+    await writeFile(join(target, 'small.webp'), variants.small);
+    return next;
+  }
+
+  /** Fetches an externally hosted product image so it can be watermarked and
+   * served from this server. Size and content-type are bounded. */
+  private async downloadSource(url: string): Promise<Buffer> {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!(res.headers.get('content-type') ?? '').startsWith('image/'))
+      throw new Error('not an image');
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length > MAX_REMOTE_IMAGE_BYTES) throw new Error('image too large');
+    return sharp(bytes, { limitInputPixels: 24_000_000 })
+      .rotate()
+      .resize({ width: 900, withoutEnlargement: true })
+      .webp({ quality: 92 })
+      .toBuffer();
   }
 
   private async ensureProduct(productId: string) {

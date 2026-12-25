@@ -38,6 +38,20 @@ export class MediaController {
   removeSiteAsset(@Param('name') name: string) {
     return this.media.removeSiteAsset(name);
   }
+  /** Renders a preview of the watermark on a sample photo (no DB writes). */
+  @Post('watermark/preview')
+  previewWatermark(@Body() body: Record<string, unknown>) {
+    return this.media.previewWatermark(body);
+  }
+  /** Re-renders every product image with the saved watermark settings. */
+  @Post('watermark/apply')
+  applyWatermark() {
+    return this.media.applyWatermarkToAll();
+  }
+  @Get('watermark/status')
+  watermarkStatus() {
+    return this.media.getWatermarkStatus();
+  }
   @Post('products/:productId/upload') @UseInterceptors(FileInterceptor('file')) upload(
     @Param('productId') productId: string,
     @UploadedFile() file: { buffer: Buffer; mimetype: string; originalname: string },

@@ -208,6 +208,8 @@ describe('MediaService first image of an imageless product', () => {
     return { id: 'img-new', productId: 'p9', ...args.data };
   });
   const prisma = {
+    // No watermark configured: uploads stay clean.
+    setting: { findUnique: vi.fn(async () => null) },
     product: {
       findFirst: vi.fn(async () => ({
         ...baseProduct,

@@ -1,7 +1,14 @@
 import { FormEvent, useEffect, useState } from 'react';
 import '../products-workspace.css';
 import './settings-workspace.css';
-import { extractMapEmbedUrl, formatPersianNumber, parseStoreSlider } from '@salimvand/shared';
+import {
+  DEFAULT_MEDIA_WATERMARK,
+  extractMapEmbedUrl,
+  formatPersianNumber,
+  parseMediaWatermark,
+  parseStoreSlider,
+  type MediaWatermarkSettings,
+} from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
 import { api } from '../lib/api';
 import { applyStoreFavicon } from '../lib/favicon';
@@ -9,6 +16,7 @@ import { isValidIranMobile } from '../lib/invoice-math';
 import { MediaPicker, type PickerItem } from '../components/MediaPicker';
 import { MediaImage } from '../components/MediaImage';
 import { StoreSliderEditor } from '../components/StoreSliderEditor';
+import { WatermarkSettingsEditor } from '../components/WatermarkSettingsEditor';
 import { MiniAppSettingsEditor } from '../components/MiniAppSettingsEditor';
 import { GoogleTagSettingsEditor } from '../components/GoogleTagSettingsEditor';
 import { MerchantPoliciesSettingsEditor } from '../components/MerchantPoliciesSettingsEditor';
@@ -131,6 +139,8 @@ type Settings = {
   };
   'store.trust_video'?: string;
   'store.slider'?: StoreSliderSettings;
+  /** Watermark stamped on product photos; applied on upload and on every save. */
+  'media.watermark'?: MediaWatermarkSettings;
   'store.miniapp'?: MiniAppSettings;
   'store.analytics'?: GoogleTagSettings;
   /** Site-wide storefront price switch: off = inquiry-only (the default),
@@ -289,6 +299,7 @@ export function SettingsPage() {
           ...initial,
           ...result.data,
           'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] },
+          'media.watermark': parseMediaWatermark(result.data['media.watermark']),
           'store.miniapp':
             parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
           'store.analytics': parseGoogleTagSettings(result.data['store.analytics']) ?? {
@@ -1311,6 +1322,30 @@ export function SettingsPage() {
                   onChange={(value) =>
                     setSettings((current) => ({ ...current, 'store.merchant_policies': value }))
                   }
+                />
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="image" size={17} />
+                  </span>
+                  <div>
+                    <h2>واترمارک تصاویر محصولات</h2>
+                    <p>نشان فروشگاه روی عکس محصولات با شفافیت و جایگاه دلخواه</p>
+                  </div>
+                </div>
+                <PwBadge tone={(settings['media.watermark'] ?? DEFAULT_MEDIA_WATERMARK).enabled ? 'ok' : 'neutral'}>
+                  {(settings['media.watermark'] ?? DEFAULT_MEDIA_WATERMARK).enabled ? 'فعال' : 'غیرفعال'}
+                </PwBadge>
+              </div>
+              <div className="pw-panel-body">
+                <WatermarkSettingsEditor
+                  value={settings['media.watermark'] ?? DEFAULT_MEDIA_WATERMARK}
+                  onMessage={setMessage}
+                  onChange={(value) => setSettings((current) => ({ ...current, 'media.watermark': value }))}
                 />
               </div>
             </article>
