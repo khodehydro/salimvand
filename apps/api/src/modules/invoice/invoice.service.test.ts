@@ -1304,7 +1304,7 @@ describe('InvoiceService link stability', () => {
 
   it('resendSms reuses the still-valid link instead of rotating it', async () => {
     const update = vi.fn(async () => ({}));
-    const enqueue = vi.fn(async () => ({ id: 'job' }));
+    const enqueue = vi.fn(async (_job?: unknown) => ({ id: 'job' }));
     const record = {
       id: 'inv-1',
       number: 'INV-000001',
