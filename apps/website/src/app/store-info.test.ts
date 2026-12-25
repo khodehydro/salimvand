@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enrichLocalSeoText, getStoreInfo } from './store-info';
+import { enrichLocalSeoText, getStoreInfo, normalizeInstagramUrl } from './store-info';
 
 /** Stub the /public/meta fetch for every test in this file. */
 function stubMeta(profile: Record<string, unknown>) {
@@ -205,5 +205,25 @@ describe('getStoreInfo merchant policies (Google structured data)', () => {
     expect(configured.merchantPolicies.shipping.rateRial).toBe(750000);
     expect(configured.merchantPolicies.returns.enabled).toBe(true);
     expect(configured.merchantPolicies.returns.returnDays).toBe(7);
+  });
+});
+
+describe('normalizeInstagramUrl', () => {
+  it('turns handles and profile links into one canonical profile URL', () => {
+    expect(normalizeInstagramUrl('salimvand')).toBe('https://www.instagram.com/salimvand/');
+    expect(normalizeInstagramUrl('@salimvand')).toBe('https://www.instagram.com/salimvand/');
+    expect(normalizeInstagramUrl('instagram.com/salimvand')).toBe(
+      'https://www.instagram.com/salimvand/',
+    );
+    expect(normalizeInstagramUrl('https://m.instagram.com/salimvand/?hl=fa')).toBe(
+      'https://www.instagram.com/salimvand/',
+    );
+  });
+
+  it('drops empty values, the old placeholder, post links and other sites', () => {
+    expect(normalizeInstagramUrl('')).toBe('');
+    expect(normalizeInstagramUrl('https://instagram.com/')).toBe('');
+    expect(normalizeInstagramUrl('https://instagram.com/p/AbC123/')).toBe('');
+    expect(normalizeInstagramUrl('https://t.me/salimvand')).toBe('');
   });
 });

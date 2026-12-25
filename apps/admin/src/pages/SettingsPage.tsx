@@ -955,8 +955,11 @@ export function SettingsPage() {
                       dir="ltr"
                       value={settings['store.profile']?.instagram ?? ''}
                       onChange={(e) => updateProfile('instagram', e.target.value)}
-                      placeholder="https://instagram.com/..."
+                      placeholder="salimvand یا https://www.instagram.com/salimvand/"
                     />
+                    <small className="settings-help">
+                      نام کاربری یا لینک پروفایل عمومی را وارد کنید. این لینک در نتایج گوگل و فوتر سایت استفاده می‌شود.
+                    </small>
                   </label>
                 </div>
 

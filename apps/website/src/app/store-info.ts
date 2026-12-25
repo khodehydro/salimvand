@@ -111,7 +111,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     },
     telegram: 'https://t.me/',
     bale: 'https://ble.ir/',
-    instagram: 'https://instagram.com/',
+    instagram: '',
     trustVideo: null,
     slider: { slides: [] },
     seo: {
@@ -152,7 +152,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     const close = asString(profile.close ?? '');
     const telegramLink = asString((data.telegram ?? {}).link ?? '');
     const baleLink = asString((data.bale ?? {}).link ?? '');
-    const instagram = asString(profile.instagram ?? '');
+    const instagram = normalizeInstagramUrl(asString(profile.instagram ?? ''));
     const mapUrl = asString(profile.mapUrl ?? '');
     const mapCode = asString(profile.mapCode ?? '');
     // Coordinates are parsed first: when the operator picks the automatic
@@ -245,6 +245,34 @@ export async function getStoreInfo(): Promise<StoreInfo> {
  * (Iran lies within ~25°–40° N and 44°–63° E; Miandoab is 36.97° N, 46.09° E).
  * When lat falls inside Iran's longitude range and lng inside its latitude range,
  * automatically swaps them back so JSON-LD and maps stay geographically valid. */
+const INSTAGRAM_NON_PROFILE_PATHS = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts']);
+
+/**
+ * Turns whatever the operator typed into the store's public Instagram profile
+ * URL: a bare handle («salimvand» or «@salimvand»), a profile link, or a
+ * www/mobile link. Anything else (post links, other sites, the old placeholder
+ * «instagram.com/») returns an empty string so no broken or wrong `sameAs` is
+ * published to Google.
+ */
+export function normalizeInstagramUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  const handle = value.replace(/^@/, '');
+  if (/^[A-Za-z0-9._]{1,30}$/.test(handle)) return `https://www.instagram.com/${handle}/`;
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+  } catch {
+    return '';
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  if (host !== 'instagram.com') return '';
+  const first = url.pathname.split('/').filter(Boolean)[0] ?? '';
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(first) || INSTAGRAM_NON_PROFILE_PATHS.has(first.toLowerCase()))
+    return '';
+  return `https://www.instagram.com/${first}/`;
+}
+
 export function normalizeIranCoordinates(
   lat: number | null,
   lng: number | null,

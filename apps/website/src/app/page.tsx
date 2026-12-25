@@ -314,7 +314,7 @@ export default async function HomePage({
             </a>
           )}
           {/^https?:\/\/.+/.test(instagram) && (
-            <a href={instagram} rel="noreferrer">
+            <a href={instagram} rel="me noopener noreferrer" target="_blank">
               اینستاگرام
             </a>
           )}
