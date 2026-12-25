@@ -198,7 +198,7 @@ export function ProductCard({
           {contact.tel.startsWith('tel:') && (
             <div className="quick-row">
               <a className="quick-call" href={contact.tel} aria-label={`تماس برای ${product.name}`}>
-                <UiIcon name="phone" size={14} /> تماس
+                تماس
               </a>
               <SmsInquiryLink
                 phone={contact.tel}

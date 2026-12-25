@@ -9,7 +9,6 @@ import { StoreSlider } from './StoreSlider';
 import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './store-info';
 import { StoreContact } from './PublicSubHeader';
 import { VehicleDirectory } from './VehicleDirectory';
-import { SmartPartSearch } from './SmartPartSearch';
 import { ActiveFlashSaleBanner, type ActiveFlashSaleCampaign } from './ActiveFlashSaleBanner';
 import { trackVisit } from './analytics';
 import { UiIcon } from './UiIcon';
@@ -254,7 +253,6 @@ export default async function HomePage({
             {info.pricing.showPrices ? 'قیمت‌های روز انبار' : 'قیمت فقط با استعلام'}
           </span>
         </div>
-        <SmartPartSearch tel={telHref(info)} />
         <CatalogFilters key={query.toString()} filters={filters} params={params} />
         {products.items.length ? (
           <LoadMoreProducts
