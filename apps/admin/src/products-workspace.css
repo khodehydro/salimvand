@@ -2573,11 +2573,12 @@
 
 /* ── 9) Unified Master-Detail Products & Stock Table ─────────────────────── */
 .products-workspace .pw-table-card {
-  background: var(--sv-surface);
+  background: var(--sv-surface-2);
   border: 1px solid var(--sv-border);
   border-radius: var(--pw-radius-card);
   overflow: hidden;
   box-shadow: var(--sv-shadow-1);
+  padding-bottom: 10px;
 }
 
 .products-workspace .pw-thead,
@@ -2605,25 +2606,51 @@
 }
 
 .products-workspace .pw-card {
-  border-bottom: 1px solid var(--sv-border);
+  position: relative;
+  /* Each product is its own card: a visible frame, a gap from the next one and
+     a status bar on the start edge, so products never blend into each other. */
+  margin: 10px 10px 0;
+  border: 1px solid var(--sv-border-2);
+  border-radius: 12px;
   background: var(--sv-surface);
-  transition: background 0.12s ease;
+  box-shadow: var(--sv-shadow-1);
+  overflow: hidden;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.products-workspace .pw-card:last-child {
-  border-bottom: 0;
+.products-workspace .pw-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--sv-border-2);
+}
+
+.products-workspace .pw-card:hover {
+  border-color: color-mix(in srgb, var(--sv-primary) 35%, var(--sv-border-2));
 }
 
 .products-workspace .pw-card.is-selected {
-  background: color-mix(in srgb, var(--sv-primary) 5%, var(--sv-surface));
+  background: color-mix(in srgb, var(--sv-primary) 4%, var(--sv-surface));
+  border-color: color-mix(in srgb, var(--sv-primary) 45%, var(--sv-border-2));
+}
+
+.products-workspace .pw-card.is-selected::before {
+  background: var(--sv-primary);
 }
 
 .products-workspace .pw-card.is-out {
-  background: color-mix(in srgb, var(--sv-danger-soft) 45%, var(--sv-surface));
+  background: color-mix(in srgb, var(--sv-danger-soft) 35%, var(--sv-surface));
+}
+
+.products-workspace .pw-card.is-out::before {
+  background: var(--sv-danger);
 }
 
 .products-workspace .pw-card.is-out.is-selected {
-  background: color-mix(in srgb, var(--sv-primary) 7%, var(--sv-surface));
+  background: color-mix(in srgb, var(--sv-primary) 6%, var(--sv-surface));
 }
 
 .products-workspace .pw-cell {
@@ -2851,8 +2878,12 @@
 
 /* ── 10) Level 2 Expanded Stock Lines Sub-Table ──────────────────────────── */
 .products-workspace .pw-subtable {
-  border-top: 1px solid var(--sv-border);
-  background: var(--sv-surface-2);
+  /* The stock lines sit inside their own inset frame, one level below the product. */
+  margin: 0 14px 14px;
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sv-surface);
 }
 
 .products-workspace .pw-subhead,
