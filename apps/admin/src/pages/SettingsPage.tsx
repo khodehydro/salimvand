@@ -134,6 +134,7 @@ type Settings = {
       heroSubheadline?: string;
       experienceYears?: string;
       experienceLabel?: string;
+      showHeroActions?: boolean;
     };
   };
   'store.trust_video'?: string;
@@ -186,6 +187,7 @@ const initial: Settings = {
       heroSubheadline: '',
       experienceYears: '',
       experienceLabel: '',
+      showHeroActions: false,
     },
   },
   'store.trust_video': '',
@@ -403,6 +405,15 @@ export function SettingsPage() {
     setSettings((current) => ({
       ...current,
       'store.profile': { ...current['store.profile'], [key]: value },
+    }));
+
+  const updateHeaderFlag = (key: 'showHeroActions', value: boolean) =>
+    setSettings((current) => ({
+      ...current,
+      'store.profile': {
+        ...current['store.profile'],
+        header: { ...(current['store.profile']?.header ?? {}), [key]: value },
+      },
     }));
 
   const updateHeaderText = (
@@ -1028,6 +1039,17 @@ export function SettingsPage() {
                       />
                     </label>
                   </div>
+                  <label className="switch-row">
+                    <input
+                      type="checkbox"
+                      checked={settings['store.profile']?.header?.showHeroActions === true}
+                      onChange={(e) => updateHeaderFlag('showHeroActions', e.target.checked)}
+                    />
+                    <span>
+                      نمایش دکمه‌های «جست‌وجوی قطعه» و «تماس سریع» و سابقه زیر تیتر هدر سایت
+                      <small className="settings-help"> — پیش‌فرض: مخفی</small>
+                    </span>
+                  </label>
                   <div className="two-fields">
                     <label>
                       منو: تماس

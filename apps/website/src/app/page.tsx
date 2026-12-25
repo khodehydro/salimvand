@@ -211,23 +211,27 @@ export default async function HomePage({
           </a>
         </div>
       </header>
-      <section className="hero-section">
+      <section className={`hero-section${info.header.showHeroActions ? '' : ' hero-section--no-actions'}`}>
         <div className="hero-copy">
           <span className="eyebrow">{STORE_BRAND} · میاندوآب (قوشاچای)</span>
           <h1>{info.header.heroHeadline}</h1>
           <p>{info.header.heroSubheadline}</p>
-          <div className="hero-actions">
-            <a className="button button-light" href="#catalog">
-              جست‌وجوی قطعه <UiIcon name="arrow-left" size={16} />
-            </a>
-            <a className="button button-outline-light" href={telHref(info)}>
-              تماس سریع
-            </a>
-          </div>
-          <div className="hero-trust">
-            <b>{info.header.experienceYears}</b>
-            <span>{info.header.experienceLabel}</span>
-          </div>
+          {info.header.showHeroActions && (
+            <>
+              <div className="hero-actions">
+                <a className="button button-light" href="#catalog">
+                  جست‌وجوی قطعه <UiIcon name="arrow-left" size={16} />
+                </a>
+                <a className="button button-outline-light" href={telHref(info)}>
+                  تماس سریع
+                </a>
+              </div>
+              <div className="hero-trust">
+                <b>{info.header.experienceYears}</b>
+                <span>{info.header.experienceLabel}</span>
+              </div>
+            </>
+          )}
         </div>
         <div className="hero-visual">
           <StoreSlider slides={info.slider.slides} storeName={info.name} />

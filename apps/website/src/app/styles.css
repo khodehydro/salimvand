@@ -232,6 +232,11 @@ p {
   line-height: 2;
   font-size: 16px;
 }
+/* Actions hidden: the copy block centres on the store slider, so the title
+   sits level with the photo. */
+.hero-section--no-actions .hero-copy {
+  align-self: center;
+}
 .hero-actions {
   display: flex;
   gap: 10px;

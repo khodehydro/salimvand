@@ -50,6 +50,8 @@ export type StoreInfo = {
     heroSubheadline: string;
     experienceYears: string;
     experienceLabel: string;
+    /** Shows the hero's search/call buttons and years-of-experience line. Off by default. */
+    showHeroActions: boolean;
   };
   telegram: string;
   bale: string;
@@ -105,6 +107,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         'کاتالوگ زندهٔ قطعات یدکی خودروهای ایران خودرو و سایپا در میاندوآب (قوشاچای) با اعلام وضعیت موجودی و برندهای موجود در انبار.',
       experienceYears: '۱۸ سال',
       experienceLabel: 'سابقهٔ تأمین قطعات یدکی',
+      showHeroActions: false,
     },
     telegram: 'https://t.me/',
     bale: 'https://ble.ir/',
@@ -212,6 +215,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         heroSubheadline: headerText('heroSubheadline', fallback.header.heroSubheadline),
         experienceYears: headerText('experienceYears', fallback.header.experienceYears),
         experienceLabel: headerText('experienceLabel', fallback.header.experienceLabel),
+        showHeroActions: rawHeader.showHeroActions === true,
       },
       telegram: telegramLink || fallback.telegram,
       bale: baleLink || fallback.bale,
