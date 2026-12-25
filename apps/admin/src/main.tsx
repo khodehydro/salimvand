@@ -42,6 +42,7 @@ import {
 } from './lib/admin-permissions';
 import 'vazirmatn/Vazirmatn-font-face.css';
 import './styles.css';
+import './admin-polish.css';
 
 const ContentStudioPage = lazy(() => import('./pages/ContentStudioPage'));
 

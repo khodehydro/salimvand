@@ -1,0 +1,104 @@
+/* Admin shell polish — loaded last so it overrides the per-page workspace rules.
+ * 1) Sidebar stays fixed while the content column scrolls (desktop only;
+ *    the mobile drawer keeps its own fixed behaviour from styles.css).
+ * 2) Active tabs keep their active look while hovered (no light-on-light).
+ * 3) Switches: green when on, grey when off. */
+
+/* 1) Fixed sidebar ------------------------------------------------------- */
+@media (min-width: 701px) {
+  .admin > aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    align-self: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* 2) Active tab stays readable on hover --------------------------------- */
+:is(
+    .pw-nav-tab,
+    .tab,
+    .seg-tabs button,
+    .settings-tabs button,
+    .reference-tabs button,
+    .tp-options button,
+    .stf-options button,
+    .pw-seg-btn,
+    .lbl-bc-seg button,
+    [role='tab']
+  ):is(.is-active, .active, [aria-selected='true'], [aria-current='true']):hover:not(:disabled) {
+  background: var(--sv-primary) !important;
+  border-color: var(--sv-primary) !important;
+  color: var(--sv-primary-fg) !important;
+  box-shadow: none;
+}
+:is(
+    .pw-nav-tab,
+    .tab,
+    .seg-tabs button,
+    .settings-tabs button,
+    .reference-tabs button,
+    .tp-options button,
+    .stf-options button,
+    .pw-seg-btn,
+    .lbl-bc-seg button,
+    [role='tab']
+  ):is(.is-active, .active, [aria-selected='true'], [aria-current='true']):hover:not(:disabled) :is(b, small, span, strong, .pw-nav-count) {
+  color: inherit !important;
+  opacity: 0.9;
+}
+
+/* 3) Switches: green = on, grey = off ----------------------------------- */
+:root {
+  --sv-switch-on: #16a34a;
+  --sv-switch-off: #9aa3af;
+  --sv-switch-thumb: #ffffff;
+}
+[data-theme='dark'] {
+  --sv-switch-off: #5d6774;
+}
+
+/* pw-switch (toggle button used across workspaces) */
+.pw-switch .pw-switch-track {
+  background: var(--sv-switch-off) !important;
+  border-color: transparent !important;
+}
+.pw-switch .pw-switch-track i {
+  background: var(--sv-switch-thumb) !important;
+}
+.pw-switch.is-on .pw-switch-track {
+  background: var(--sv-switch-on) !important;
+}
+.pw-switch.is-on {
+  color: var(--sv-switch-on) !important;
+}
+.pw-switch:not(.is-on) {
+  color: var(--sv-text-2);
+}
+.pw-switch.is-on .pw-switch-label {
+  color: var(--sv-switch-on);
+}
+
+/* native checkbox rendered as a switch (.switch-row) */
+.switch-row input[type='checkbox'] {
+  background: var(--sv-switch-off) !important;
+  border-color: transparent !important;
+}
+.switch-row input[type='checkbox']::after {
+  background: var(--sv-switch-thumb) !important;
+}
+.switch-row input[type='checkbox']:checked {
+  background: var(--sv-switch-on) !important;
+  border-color: transparent !important;
+}
+.switch-row input[type='checkbox']:checked::after {
+  background: var(--sv-switch-thumb) !important;
+}
+
+/* plain checkboxes inside switch cards use the same green */
+.settings-workspace .sw-switch-card input[type='checkbox'] {
+  accent-color: var(--sv-switch-on);
+}
