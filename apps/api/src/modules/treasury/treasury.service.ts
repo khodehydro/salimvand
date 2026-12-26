@@ -177,11 +177,16 @@ export class TreasuryService {
           updatedById: actor.userId ?? null,
         },
       });
+      // Callers pass an entry UUID (kept) or a calendar date for
+      // opening-balance/daily-closing writes. AuditLog.entityId is @db.Uuid,
+      // so writeAudit stores null for the date form instead of letting
+      // Prisma fail with P2023 and roll back the setting upsert above; the
+      // settings-key fallback that used to sit here had the same defect.
       await writeAudit(tx, {
         userId: actor.userId,
         action,
         entityType: 'treasury',
-        entityId: entityId ?? TREASURY_SETTING_KEY,
+        entityId,
         before,
         after,
         ip: actor.ip,

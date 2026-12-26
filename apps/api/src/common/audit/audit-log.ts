@@ -44,15 +44,35 @@ export function jsonSafe(value: unknown): unknown {
 const syncActionFor = (action: string): 'created' | 'updated' =>
   action === 'create' ? 'created' : 'updated';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Value allowed into an `@db.Uuid` audit column (`userId` / `entityId`).
+ * Aggregate operations have no entity row to point at — bulk reprices passed
+ * the marker `'bulk'`, backup imports `'import'`, treasury writes a settings
+ * key or a calendar date — and Prisma/Postgres rejects any non-UUID with
+ * P2023 ("Error creating UUID … found `u` at 2" for `'bulk'`). Inside the
+ * caller's transaction that failure rolled the whole operation back, so the
+ * bulk price change updated nothing at all. Only a real UUID reaches the
+ * audit columns; anything else becomes null (the detail still lives in
+ * before/after). The sync channel is unaffected: `SyncChange.entityId` is a
+ * VarChar, so it keeps receiving the raw id below.
+ */
+export function uuidColumnValue(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return UUID_RE.test(trimmed) ? trimmed : null;
+}
+
 export async function writeAudit(tx: Prisma.TransactionClient, input: AuditInput): Promise<void> {
   // Some isolated service tests use a deliberately minimal transaction double.
   if (!tx.auditLog?.create) return;
   await tx.auditLog.create({
     data: {
-      userId: input.userId,
+      userId: uuidColumnValue(input.userId),
       action: input.action,
       entityType: input.entityType,
-      entityId: input.entityId,
+      entityId: uuidColumnValue(input.entityId),
       before: input.before as never,
       after: input.after as never,
       ip: input.ip,

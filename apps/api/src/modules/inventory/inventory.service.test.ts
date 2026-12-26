@@ -408,9 +408,7 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
     }));
     const historyCreate = vi.fn();
     (prisma as unknown as Record<string, unknown>).inventoryItem = { findMany, update };
-    (prisma as unknown as Record<string, unknown>).inventoryPriceHistory = {
-      create: historyCreate,
-    };
+    (prisma as unknown as Record<string, unknown>).inventoryPriceHistory = { create: historyCreate };
     const result = await service.bulkUpdatePrices({
       brandId: '33333333-3333-4333-8333-333333333333',
       salePercent: 10,
@@ -431,6 +429,41 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
     });
     const firstUpdate = update.mock.calls[0][0] as { data: Record<string, unknown> };
     expect(firstUpdate.data.priceUpdatedAt).toBeInstanceOf(Date);
+  });
+
+  it('completes a bulk reprice when a real audit delegate is present (P2023 regression)', async () => {
+    // The other bulk tests run with no auditLog delegate, so writeAudit
+    // no-ops — exactly how entityId 'bulk' reached production undetected
+    // and failed with "Error creating UUID … found `u` at 2", rolling back
+    // the whole run. With auditLog present the run must still succeed and
+    // the audit row must carry a null (UUID-column-safe) entityId.
+    const { service, prisma } = makeService();
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([{ id: 'i1', purchasePrice: 1000000n, salePrice: 1200000n }]);
+    const update = vi.fn().mockImplementation(async ({ data }) => ({ id: 'i1', ...data }));
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const client = prisma as unknown as Record<string, unknown>;
+    client.inventoryItem = { findMany, update };
+    client.inventoryPriceHistory = { create: vi.fn() };
+    client.auditLog = { create: auditCreate };
+    client.syncChange = { create: vi.fn().mockResolvedValue({}), deleteMany: vi.fn() };
+
+    const result = await service.bulkUpdatePrices({ salePercent: 10 });
+
+    expect(result.data).toMatchObject({ updated: 1, totalMatched: 1 });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(auditCreate).toHaveBeenCalledTimes(1);
+    const auditData = auditCreate.mock.calls[0][0].data as {
+      action: string;
+      entityType: string;
+      entityId: unknown;
+      after: { updated: number };
+    };
+    expect(auditData.action).toBe('bulk_price_update');
+    expect(auditData.entityType).toBe('inventory_bulk_price');
+    expect(auditData.entityId).toBeNull();
+    expect(auditData.after.updated).toBe(1);
   });
 
   it('applies fixed-amount decrease and increase on both sale and purchase prices and respects scope', async () => {

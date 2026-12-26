@@ -563,11 +563,16 @@ export class InventoryService {
       }
 
       if (updatedCount > 0) {
+        // No entityId on purpose: a bulk run has no single entity row, and
+        // AuditLog.entityId is a @db.Uuid column — the old marker id 'bulk'
+        // made Prisma fail the INSERT with P2023 and roll back every price
+        // update in this transaction. writeAudit also guards the column, but
+        // aggregate writes should not pass a fake id in the first place; the
+        // run detail is in `after`.
         await writeAudit(db as Prisma.TransactionClient, {
           userId,
           action: 'bulk_price_update',
           entityType: 'inventory_bulk_price',
-          entityId: 'bulk',
           after: {
             updated: updatedCount,
             unchanged: unchangedCount,

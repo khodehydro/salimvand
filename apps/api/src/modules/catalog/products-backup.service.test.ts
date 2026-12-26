@@ -560,6 +560,9 @@ describe('ProductsBackupService', () => {
     // Android sync change + one audit entry for the whole import.
     expect(db.syncChanges.filter((s) => s.entityType === 'product')).toHaveLength(2);
     expect(db.auditLogs).toHaveLength(1);
+    // Aggregate import audit has no entity row: AuditLog.entityId is @db.Uuid,
+    // so it must be null here, never the old marker id 'import' (P2023).
+    expect(db.auditLogs[0].entityId ?? null).toBeNull();
   });
 
   it('import never deletes and repairs damaged rows (upsert by code)', async () => {

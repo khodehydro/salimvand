@@ -127,6 +127,26 @@ describe('TreasuryService', () => {
     expect(close.data.difference).toBe(29_500_000 - close.data.expectedCash);
   });
 
+  it('audits date-keyed store writes with a null entityId instead of a non-UUID (P2023 regression)', async () => {
+    // Opening-balance and daily-closing writes pass a calendar date as the
+    // audit entityId. AuditLog.entityId is @db.Uuid, so that value (and the
+    // old 'treasury.cashbox.v1' fallback) must never reach the audit INSERT —
+    // inside writeStore's transaction it would roll back the setting upsert.
+    const { prisma, auditLogs } = createMockPrisma();
+    const service = new TreasuryService(prisma as never);
+    const actor = { userId: '11111111-2222-4333-8444-555555555555', userName: 'مدیر' };
+
+    await service.setOpeningBalance({ date: '2026-12-01', amount: '۱۰٬۰۰۰٬۰۰۰' }, actor);
+    await service.saveDailyClosing({ date: '2026-12-06', countedCash: '1000' }, actor);
+
+    const calls = auditLogs as Array<{ data: { action: string; entityId: unknown } }>;
+    expect(calls.map((c) => c.data.action)).toEqual([
+      'set_cashbox_opening_balance',
+      'close_cashbox_day',
+    ]);
+    expect(calls.every((c) => c.data.entityId === null)).toBe(true);
+  });
+
   it('updates, deletes entries, exports CSV, and validates inputs', async () => {
     const { prisma } = createMockPrisma();
     const service = new TreasuryService(prisma as never);

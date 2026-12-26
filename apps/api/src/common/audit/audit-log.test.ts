@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { writeAudit, writeSyncChange, jsonSafe } from './audit-log';
+import { writeAudit, writeSyncChange, jsonSafe, uuidColumnValue } from './audit-log';
 
 type ChangeRow = {
   entityType: string;
@@ -97,6 +97,57 @@ describe('writeAudit sync publication', () => {
       nested: { salePrice: '20' },
     });
     expect(jsonSafe({ a: 1n })).toEqual({ a: '1' });
+  });
+
+  it('accepts only real UUIDs into the @db.Uuid audit columns (P2023 regression)', () => {
+    const uuid = '11111111-2222-4333-8444-555555555555';
+    expect(uuidColumnValue(uuid)).toBe(uuid);
+    expect(uuidColumnValue(` ${uuid} `)).toBe(uuid);
+    expect(uuidColumnValue('bulk')).toBeNull();
+    expect(uuidColumnValue('import')).toBeNull();
+    expect(uuidColumnValue('treasury.cashbox.v1')).toBeNull();
+    expect(uuidColumnValue('2026-12-01')).toBeNull();
+    expect(uuidColumnValue(undefined)).toBeNull();
+    expect(uuidColumnValue(null)).toBeNull();
+    expect(uuidColumnValue('')).toBeNull();
+  });
+
+  it('never sends a non-UUID entityId/userId to AuditLog, but the sync channel keeps the raw id', async () => {
+    // Regression: the bulk-price audit passed entityId 'bulk', Prisma failed
+    // the INSERT with P2023 ("found `u` at 2") and the surrounding
+    // transaction rolled back every price update. Real (non-mocked) audit
+    // delegates must therefore only ever receive UUID-or-null here.
+    const { tx, auditRows, changeRows } = makeTx();
+    await writeAudit(tx as never, {
+      userId: 'u1',
+      action: 'bulk_price_update',
+      entityType: 'inventory_bulk_price',
+      entityId: 'bulk',
+      after: { updated: 3 },
+    });
+    expect(auditRows).toEqual([
+      expect.objectContaining({
+        action: 'bulk_price_update',
+        entityType: 'inventory_bulk_price',
+        entityId: null,
+        userId: null,
+      }),
+    ]);
+    // SyncChange.entityId is a VarChar: the raw marker still identifies the
+    // (single, compacted) invalidation row.
+    expect(changeRows).toEqual([
+      { entityType: 'inventory_bulk_price', entityId: 'bulk', action: 'bulk_price_update' },
+    ]);
+
+    const uuid = '11111111-2222-4333-8444-555555555555';
+    await writeAudit(tx as never, {
+      userId: uuid,
+      action: 'update',
+      entityType: 'inventory_bulk_price',
+      entityId: uuid,
+      after: { updated: 1 },
+    });
+    expect(auditRows[1]).toEqual(expect.objectContaining({ userId: uuid, entityId: uuid }));
   });
 
   it('tolerates minimal transaction doubles without audit or sync delegates', async () => {

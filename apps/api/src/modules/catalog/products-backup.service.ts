@@ -936,14 +936,17 @@ export class ProductsBackupService {
     // would flood the trail for a full-catalog restore. entityType stays
     // OUTSIDE the sync-payload allowlist on purpose: a 'product' audit would
     // inject a fake product row (id “products-backup-import”) into every
-    // Android device's cache through the sync channel.
+    // Android device's cache through the sync channel. No entityId: this is
+    // an aggregate write and AuditLog.entityId is @db.Uuid — the old marker
+    // 'import' failed that INSERT with P2023 (silently swallowed by the
+    // catch below, so the import itself survived but its audit row never
+    // landed). writeAudit guards the column too (see uuidColumnValue).
     await this.prisma
       .$transaction(async (tx) => {
         await writeAudit(tx, {
           userId,
           action: 'import',
           entityType: 'products-backup',
-          entityId: 'import',
           after: {
             productsCreated: summary.productsCreated,
             productsUpdated: summary.productsUpdated,
