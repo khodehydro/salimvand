@@ -4,6 +4,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpException,
+  InternalServerErrorException,
   Optional,
   Param,
   Patch,
@@ -32,6 +34,37 @@ import {
   TransferInventoryDto,
   UpdateInventoryItemDto,
 } from './inventory.dto';
+
+/**
+ * Bulk price endpoints only: an unexpected (non-HTTP) failure is re-thrown as a
+ * 500 whose message names the error type and its first line. The generic
+ * «خطای داخلی سرور» gave operators nothing to act on. The full error is still
+ * logged server-side.
+ */
+export async function guardBulkPrice<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    console.error('bulk-price failure', error);
+    const err = (typeof error === 'object' && error !== null ? error : {}) as {
+      name?: unknown;
+      code?: unknown;
+      message?: unknown;
+    };
+    const type = [err.code, err.name].filter((v) => typeof v === 'string').join(' ') || 'Error';
+    const lastLine =
+      String(err.message ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .pop() ?? '';
+    throw new InternalServerErrorException({
+      code: 'BULK_PRICE_FAILED',
+      message: `تغییر گروهی قیمت ناموفق بود (${type.slice(0, 80)}): ${lastLine.slice(0, 160)}`.trim(),
+    });
+  }
+}
 
 function parseRule(raw: unknown): BulkPriceRuleInput | null | undefined {
   if (raw === undefined) return undefined;
@@ -115,13 +148,15 @@ export class InventoryController {
   @Post('bulk-prices/preview') @Roles('manager', 'warehouse') previewBulkPrices(
     @Body() body: Record<string, unknown>,
   ) {
-    return this.inventory.previewBulkPrices(parseBulkPriceBody(body));
+    return guardBulkPrice(() => this.inventory.previewBulkPrices(parseBulkPriceBody(body)));
   }
   @Post('bulk-prices') @Roles('manager', 'warehouse') bulkPrices(
     @Body() body: Record<string, unknown>,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.inventory.bulkUpdatePrices(parseBulkPriceBody(body), request?.user?.id);
+    return guardBulkPrice(() =>
+      this.inventory.bulkUpdatePrices(parseBulkPriceBody(body), request?.user?.id),
+    );
   }
   @Post('items') create(
     @Body() body: CreateInventoryItemDto,
