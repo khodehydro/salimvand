@@ -23,6 +23,9 @@ export type StockMutation = {
   operationId?: string;
 };
 
+/** Interactive-transaction budget for bulk price runs (ms). */
+export const BULK_PRICE_TX_OPTIONS = { timeout: 120_000, maxWait: 10_000 } as const;
+
 @Injectable()
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -587,9 +590,13 @@ export class InventoryService {
       };
     };
 
+    // A bulk reprice touches every matched line (update + history + sync rows),
+    // so on a large catalogue it runs well past Prisma's default 5 s interactive
+    // transaction timeout. That timeout rolled the whole run back and surfaced
+    // as a generic «خطای داخلی سرور». Give it room; the run stays atomic.
     const result =
       typeof this.prisma.$transaction === 'function'
-        ? await this.prisma.$transaction((tx) => runInTransaction(tx))
+        ? await this.prisma.$transaction((tx) => runInTransaction(tx), BULK_PRICE_TX_OPTIONS)
         : await runInTransaction(this.prisma);
     return { ok: true, data: result };
   }

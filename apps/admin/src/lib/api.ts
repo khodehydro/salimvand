@@ -69,10 +69,14 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
     localStorage.removeItem('salimvand.accessToken');
   }
   const body = await responseBody<T>(response);
-  if (!response.ok)
-    throw new Error(
-      body.error?.message ?? (response.status >= 500 ? CONNECTION_ERROR : 'خطا در ارتباط با سرور'),
-    );
+  if (!response.ok) {
+    const message =
+      body.error?.message ?? (response.status >= 500 ? CONNECTION_ERROR : 'خطا در ارتباط با سرور');
+    // Server faults carry a short diagnostic code (e.g. a Prisma error code);
+    // show it so the operator can report the exact cause.
+    const detail = (body as { error?: { detail?: string } }).error?.detail;
+    throw new Error(response.status >= 500 && detail ? `${message} (کد: ${detail})` : message);
+  }
   return body;
 }
 

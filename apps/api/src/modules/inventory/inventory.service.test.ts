@@ -383,6 +383,19 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
     });
   });
 
+  it('runs a bulk reprice with a transaction budget longer than the 5 s default', async () => {
+    const { service, prisma } = makeService();
+    (prisma as unknown as Record<string, unknown>).inventoryItem = {
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
+    };
+    const txSpy = (prisma as unknown as { $transaction: ReturnType<typeof vi.fn> }).$transaction;
+    await service.bulkUpdatePrices({
+      sale: { mode: 'percent', direction: 'increase', value: 10 },
+    });
+    expect(txSpy).toHaveBeenCalledWith(expect.any(Function), { timeout: 120_000, maxWait: 10_000 });
+  });
+
   it('records a bulk reprice per item with source=bulk', async () => {
     const { service, prisma } = makeService();
     const findMany = vi.fn().mockResolvedValue([
