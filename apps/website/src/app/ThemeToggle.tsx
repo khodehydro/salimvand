@@ -5,6 +5,24 @@ import { UiIcon } from './UiIcon';
 
 const STORAGE_KEY = 'salimvand.theme';
 
+/** Reads the saved skin; null when storage is unavailable or holds no choice. */
+function readStoredTheme(): 'light' | 'dark' | null {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === 'dark' || stored === 'light' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredTheme(next: 'light' | 'dark') {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    /* Storage blocked: the choice still applies for this visit. */
+  }
+}
+
 /**
  * Theme switch for the public site. The initial value comes from the inline
  * bootstrap script in `layout.tsx` so the first paint already has the right
@@ -15,15 +33,16 @@ export function ThemeToggle() {
 
   useEffect(() => {
     // Light is the store default; only an explicit choice switches the skin.
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    setTheme(stored === 'dark' || stored === 'light' ? stored : 'light');
+    // Storage can be blocked (in-app browsers, strict privacy modes). A throw
+    // here would unmount the whole page, so fall back to the default instead.
+    setTheme(readStoredTheme() ?? 'light');
   }, []);
 
   const toggle = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    window.localStorage.setItem(STORAGE_KEY, next);
+    writeStoredTheme(next);
   };
 
   return (

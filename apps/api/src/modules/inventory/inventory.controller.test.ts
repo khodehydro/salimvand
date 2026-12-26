@@ -97,7 +97,7 @@ describe('InventoryController', () => {
     const bulkUpdatePrices = vi.fn(async () => ({ ok: true, data: { updated: 3 } }));
     const controller = new InventoryController({ previewBulkPrices, bulkUpdatePrices } as never);
     const payload = {
-      itemIds: ['i1', 'i2'],
+      itemIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
       sale: { mode: 'fixed', direction: 'decrease', value: '۲۰۰٬۰۰۰', roundTo: '۱۰۰۰' },
       purchase: { mode: 'percent', direction: 'increase', value: 5 },
       inStockOnly: true,
@@ -105,7 +105,7 @@ describe('InventoryController', () => {
     await controller.previewBulkPrices(payload);
     await controller.bulkPrices(payload, request);
     expect(previewBulkPrices).toHaveBeenCalledWith({
-      itemIds: ['i1', 'i2'],
+      itemIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
       productIds: undefined,
       brandId: undefined,
       categoryId: undefined,
@@ -120,6 +120,6 @@ describe('InventoryController', () => {
       purchasePercent: undefined,
       roundTo: undefined,
     });
-    expect(bulkUpdatePrices).toHaveBeenCalledWith(expect.objectContaining({ itemIds: ['i1', 'i2'] }), 'user-1');
+    expect(bulkUpdatePrices).toHaveBeenCalledWith(expect.objectContaining({ itemIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'] }), 'user-1');
   });
 });

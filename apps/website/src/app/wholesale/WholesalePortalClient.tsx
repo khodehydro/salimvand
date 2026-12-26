@@ -77,16 +77,22 @@ export function WholesalePortalClient() {
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<{ number: string; total: string; whatsappUrl: string; baleUrl: string } | null>(null);
 
   useEffect(() => {
-    const savedToken = localStorage.getItem('salimvand.wholesale.token');
-    const savedPartner = localStorage.getItem('salimvand.wholesale.partner');
-    if (savedToken && savedPartner) {
-      try {
-        setToken(savedToken);
-        setPartner(JSON.parse(savedPartner) as PartnerProfile);
-      } catch {
-        localStorage.removeItem('salimvand.wholesale.token');
-        localStorage.removeItem('salimvand.wholesale.partner');
+    // Storage may be blocked (in-app browsers); an uncaught error here would
+    // take the whole portal down, so treat it as "not signed in".
+    try {
+      const savedToken = localStorage.getItem('salimvand.wholesale.token');
+      const savedPartner = localStorage.getItem('salimvand.wholesale.partner');
+      if (savedToken && savedPartner) {
+        try {
+          setToken(savedToken);
+          setPartner(JSON.parse(savedPartner) as PartnerProfile);
+        } catch {
+          localStorage.removeItem('salimvand.wholesale.token');
+          localStorage.removeItem('salimvand.wholesale.partner');
+        }
       }
+    } catch {
+      /* Storage unavailable: start signed out. */
     }
   }, []);
 

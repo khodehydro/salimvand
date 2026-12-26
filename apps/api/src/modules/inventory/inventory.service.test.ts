@@ -412,7 +412,7 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
       create: historyCreate,
     };
     const result = await service.bulkUpdatePrices({
-      brandId: 'b1',
+      brandId: '33333333-3333-4333-8333-333333333333',
       salePercent: 10,
       roundTo: 1000,
     });
@@ -475,7 +475,7 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
     (prisma as unknown as Record<string, unknown>).inventoryPriceHistory = { create: historyCreate };
 
     const preview = await service.previewBulkPrices({
-      itemIds: ['i1', 'i2'],
+      itemIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
       sale: { mode: 'fixed', direction: 'decrease', value: 200000 },
       purchase: { mode: 'fixed', direction: 'increase', value: 100000, skipZeroPrices: true },
     });
@@ -495,7 +495,7 @@ describe('InventoryService.updateMetadata (offline command inventory.update_meta
 
     const applied = await service.bulkUpdatePrices(
       {
-        itemIds: ['i1', 'i2'],
+        itemIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
         sale: { mode: 'fixed', direction: 'decrease', value: 200000 },
         purchase: { mode: 'fixed', direction: 'increase', value: 100000, skipZeroPrices: true },
       },

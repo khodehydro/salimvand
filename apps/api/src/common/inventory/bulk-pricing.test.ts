@@ -122,7 +122,7 @@ describe('bulk-pricing', () => {
 
   it('normalizes Persian digits, rules, and legacy percent inputs', () => {
     const plan = normalizeBulkPricePlan({
-      brandId: 'b-1',
+      brandId: '11111111-1111-4111-8111-111111111111',
       sale: { mode: 'percent', direction: 'increase', value: '۱۲٫۵', roundTo: '۱۰۰۰' },
       purchase: { mode: 'fixed', direction: 'decrease', value: '۲۰۰٬۰۰۰' },
     });
@@ -140,7 +140,7 @@ describe('bulk-pricing', () => {
       roundTo: 0,
       skipZeroPrices: false,
     });
-    expect(plan.scope.brandId).toBe('b-1');
+    expect(plan.scope.brandId).toBe('11111111-1111-4111-8111-111111111111');
 
     const legacy = normalizeBulkPricePlan({ salePercent: -5, roundTo: 1000 });
     expect(legacy.sale).toMatchObject({
@@ -163,5 +163,14 @@ describe('bulk-pricing', () => {
         sale: { mode: 'fixed', direction: 'increase', value: 0 },
       }),
     ).toThrow(/بزرگ‌تر از صفر/);
+  });
+
+  it('rejects a malformed scope id with the field name instead of letting Prisma fail', () => {
+    expect(() =>
+      normalizeBulkPricePlan({
+        productIds: ['11111111-1111-4111-8111-111111111111', 'not-a-uuid'],
+        sale: { mode: 'percent', direction: 'increase', value: 5 },
+      }),
+    ).toThrow('شناسهٔ نامعتبر در محصولات انتخابی: «not-a-uuid»');
   });
 });

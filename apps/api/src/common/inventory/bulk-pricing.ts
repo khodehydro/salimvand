@@ -173,6 +173,20 @@ function ruleFromLegacyPercent(
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Every scope id is a Postgres UUID column. A malformed value reaches Prisma
+ * as a filter and fails the whole query (P2023), which surfaced as a generic
+ * server error. Reject it here with the field and the offending value.
+ */
+function assertUuid(value: string, field: string): string {
+  if (!UUID_RE.test(value)) {
+    throw new BadRequestException(`شناسهٔ نامعتبر در ${field}: «${value.slice(0, 40)}»`);
+  }
+  return value;
+}
+
 export function normalizeBulkPricePlan(input: BulkPriceInput): NormalizedBulkPricePlan {
   const fallbackRoundTo = input.roundTo;
 
@@ -189,11 +203,19 @@ export function normalizeBulkPricePlan(input: BulkPriceInput): NormalizedBulkPri
   }
 
   const itemIds = Array.isArray(input.itemIds)
-    ? [...new Set(input.itemIds.map((id) => String(id).trim()).filter(Boolean))]
+    ? [...new Set(input.itemIds.map((id) => String(id).trim()).filter(Boolean))].map((id) =>
+        assertUuid(id, 'اقلام انتخابی'),
+      )
     : [];
   const productIds = Array.isArray(input.productIds)
-    ? [...new Set(input.productIds.map((id) => String(id).trim()).filter(Boolean))]
+    ? [...new Set(input.productIds.map((id) => String(id).trim()).filter(Boolean))].map((id) =>
+        assertUuid(id, 'محصولات انتخابی'),
+      )
     : [];
+  const optionalUuid = (value: string | undefined, field: string) => {
+    const trimmed = value?.trim();
+    return trimmed ? assertUuid(trimmed, field) : null;
+  };
 
   return {
     sale,
@@ -201,10 +223,10 @@ export function normalizeBulkPricePlan(input: BulkPriceInput): NormalizedBulkPri
     scope: {
       itemIds,
       productIds,
-      brandId: input.brandId?.trim() || null,
-      categoryId: input.categoryId?.trim() || null,
-      supplierId: input.supplierId?.trim() || null,
-      vehicleModelId: input.vehicleModelId?.trim() || null,
+      brandId: optionalUuid(input.brandId, 'برند'),
+      categoryId: optionalUuid(input.categoryId, 'دسته‌بندی'),
+      supplierId: optionalUuid(input.supplierId, 'تأمین‌کننده'),
+      vehicleModelId: optionalUuid(input.vehicleModelId, 'مدل خودرو'),
       search: input.search?.trim() || null,
       activeOnly: input.activeOnly !== false,
       inStockOnly: Boolean(input.inStockOnly),
