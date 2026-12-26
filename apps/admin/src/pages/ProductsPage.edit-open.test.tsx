@@ -179,6 +179,11 @@ describe('ProductsPage edit button', () => {
     render(<ProductsPage />);
 
     expect(await screen.findByText('لنت جلو پژو ۲۰۶')).toBeTruthy();
+    // Level-1 pills are the COLLAPSED summary (the expanded subtable carries
+    // the same values per line, so both showing at once was pure clutter):
+    // collapse the row first, then every number the operator cares about
+    // for a brand-less line is right on the product row.
+    fireEvent.click(screen.getByRole('button', { name: /قلم انبار/ }));
     // Every number the operator cares about, at level 1, for a brand-less line.
     expect(screen.getAllByText('بدون برند').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/خرید/).length).toBeGreaterThan(0);

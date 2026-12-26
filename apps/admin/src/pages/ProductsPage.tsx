@@ -1125,7 +1125,11 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                         </div>
                       </div>
 
-                      {items.length > 0 && (
+                      {/* Collapsed-only per-line summary: when the subtable
+                          below is expanded it already carries every value
+                          these pills repeat (brand, buy/sale, qty, shelf),
+                          so showing both side by side is pure clutter. */}
+                      {items.length > 0 && collapsed && (
                         <div className="pw-line-pills">
                           {items.map((entry) => (
                             <span
@@ -1247,81 +1251,90 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                     </div>
 
                     <div className="pw-actions-cell" role="cell" data-label="عملیات">
-                      <PwButton
-                        variant="secondary"
-                        size="xs"
-                        icon="edit"
-                        onClick={() => openEditor(product.id)}
-                      >
-                        ویرایش
-                      </PwButton>
-                      {items.length > 0 && (
+                      {/* Fixed two-group layout (styles.css): primary actions
+                          on the first row, secondary + icon actions on the
+                          second — every button keeps the same slot on every
+                          card instead of wrapping wherever widths land. */}
+                      <div className="pw-actions-group">
                         <PwButton
                           variant="secondary"
                           size="xs"
-                          icon="clipboard"
-                          aria-label="کارت قلم"
-                          title={
-                            items.length > 1
-                              ? 'کارت قلم — برای قلم‌های دیگر، روی همان ردیف در جدول قلم‌ها کلیک کنید'
-                              : 'کارت قلم — تاریخچه، ورود کالا، انتقال قفسه'
-                          }
-                          onClick={() => openLineCard(product, items[0])}
+                          icon="edit"
+                          onClick={() => openEditor(product.id)}
                         >
-                          کارت قلم
+                          ویرایش
                         </PwButton>
-                      )}
-                      <PwButton
-                        variant="secondary"
-                        size="xs"
-                        icon="barcode"
-                        title="ساخت برچسب برای این محصول"
-                        onClick={() => {
-                          window.location.hash = hashForPage('labels', { product: product.id });
-                        }}
-                      >
-                        برچسب
-                      </PwButton>
-                      {canManageCatalog && (
-                        <PwButton
-                          variant="secondary"
-                          size="xs"
-                          icon="send"
-                          aria-label="انتشار در کانال"
-                          title="انتشار آگهی این محصول در کانال‌های تلگرام و بله"
-                          onClick={() => void publishToChannels(product)}
-                        >
-                          انتشار
-                        </PwButton>
-                      )}
-                      <a
-                        className="pw-icon-btn pw-icon-btn--xs"
-                        href={`${publicSiteUrl}/product/${encodeURIComponent(product.slug)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="مشاهده در سایت عمومی"
-                        title="مشاهده در سایت عمومی"
-                      >
-                        <PwIcon name="eye" size={13} />
-                      </a>
-                      {canManageCatalog && (
-                        <PwIconButton
-                          icon="trash"
-                          label={`حذف ${product.name}`}
-                          tone="danger"
-                          size="xs"
-                          onClick={async () => {
-                            if (!window.confirm('محصول حذف نرم شود؟ از سایت پنهان می‌شود.')) return;
-                            try {
-                              await api(`/products/${product.id}`, { method: 'DELETE' });
-                              setMessage('محصول حذف نرم شد.');
-                              await load();
-                            } catch (error) {
-                              setMessage((error as Error).message);
+                        {items.length > 0 && (
+                          <PwButton
+                            variant="secondary"
+                            size="xs"
+                            icon="clipboard"
+                            aria-label="کارت قلم"
+                            title={
+                              items.length > 1
+                                ? 'کارت قلم — برای قلم‌های دیگر، روی همان ردیف در جدول قلم‌ها کلیک کنید'
+                                : 'کارت قلم — تاریخچه، ورود کالا، انتقال قفسه'
                             }
+                            onClick={() => openLineCard(product, items[0])}
+                          >
+                            کارت قلم
+                          </PwButton>
+                        )}
+                      </div>
+                      <div className="pw-actions-group">
+                        <PwButton
+                          variant="secondary"
+                          size="xs"
+                          icon="barcode"
+                          title="ساخت برچسب برای این محصول"
+                          onClick={() => {
+                            window.location.hash = hashForPage('labels', { product: product.id });
                           }}
-                        />
-                      )}
+                        >
+                          برچسب
+                        </PwButton>
+                        {canManageCatalog && (
+                          <PwButton
+                            variant="secondary"
+                            size="xs"
+                            icon="send"
+                            aria-label="انتشار در کانال"
+                            title="انتشار آگهی این محصول در کانال‌های تلگرام و بله"
+                            onClick={() => void publishToChannels(product)}
+                          >
+                            انتشار
+                          </PwButton>
+                        )}
+                        <a
+                          className="pw-icon-btn pw-icon-btn--xs"
+                          href={`${publicSiteUrl}/product/${encodeURIComponent(product.slug)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="مشاهده در سایت عمومی"
+                          title="مشاهده در سایت عمومی"
+                        >
+                          <PwIcon name="eye" size={13} />
+                        </a>
+                        {canManageCatalog && (
+                          <PwIconButton
+                            icon="trash"
+                            label={`حذف ${product.name}`}
+                            tone="danger"
+                            size="xs"
+                            onClick={async () => {
+                              if (!window.confirm('محصول حذف نرم شود؟ از سایت پنهان می‌شود.'))
+                                return;
+                              try {
+                                await api(`/products/${product.id}`, { method: 'DELETE' });
+                                setMessage('محصول حذف نرم شد.');
+                                await load();
+                              } catch (error) {
+                                setMessage((error as Error).message);
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
 

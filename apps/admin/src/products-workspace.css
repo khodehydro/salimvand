@@ -2581,14 +2581,32 @@
   padding-bottom: 10px;
 }
 
+/* One shared track system for the card header row AND the per-line
+   subtable, so every section keeps the same x-position on every card:
+   checkbox / product-brand / buy / sale / stock / location / actions.
+   The subtable's trailing tracks sum to the main row's (268 + 12 + 124),
+   which puts the per-line موجودی stepper exactly under موجودی کل and the
+   line actions under the product actions. Full-bleed subtable (below)
+   keeps the container widths identical, so the alignment is exact. */
+.products-workspace {
+  --pw-main-cols: 36px minmax(300px, 2fr) 196px 138px 124px 268px;
+  --pw-sub-cols: 36px minmax(300px, 2fr) 132px 162px 124px 136px 120px;
+}
+
 .products-workspace .pw-thead,
 .products-workspace .pw-row {
   display: grid;
-  grid-template-columns:
-    36px minmax(260px, 2.1fr) minmax(145px, 1fr) minmax(130px, 0.8fr) minmax(105px, 0.65fr) minmax(220px, 1.15fr);
+  grid-template-columns: var(--pw-main-cols);
   gap: 12px;
   align-items: center;
   padding: 11px 16px;
+}
+
+/* Cards are top-aligned, never vertically centered: a short cell (toggle,
+   stock) stays at the same height on every card instead of floating at
+   whatever the tallest cell (badges, actions) dictates. */
+.products-workspace .pw-row {
+  align-items: start;
 }
 
 .products-workspace .pw-thead {
@@ -2603,6 +2621,18 @@
 .products-workspace .pw-thead > span:nth-child(4),
 .products-workspace .pw-thead > span:nth-child(5) {
   text-align: center;
+}
+
+/* Optical alignment on wide layouts: with rows top-aligned, nudge the
+   checkbox and the site toggle so their centers line up with the product
+   thumbnail center on every card. */
+@media (min-width: 1021px) {
+  .products-workspace .pw-row > .pw-cell:nth-child(1) {
+    padding-top: 13px;
+  }
+  .products-workspace .pw-row > .pw-cell:nth-child(4) {
+    padding-top: 9px;
+  }
 }
 
 .products-workspace .pw-card {
@@ -2876,30 +2906,48 @@
   color: var(--sv-danger);
 }
 
-/* Unified row actions */
+/* Unified row actions — fixed two-group layout (see ProductsPage markup):
+   primary actions share row 1 equally, secondary + icon actions share
+   row 2. Buttons never wrap mid-row, so slots are identical on every
+   card regardless of role-gated actions (انتشار/حذف). */
 .products-workspace .pw-actions-cell {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.products-workspace .pw-actions-group {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.products-workspace .pw-actions-group .pw-btn {
+  flex: 1 1 0;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.products-workspace .pw-actions-group .pw-icon-btn {
+  flex: 0 0 auto;
 }
 
 /* ── 10) Level 2 Expanded Stock Lines Sub-Table ──────────────────────────── */
 .products-workspace .pw-subtable {
-  /* The stock lines sit inside their own inset frame, one level below the product. */
-  margin: 0 14px 14px;
-  border: 1px solid var(--sv-border);
-  border-radius: 10px;
-  overflow: hidden;
+  /* Full-bleed inside the card (no inset margin): the subtable shares the
+     card's inner width with the main row, so --pw-sub-cols tracks line up
+     exactly with --pw-main-cols (checkbox, stock, actions). The top border
+     and the surface-3 header keep it visually one level below the product. */
+  border-top: 1px solid var(--sv-border);
   background: var(--sv-surface);
 }
 
 .products-workspace .pw-subhead,
 .products-workspace .pw-subrow {
   display: grid;
-  grid-template-columns:
-    30px minmax(145px, 1.15fr) minmax(110px, 0.8fr) minmax(135px, 0.95fr) minmax(120px, 0.8fr) minmax(145px, 1fr) minmax(120px, 0.8fr);
-  gap: 10px;
+  grid-template-columns: var(--pw-sub-cols);
+  gap: 12px;
   align-items: center;
   padding: 8px 16px;
 }
@@ -4502,18 +4550,21 @@
 
 /* ── 14) Responsive Breakpoints ──────────────────────────────────────────── */
 @media (max-width: 1180px) {
+  /* Same shared-track alignment at tablet widths (trailing sums: subtable
+     102+10+110+10+96 = 328 vs main 216+10+96 = 322 — 6px tolerance keeps
+     the location column usable instead of squeezing it further). */
+  .products-workspace {
+    --pw-main-cols: 32px minmax(220px, 1.8fr) 150px 120px 96px 216px;
+    --pw-sub-cols: 32px minmax(220px, 1.8fr) 108px 128px 96px 110px 102px;
+  }
   .products-workspace .pw-thead,
   .products-workspace .pw-row {
-    grid-template-columns:
-      32px minmax(220px, 1.8fr) minmax(130px, 0.9fr) minmax(115px, 0.75fr) minmax(90px, 0.6fr) minmax(185px, 1fr);
     gap: 10px;
     padding: 10px 12px;
   }
   .products-workspace .pw-subhead,
   .products-workspace .pw-subrow {
-    grid-template-columns:
-      28px minmax(130px, 1.1fr) minmax(100px, 0.8fr) minmax(115px, 0.9fr) minmax(105px, 0.75fr) minmax(125px, 0.9fr) minmax(100px, 0.8fr);
-    gap: 8px;
+    gap: 10px;
     padding: 8px 12px;
   }
 }
@@ -4571,6 +4622,11 @@
     grid-column: 1 / -1;
     padding-top: 8px;
     border-top: 1px dashed var(--sv-border);
+  }
+  /* Full-width actions row at tablet: keep buttons at natural width
+     instead of stretching the flex:1 desktop groups across the card. */
+  .products-workspace .pw-actions-group .pw-btn {
+    flex: 0 0 auto;
   }
   .products-workspace .pw-subhead {
     display: none;
