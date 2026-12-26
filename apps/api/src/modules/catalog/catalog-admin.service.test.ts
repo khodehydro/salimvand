@@ -137,6 +137,39 @@ describe('CatalogAdminService', () => {
       }),
     });
   });
+  it('stores only the Aparat video id, whether the operator pasted a share or embed link', async () => {
+    const { service, prisma } = makeService();
+    prisma.product.create.mockResolvedValue({ id: 'p1' });
+    await service.create({
+      name: 'لنت ترمز',
+      categoryId: 'c1',
+      aparatVideoId: 'https://www.aparat.com/v/AbCd12?playlist=3',
+    });
+    expect(prisma.product.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ aparatVideoId: 'AbCd12' }),
+    });
+    await service.create({
+      name: 'لنت ترمز',
+      categoryId: 'c1',
+      aparatVideoId: 'https://www.aparat.com/video/video/embed/videohash/Qw3rTy/vt/frame',
+    });
+    expect(prisma.product.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ aparatVideoId: 'Qw3rTy' }),
+    });
+    await service.create({ name: 'لنت ترمز', categoryId: 'c1', aparatVideoId: '  ' });
+    expect(prisma.product.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ aparatVideoId: null }),
+    });
+  });
+  it('rejects an invalid Aparat link instead of storing a broken embed id', async () => {
+    const { service, prisma } = makeService();
+    prisma.product.findFirst.mockResolvedValue({ id: 'p1' });
+    prisma.product.update.mockResolvedValue({ id: 'p1' });
+    await expect(service.update('p1', { aparatVideoId: 'نه-معتبر!' })).rejects.toThrow(
+      'لینک ویدیوی آپارات معتبر نیست',
+    );
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
   it('rejects an unknown product status instead of writing it', async () => {
     const { service, prisma } = makeService();
     prisma.product.findFirst.mockResolvedValue({ id: 'p1' });

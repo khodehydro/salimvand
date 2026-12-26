@@ -5,6 +5,7 @@ import { formatGroupedPersian, formatPersianNumber } from '@salimvand/shared';
  *  workspace — identical 24×24 grid, 1.75 stroke width, round joins/caps. */
 export type PwIconName =
   | 'plus'
+  | 'play'
   | 'search'
   | 'x'
   | 'chevron-down'
@@ -98,6 +99,7 @@ export type PwIconName =
 
 const ICON_PATHS: Record<PwIconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  play: <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" />,
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

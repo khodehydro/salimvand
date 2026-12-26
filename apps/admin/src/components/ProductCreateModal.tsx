@@ -1,24 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createEan13, formatPersianNumber } from '@salimvand/shared';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createEan13, extractAparatVideoId, formatPersianNumber } from '@salimvand/shared';
 import { FaNumberInput } from './FaNumberInput';
 import { basketLabel, locationLabel } from '../lib/location-label';
 import { api } from '../lib/api';
 import { MediaPicker, type PickerItem } from './MediaPicker';
 import { PwIcon, PwIconButton } from './products-ui';
+import '../product-create-workspace.css';
 
 /**
- * Unified product registration window: catalog entry, inventory item and
- * vehicle compatibility are filled in one place and saved once — registering
- * a product in the warehouse IS registering it in the catalog IS publishing
- * it to the website.
+ * Unified product registration window: catalog entry, inventory item,
+ * vehicle compatibility and the optional Aparat video are filled in one
+ * place and saved once — registering a product in the warehouse IS
+ * registering it in the catalog IS publishing it to the website.
  *
- * Simplified layout (pc-* classes, owned by this file only): one compact
- * card with only the fields an operator touches daily (name, category,
- * brand, quantity, prices, shelf/basket, supplier) and EVERYTHING optional
- * folded into a single «گزینه‌های بیشتر» <details>. The submit is atomic:
- * catalog row + all stock lines go in ONE POST /products call (items[]),
- * so quantity/price/location can never be silently dropped and a failure
- * leaves nothing half-registered.
+ * Layout (pcw-* classes, owned by product-create-workspace.css): a header,
+ * a scrollable body with numbered section cards on the main column and a
+ * live summary aside on wide screens, and a pinned footer with the save
+ * action. The submit is atomic: catalog row + stock lines go in ONE POST
+ * /products call, so a failure leaves nothing half-registered.
  */
 type Option = { id: string; name: string };
 type Location = {
@@ -74,6 +73,54 @@ function lineHasContent(entry: typeof emptyItem): boolean {
   );
 }
 
+const PRICE_DISPLAY_LABEL: Record<string, string> = {
+  inherit: 'مطابق تنظیم سایت',
+  show: 'نمایش قیمت',
+  hide: 'استعلام قیمت',
+};
+
+function Section({
+  step,
+  title,
+  hint,
+  optional = false,
+  children,
+}: {
+  step: number;
+  title: string;
+  hint?: string;
+  optional?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="pcw-section">
+      <header className="pcw-section-head">
+        <span className="pcw-step">{formatPersianNumber(step)}</span>
+        <div className="pcw-section-titles">
+          <h3>
+            {title}
+            {optional && <span className="pcw-badge">اختیاری</span>}
+          </h3>
+          {hint && <p>{hint}</p>}
+        </div>
+      </header>
+      <div className="pcw-section-body">{children}</div>
+    </section>
+  );
+}
+
+function Check({ ok, label, optional = false }: { ok: boolean; label: string; optional?: boolean }) {
+  const state = ok ? 'is-ok' : optional ? 'is-muted' : 'is-todo';
+  return (
+    <li className={`pcw-check ${state}`}>
+      <span className="pcw-check-dot" aria-hidden="true">
+        <PwIcon name={ok ? 'check' : optional ? 'minus' : 'alert'} size={12} />
+      </span>
+      <span>{label}</span>
+    </li>
+  );
+}
+
 export function ProductCreateModal({
   open,
   onClose,
@@ -98,6 +145,7 @@ export function ProductCreateModal({
   const [basic, setBasic] = useState(emptyBasic);
   const [items, setItems] = useState([{ ...emptyItem }]);
   const [suppliers, setSuppliers] = useState<Option[]>(initialSuppliers ?? []);
+  const [aparat, setAparat] = useState('');
 
   useEffect(() => {
     if (initialSuppliers?.length) {
@@ -126,6 +174,7 @@ export function ProductCreateModal({
     setImageUrl(imageUrlList.filter((value) => value !== url).join('\n'));
   const [pickerOpen, setPickerOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const aparatRef = useRef<HTMLInputElement>(null);
 
   const models = useMemo(
     () => vehicles.flatMap((make) => make.models.map((model) => ({ ...model, make: make.name }))),
@@ -149,13 +198,20 @@ export function ProductCreateModal({
     [vehicles, pickModel],
   );
 
-  // Display-only derivations for the optional-sections badge.
+  // Aparat: the operator may paste a share link, an embed link or a bare id.
+  // Only the id is kept; an empty field simply means "no video".
+  const aparatTrimmed = aparat.trim();
+  const aparatId = extractAparatVideoId(aparatTrimmed);
+  const aparatInvalid = aparatTrimmed !== '' && !aparatId;
+
+  // Display-only derivations for the summary aside.
   const validImageUrlList = imageUrlList.filter((url) => /^https:\/\//i.test(url));
   const imageCount = imageFiles.length + selectedImages.length + validImageUrlList.length;
   const filledLines = items.filter(lineHasContent).length;
+  const totalQuantity = items.reduce((sum, entry) => sum + (Number(entry.initialQuantity) || 0), 0);
+  const categoryName = categories.find((category) => category.id === basic.categoryId)?.name ?? '';
 
-  // Object URLs for local file previews are created once per file list (the
-  // old inline URL.createObjectURL leaked a fresh URL on every render) and
+  // Object URLs for local file previews are created once per file list and
   // revoked when the list changes or the modal unmounts.
   const filePreviews = useMemo(
     () => imageFiles.map((file) => ({ file, url: URL.createObjectURL(file) })),
@@ -170,6 +226,9 @@ export function ProductCreateModal({
 
   if (!open) return null;
 
+  const thumb =
+    filePreviews[0]?.url ?? selectedImages[0]?.path ?? validImageUrlList[0] ?? null;
+
   const reset = () => {
     setBasic(emptyBasic);
     setItems([{ ...emptyItem }]);
@@ -181,6 +240,7 @@ export function ProductCreateModal({
     setImageFiles([]);
     setSelectedImages([]);
     setPickerOpen(false);
+    setAparat('');
   };
 
   const submit = async () => {
@@ -191,16 +251,19 @@ export function ProductCreateModal({
       nameRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
+    if (aparatInvalid) {
+      setError('لینک ویدیوی آپارات معتبر نیست. لینک اشتراک (aparat.com/v/…) یا کد embed را وارد کنید.');
+      aparatRef.current?.focus();
+      aparatRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     setBusy(true);
     // Which step failed, if any — the error message tells the operator what
     // was already saved so they do not register the product twice.
     let stage = 'محصول و موجودی';
     try {
       // ONE atomic call: the API creates the catalog row and every stock
-      // line (brand, prices, barcode, shelf/basket, opening quantity and
-      // its ledger entry) inside a single transaction. Nothing is dropped
-      // when برند is left empty — a no-brand stock line is valid — and a
-      // failure here means NOTHING was saved.
+      // line inside a single transaction. A failure here means NOTHING was saved.
       const payloadItems = items.filter(lineHasContent).map((entry, index) => ({
         brandId: entry.brandId || undefined,
         supplierId: entry.supplierId || basic.supplierId || undefined,
@@ -221,6 +284,7 @@ export function ProductCreateModal({
           partNumber: basic.partNumber || null,
           status: basic.status,
           priceDisplay: basic.priceDisplay,
+          aparatVideoId: aparatId || null,
           seoTitle: basic.seoTitle || null,
           seoDescription: basic.seoDescription || null,
           seoKeywords: basic.seoKeywords
@@ -285,41 +349,38 @@ export function ProductCreateModal({
     }
   };
 
-  return (
+  const body = (
     <div
-      className={inline ? 'product-create-inline' : 'modal-backdrop pw-modal-backdrop'}
-      role={inline ? undefined : 'presentation'}
-      onClick={inline ? undefined : onClose}
+      className={inline ? 'pcw pcw--inline' : 'pcw pcw--modal'}
+      role="dialog"
+      aria-modal={inline ? undefined : true}
+      aria-label="ثبت محصول جدید"
+      onClick={(event) => event.stopPropagation()}
     >
-      <div
-        className={
-          inline ? 'product-create-inline-editor pc-shell' : 'editor product-create-modal pc-shell'
-        }
-        role="dialog"
-        aria-modal={inline ? undefined : true}
-        aria-label="ثبت محصول جدید"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="editor-head pc-head">
-          <div className="pc-head-titles">
-            <h2>ثبت محصول جدید</h2>
-            <p>همه‌چیز با یک دکمه ثبت می‌شود؛ فیلدهای اختیاری لازم نیست پر شوند.</p>
-          </div>
-          <PwIconButton icon="x" label="بستن" onClick={onClose} />
-        </header>
+      <header className="pcw-head">
+        <span className="pcw-head-icon" aria-hidden="true">
+          <PwIcon name="package" size={18} />
+        </span>
+        <div className="pcw-head-titles">
+          <h2>ثبت محصول جدید</h2>
+          <p>کاتالوگ، موجودی، قیمت و ویدیو در یک مرحله ثبت می‌شوند.</p>
+        </div>
+        <PwIconButton icon="x" label="بستن" onClick={onClose} />
+      </header>
 
-        <div className="editor-body pc-body">
-          {error && (
-            <div className="pc-error" role="alert">
-              {error}
-            </div>
-          )}
+      {error && (
+        <div className="pcw-alert" role="alert">
+          <PwIcon name="alert" size={16} />
+          <span>{error}</span>
+        </div>
+      )}
 
-          {/* ── کارت اصلی: فقط چیزهایی که هر روز پر می‌شوند ── */}
-          <section className="pc-section">
-            <div className="pc-grid">
-              <label className="pc-s6 is-req">
-                نام محصول
+      <div className="pcw-body">
+        <div className="pcw-main">
+          <Section step={1} title="اطلاعات اصلی" hint="نام و دسته‌بندی برای ثبت لازم است.">
+            <div className="pcw-grid">
+              <label className="pcw-field pcw-s4 is-req">
+                <span>نام محصول</span>
                 <input
                   ref={nameRef}
                   value={basic.name}
@@ -327,8 +388,8 @@ export function ProductCreateModal({
                   placeholder="مثلاً قاب ستون بالای پژو ۲۰۶"
                 />
               </label>
-              <label className="pc-s3 is-req">
-                دسته‌بندی
+              <label className="pcw-field pcw-s2 is-req">
+                <span>دسته‌بندی</span>
                 <select
                   value={basic.categoryId}
                   onChange={(event) => setBasic({ ...basic, categoryId: event.target.value })}
@@ -341,8 +402,8 @@ export function ProductCreateModal({
                   ))}
                 </select>
               </label>
-              <label className="pc-s3">
-                تأمین‌کننده
+              <label className="pcw-field pcw-s3">
+                <span>تأمین‌کننده</span>
                 <select
                   value={basic.supplierId}
                   onChange={(event) => {
@@ -363,28 +424,45 @@ export function ProductCreateModal({
                   ))}
                 </select>
               </label>
+              <label className="pcw-field pcw-s3">
+                <span>وضعیت انتشار</span>
+                <select
+                  value={basic.status}
+                  onChange={(event) => setBasic({ ...basic, status: event.target.value })}
+                >
+                  <option value="active">فعال (روی سایت)</option>
+                  <option value="hidden">مخفی</option>
+                </select>
+              </label>
             </div>
+          </Section>
 
+          <Section
+            step={2}
+            title="موجودی و قیمت"
+            hint="هر قلم می‌تواند برند، قفسه و قیمت جداگانه داشته باشد."
+          >
             {items.map((item, index) => (
-              <div className="pc-item" key={index}>
-                {items.length > 1 && (
-                  <div className="pc-item-head">
-                    <b>قلم {formatPersianNumber(index + 1)}</b>
-                    <span className="pc-item-brand">
-                      {brands.find((brand) => brand.id === item.brandId)?.name ?? 'بدون برند'}
-                    </span>
+              <div className="pcw-item" key={index}>
+                <div className="pcw-item-head">
+                  <span className="pcw-item-title">
+                    {items.length > 1 ? `قلم ${formatPersianNumber(index + 1)}` : 'قلم اصلی'}
+                    <small>{brands.find((brand) => brand.id === item.brandId)?.name ?? 'بدون برند'}</small>
+                  </span>
+                  {items.length > 1 && (
                     <button
                       type="button"
-                      className="pc-item-remove"
+                      className="pcw-link-danger"
                       onClick={() => setItems((current) => current.filter((_, i) => i !== index))}
                     >
-                      حذف
+                      <PwIcon name="trash" size={13} />
+                      <span>حذف قلم</span>
                     </button>
-                  </div>
-                )}
-                <div className="pc-grid">
-                  <label className="pc-s2">
-                    برند
+                  )}
+                </div>
+                <div className="pcw-grid">
+                  <label className="pcw-field pcw-s2">
+                    <span>برند</span>
                     <select
                       value={item.brandId}
                       onChange={(event) => updateItem(index, { brandId: event.target.value })}
@@ -397,8 +475,8 @@ export function ProductCreateModal({
                       ))}
                     </select>
                   </label>
-                  <label className="pc-s2">
-                    تعداد
+                  <label className="pcw-field pcw-s2">
+                    <span>تعداد اولیه</span>
                     <FaNumberInput
                       group={false}
                       value={item.initialQuantity}
@@ -406,22 +484,22 @@ export function ProductCreateModal({
                       placeholder="۰"
                     />
                   </label>
-                  <label className="pc-s2">
-                    قیمت خرید (ریال)
+                  <label className="pcw-field pcw-s2">
+                    <span>قیمت خرید (ریال)</span>
                     <FaNumberInput
                       value={item.purchasePrice}
                       onChange={(plain) => updateItem(index, { purchasePrice: plain })}
                     />
                   </label>
-                  <label className="pc-s2">
-                    قیمت فروش (ریال)
+                  <label className="pcw-field pcw-s2">
+                    <span>قیمت فروش (ریال)</span>
                     <FaNumberInput
                       value={item.salePrice}
                       onChange={(plain) => updateItem(index, { salePrice: plain })}
                     />
                   </label>
-                  <label className="pc-s2">
-                    قفسه
+                  <label className="pcw-field pcw-s2">
+                    <span>قفسه</span>
                     <select
                       value={item.locationId}
                       onChange={(event) =>
@@ -439,8 +517,8 @@ export function ProductCreateModal({
                       ))}
                     </select>
                   </label>
-                  <label className="pc-s2">
-                    سبد (اختیاری)
+                  <label className="pcw-field pcw-s2">
+                    <span>سبد (اختیاری)</span>
                     <select
                       value={item.basketId}
                       disabled={!item.locationId}
@@ -459,312 +537,384 @@ export function ProductCreateModal({
             ))}
             <button
               type="button"
-              className="pc-item-add"
+              className="pcw-add"
               onClick={() => setItems((current) => [...current, { ...emptyItem }])}
             >
-              ＋ این قطعه با برند دیگری هم ثبت شود
+              <PwIcon name="plus" size={14} />
+              <span>افزودن قلم با برند یا قفسهٔ دیگر</span>
             </button>
-          </section>
+          </Section>
 
-          {/* ── همه‌چیز اختیاری در یک جمع‌شونده ── */}
-          <details className="pc-seo">
-            <summary>
-              <span className="pc-seo-title">گزینه‌های بیشتر</span>
-              <small>
-                تصویر، خودروهای سازگار، توضیحات، بارکد و سئو — همه اختیاری
-                {(imageCount > 0 || compat.length > 0) &&
-                  ` — ${[
-                    imageCount ? `${formatPersianNumber(imageCount)} تصویر` : '',
-                    compat.length ? `${formatPersianNumber(compat.length)} خودرو` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}`}
-              </small>
-            </summary>
-            <div className="pc-seo-body">
-            <section className="pc-section">
-              <h3>تصاویر محصول</h3>
-              <div className="pc-image-sources">
-                <label className="pc-image-src">
-                  لینک تصویر
-                  <textarea
-                    dir="ltr"
-                    value={imageUrl}
-                    onChange={(event) => {
-                      setImageUrl(event.target.value);
-                      setImageFiles([]);
-                      setSelectedImages([]);
-                    }}
-                    placeholder="هر لینک https در یک خط"
-                    rows={2}
-                  />
-                </label>
-                <label className="pc-image-src">
-                  آپلود از سیستم
+          <Section
+            step={3}
+            title="ویدیوی محصول"
+            optional
+            hint="لینک ویدیوی آپارات را وارد کنید. اگر ثبت شود، دکمهٔ «پخش ویدیو» روی کارت محصول، صفحهٔ محصول و پست‌های تلگرام و بله نمایش داده می‌شود. ویدیو داخل خود سایت پخش می‌شود."
+          >
+            <div className="pcw-grid">
+              <label className={`pcw-field pcw-s6 ${aparatInvalid ? 'is-invalid' : ''}`}>
+                <span>لینک یا کد ویدیوی آپارات</span>
+                <div className="pcw-input-icon">
+                  <PwIcon name="play" size={14} />
                   <input
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(event) => {
-                      setImageFiles(Array.from(event.target.files ?? []));
-                      setImageUrl('');
-                      setSelectedImages([]);
-                    }}
+                    ref={aparatRef}
+                    dir="ltr"
+                    value={aparat}
+                    onChange={(event) => setAparat(event.target.value)}
+                    placeholder="https://www.aparat.com/v/xxxxx"
+                    aria-invalid={aparatInvalid}
                   />
-                </label>
-                <div className="pc-image-src">
-                  کتابخانهٔ رسانه
-                  <button type="button" className="outline" onClick={() => setPickerOpen(true)}>
-                    انتخاب از رسانه‌ها
-                  </button>
                 </div>
+                <small>
+                  {aparatInvalid
+                    ? 'لینک معتبر نیست. لینک اشتراک آپارات یا کد embed را وارد کنید.'
+                    : aparatId
+                      ? `شناسه ویدیو: ${aparatId}`
+                      : 'خالی بگذارید اگر ویدیویی ندارید.'}
+                </small>
+              </label>
+            </div>
+            {aparatId && (
+              <div className="pcw-video">
+                <iframe
+                  title="پیش‌نمایش ویدیو"
+                  src={`https://www.aparat.com/video/video/embed/videohash/${encodeURIComponent(aparatId)}/vt/frame`}
+                  allowFullScreen
+                />
               </div>
-              {imageCount > 0 && (
-                <div className="pc-previews">
-                  {filePreviews.map((entry) => (
-                    <figure
-                      className="pc-preview"
-                      key={`${entry.file.name}-${entry.file.lastModified}`}
-                    >
-                      <img src={entry.url} alt={entry.file.name} />
-                      <figcaption>{entry.file.name}</figcaption>
-                      <button
-                        type="button"
-                        className="pc-preview-x"
-                        onClick={() =>
-                          setImageFiles((current) =>
-                            current.filter((file) => file !== entry.file),
-                          )
-                        }
-                        aria-label={`حذف ${entry.file.name}`}
-                      >
-                        ×
-                      </button>
-                    </figure>
-                  ))}
-                  {selectedImages.map((image) => (
-                    <figure className="pc-preview" key={image.id}>
-                      <img src={image.path} alt={image.alt ?? basic.name} />
-                      <figcaption>{image.alt ?? 'رسانهٔ انتخاب‌شده'}</figcaption>
-                      <button
-                        type="button"
-                        className="pc-preview-x"
-                        onClick={() =>
-                          setSelectedImages((current) =>
-                            current.filter((entry) => entry.id !== image.id),
-                          )
-                        }
-                        aria-label="حذف تصویر"
-                      >
-                        ×
-                      </button>
-                    </figure>
-                  ))}
-                  {validImageUrlList.map((url) => (
-                    <figure className="pc-preview" key={url}>
-                      <img src={url} alt={basic.name} />
-                      <figcaption>تصویر لینک‌شده</figcaption>
-                      <button
-                        type="button"
-                        className="pc-preview-x"
-                        onClick={() => removeImageUrl(url)}
-                        aria-label="حذف تصویر"
-                      >
-                        ×
-                      </button>
-                    </figure>
-                  ))}
-                </div>
-              )}
-            </section>
+            )}
+          </Section>
 
-            <section className="pc-section">
-              <h3>خودروهای سازگار</h3>
-              <div className="pc-vehicle-picker">
-                <select
-                  aria-label="مدل خودرو"
-                  value={pickModel}
+          <Section step={4} title="تصاویر" optional hint="از لینک، آپلود یا کتابخانهٔ رسانه انتخاب کنید. تصاویر به‌صورت فشرده ذخیره می‌شوند.">
+            <div className="pcw-sources">
+              <label className="pcw-field">
+                <span>لینک تصویر (https)</span>
+                <textarea
+                  dir="ltr"
+                  value={imageUrl}
                   onChange={(event) => {
-                    setPickModel(event.target.value);
-                    setPickTrim('');
+                    setImageUrl(event.target.value);
+                    setImageFiles([]);
+                    setSelectedImages([]);
                   }}
-                >
-                  <option value="">انتخاب مدل خودرو</option>
-                  {models.map((model) => (
-                    <option value={model.id} key={model.id}>
-                      {model.make} {model.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="تیپ خودرو"
-                  value={pickTrim}
-                  disabled={!pickModel || !trims.length}
-                  onChange={(event) => setPickTrim(event.target.value)}
-                >
-                  <option value="">بدون تیزپ (کل مدل)</option>
-                  {trims.map((trim) => (
-                    <option value={trim.id} key={trim.id}>
-                      {trim.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={!pickModel}
-                  onClick={() => {
-                    if (!pickModel) return;
-                    const duplicate = compat.some(
-                      (entry) => entry.modelId === pickModel && entry.trimId === pickTrim,
-                    );
-                    if (!duplicate) setCompat((current) => [...current, { modelId: pickModel, trimId: pickTrim }]);
-                    setPickTrim('');
+                  placeholder="هر لینک در یک خط"
+                  rows={2}
+                />
+              </label>
+              <label className="pcw-field">
+                <span>آپلود از سیستم</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => {
+                    setImageFiles(Array.from(event.target.files ?? []));
+                    setImageUrl('');
+                    setSelectedImages([]);
                   }}
-                >
-                  افزودن
+                />
+              </label>
+              <div className="pcw-field">
+                <span>کتابخانهٔ رسانه</span>
+                <button type="button" className="pcw-btn pcw-btn--ghost" onClick={() => setPickerOpen(true)}>
+                  <PwIcon name="image" size={14} />
+                  <span>انتخاب از رسانه‌ها</span>
                 </button>
               </div>
-              {compat.length > 0 && (
-                <div className="pc-compat-list">
-                  {compat.map((entry, index) => {
-                    const model = models.find((candidate) => candidate.id === entry.modelId);
-                    const trim =
-                      model?.trims.find((candidate) => candidate.id === entry.trimId)?.name ??
-                      'همهٔ تیپ‌ها';
-                    return (
-                      <span
-                        className="pc-compat-chip"
-                        key={`${entry.modelId}-${entry.trimId}-${index}`}
-                      >
-                        <b>
-                          {model?.make} {model?.name}
-                        </b>
-                        <small>{trim}</small>
-                        <button
-                          type="button"
-                          className="pc-compat-x"
-                          onClick={() =>
-                            setCompat((current) => current.filter((_, i) => i !== index))
-                          }
-                          aria-label="حذف خودرو"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            </div>
+            {imageCount > 0 && (
+              <div className="pcw-previews">
+                {filePreviews.map((entry) => (
+                  <figure className="pcw-preview" key={`${entry.file.name}-${entry.file.lastModified}`}>
+                    <img src={entry.url} alt={entry.file.name} />
+                    <figcaption>{entry.file.name}</figcaption>
+                    <PwIconButton
+                      icon="x"
+                      label={`حذف ${entry.file.name}`}
+                      className="pcw-preview-x"
+                      onClick={() =>
+                        setImageFiles((current) => current.filter((file) => file !== entry.file))
+                      }
+                    />
+                  </figure>
+                ))}
+                {selectedImages.map((image) => (
+                  <figure className="pcw-preview" key={image.id}>
+                    <img src={image.path} alt={image.alt ?? basic.name} />
+                    <figcaption>{image.alt ?? 'رسانهٔ انتخاب‌شده'}</figcaption>
+                    <PwIconButton
+                      icon="x"
+                      label="حذف تصویر"
+                      className="pcw-preview-x"
+                      onClick={() =>
+                        setSelectedImages((current) => current.filter((entry) => entry.id !== image.id))
+                      }
+                    />
+                  </figure>
+                ))}
+                {validImageUrlList.map((url) => (
+                  <figure className="pcw-preview" key={url}>
+                    <img src={url} alt={basic.name} />
+                    <figcaption>تصویر لینک‌شده</figcaption>
+                    <PwIconButton
+                      icon="x"
+                      label="حذف تصویر"
+                      className="pcw-preview-x"
+                      onClick={() => removeImageUrl(url)}
+                    />
+                  </figure>
+                ))}
+              </div>
+            )}
+          </Section>
 
-            <section className="pc-section">
-              <h3>جزئیات و سئو</h3>
-              <div className="pc-grid">
-                <label className="pc-s3">
-                  شماره فنی
+          <Section step={5} title="خودروهای سازگار" optional hint="مدل و تیپ‌هایی که این قطعه برای آن‌ها مناسب است.">
+            <div className="pcw-picker">
+              <select
+                aria-label="مدل خودرو"
+                value={pickModel}
+                onChange={(event) => {
+                  setPickModel(event.target.value);
+                  setPickTrim('');
+                }}
+              >
+                <option value="">انتخاب مدل خودرو</option>
+                {models.map((model) => (
+                  <option value={model.id} key={model.id}>
+                    {model.make} {model.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="تیپ خودرو"
+                value={pickTrim}
+                disabled={!pickModel || !trims.length}
+                onChange={(event) => setPickTrim(event.target.value)}
+              >
+                <option value="">همهٔ تیپ‌ها</option>
+                {trims.map((trim) => (
+                  <option value={trim.id} key={trim.id}>
+                    {trim.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="pcw-btn pcw-btn--ghost"
+                disabled={!pickModel}
+                onClick={() => {
+                  if (!pickModel) return;
+                  const duplicate = compat.some(
+                    (entry) => entry.modelId === pickModel && entry.trimId === pickTrim,
+                  );
+                  if (!duplicate) setCompat((current) => [...current, { modelId: pickModel, trimId: pickTrim }]);
+                  setPickTrim('');
+                }}
+              >
+                <PwIcon name="plus" size={14} />
+                <span>افزودن</span>
+              </button>
+            </div>
+            {compat.length > 0 && (
+              <div className="pcw-chips">
+                {compat.map((entry, index) => {
+                  const model = models.find((candidate) => candidate.id === entry.modelId);
+                  const trim =
+                    model?.trims.find((candidate) => candidate.id === entry.trimId)?.name ??
+                    'همهٔ تیپ‌ها';
+                  return (
+                    <span className="pcw-chip" key={`${entry.modelId}-${entry.trimId}-${index}`}>
+                      <b>
+                        {model?.make} {model?.name}
+                      </b>
+                      <small>{trim}</small>
+                      <PwIconButton
+                        icon="x"
+                        label="حذف خودرو"
+                        className="pcw-chip-x"
+                        onClick={() =>
+                          setCompat((current) => current.filter((_, i) => i !== index))
+                        }
+                      />
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </Section>
+
+          <Section step={6} title="جزئیات و سئو" optional hint="اگر خالی بماند، عنوان و توضیح سئو به‌صورت خودکار ساخته می‌شوند.">
+            <div className="pcw-grid">
+              <label className="pcw-field pcw-s3">
+                <span>شمارهٔ فنی</span>
+                <input
+                  dir="ltr"
+                  value={basic.partNumber}
+                  onChange={(event) => setBasic({ ...basic, partNumber: event.target.value })}
+                  placeholder="Part Number"
+                />
+              </label>
+              <label className="pcw-field pcw-s3">
+                <span>نمایش قیمت در سایت</span>
+                <select
+                  value={basic.priceDisplay}
+                  onChange={(event) => setBasic({ ...basic, priceDisplay: event.target.value })}
+                >
+                  <option value="inherit">{PRICE_DISPLAY_LABEL.inherit}</option>
+                  <option value="show">{PRICE_DISPLAY_LABEL.show}</option>
+                  <option value="hide">{PRICE_DISPLAY_LABEL.hide}</option>
+                </select>
+              </label>
+              {items.length === 1 && (
+                <label className="pcw-field pcw-s3">
+                  <span>بارکد (خالی = خودکار)</span>
                   <input
                     dir="ltr"
-                    value={basic.partNumber}
-                    onChange={(event) => setBasic({ ...basic, partNumber: event.target.value })}
-                    placeholder="Part Number"
+                    value={items[0].barcode}
+                    onChange={(event) => updateItem(0, { barcode: event.target.value })}
+                    placeholder="EAN-13"
                   />
                 </label>
-                <label className="pc-s3">
-                  وضعیت
-                  <select
-                    value={basic.status}
-                    onChange={(event) => setBasic({ ...basic, status: event.target.value })}
-                  >
-                    <option value="active">فعال</option>
-                    <option value="hidden">مخفی</option>
-                  </select>
-                </label>
-                <label className="pc-s3">
-                  نمایش قیمت در سایت
-                  <select
-                    value={basic.priceDisplay}
-                    onChange={(event) => setBasic({ ...basic, priceDisplay: event.target.value })}
-                  >
-                    <option value="inherit">مطابق تنظیم سایت</option>
-                    <option value="show">همیشه نمایش بده</option>
-                    <option value="hide">همیشه پنهان (استعلام)</option>
-                  </select>
-                </label>
-                {items.length === 1 && (
-                  <label className="pc-s3">
-                    بارکد (خالی = خودکار)
-                    <input
-                      dir="ltr"
-                      value={items[0].barcode}
-                      onChange={(event) => updateItem(0, { barcode: event.target.value })}
-                      placeholder="EAN-13"
-                    />
-                  </label>
-                )}
-                {items.length === 1 && (
-                  <label className="pc-s3">
-                    آستانهٔ هشدار موجودی
-                    <FaNumberInput
-                      group={false}
-                      value={items[0].minStock}
-                      onChange={(plain) => updateItem(0, { minStock: plain })}
-                      placeholder="مثلاً ۳"
-                    />
-                  </label>
-                )}
-                <label className="pc-s6">
-                  توضیحات
-                  <textarea
-                    value={basic.description}
-                    onChange={(event) => setBasic({ ...basic, description: event.target.value })}
-                    placeholder="توضیح واقعی و کاربردی قطعه"
-                    rows={2}
+              )}
+              {items.length === 1 && (
+                <label className="pcw-field pcw-s3">
+                  <span>آستانهٔ هشدار موجودی</span>
+                  <FaNumberInput
+                    group={false}
+                    value={items[0].minStock}
+                    onChange={(plain) => updateItem(0, { minStock: plain })}
+                    placeholder="مثلاً ۳"
                   />
                 </label>
-                <label className="pc-s4">
-                  عنوان سئو
-                  <input
-                    value={basic.seoTitle}
-                    onChange={(event) => setBasic({ ...basic, seoTitle: event.target.value })}
-                    placeholder="خالی = تولید خودکار"
-                  />
-                </label>
-                <label className="pc-s4">
-                  توضیح سئو
-                  <input
-                    value={basic.seoDescription}
-                    onChange={(event) => setBasic({ ...basic, seoDescription: event.target.value })}
-                    placeholder="خالی = تولید خودکار"
-                  />
-                </label>
-                <label className="pc-s4">
-                  کلیدواژه‌ها
-                  <input
-                    value={basic.seoKeywords}
-                    onChange={(event) => setBasic({ ...basic, seoKeywords: event.target.value })}
-                    placeholder="لنت، ترمز، پژو ۲۰۶"
-                  />
-                </label>
-              </div>
-            </section>
+              )}
+              <label className="pcw-field pcw-s6">
+                <span>توضیحات</span>
+                <textarea
+                  value={basic.description}
+                  onChange={(event) => setBasic({ ...basic, description: event.target.value })}
+                  placeholder="توضیح واقعی و کاربردی قطعه"
+                  rows={2}
+                />
+              </label>
+              <label className="pcw-field pcw-s2">
+                <span>عنوان سئو</span>
+                <input
+                  value={basic.seoTitle}
+                  onChange={(event) => setBasic({ ...basic, seoTitle: event.target.value })}
+                  placeholder="خالی = تولید خودکار"
+                />
+              </label>
+              <label className="pcw-field pcw-s2">
+                <span>توضیح سئو</span>
+                <input
+                  value={basic.seoDescription}
+                  onChange={(event) => setBasic({ ...basic, seoDescription: event.target.value })}
+                  placeholder="خالی = تولید خودکار"
+                />
+              </label>
+              <label className="pcw-field pcw-s2">
+                <span>کلیدواژه‌ها</span>
+                <input
+                  value={basic.seoKeywords}
+                  onChange={(event) => setBasic({ ...basic, seoKeywords: event.target.value })}
+                  placeholder="لنت، ترمز، پژو ۲۰۶"
+                />
+              </label>
             </div>
-          </details>
+          </Section>
         </div>
 
-        <footer className="editor-footer pc-footer">
-          <span className="pc-footer-note"><PwIcon name="lock" size={13} /> قیمت خرید فقط داخلی است و در سایت نمایش داده نمی‌شود.</span>
-          <div className="pc-footer-actions">
-            <button className="button-primary" disabled={busy} onClick={() => void submit()}>
-              {busy ? 'در حال ثبت…' : 'ثبت محصول'}
-            </button>
-            <button className="outline" disabled={busy} onClick={onClose}>
-              انصراف
-            </button>
+        <aside className="pcw-side" aria-label="خلاصهٔ محصول">
+          <div className="pcw-card pcw-card--preview">
+            <div className="pcw-thumb">
+              {thumb ? (
+                <img src={thumb} alt="" />
+              ) : (
+                <PwIcon name="image" size={26} />
+              )}
+            </div>
+            <b className="pcw-preview-name">{basic.name.trim() || 'نام محصول'}</b>
+            <span className="pcw-preview-cat">{categoryName || 'بدون دسته‌بندی'}</span>
+            <div className="pcw-tags">
+              <span className={`pcw-tag ${basic.status === 'active' ? 'is-ok' : ''}`}>
+                {basic.status === 'active' ? 'فعال' : 'مخفی'}
+              </span>
+              <span className="pcw-tag">{PRICE_DISPLAY_LABEL[basic.priceDisplay] ?? ''}</span>
+            </div>
           </div>
-        </footer>
+
+          <div className="pcw-card">
+            <h4>آمادگی ثبت</h4>
+            <ul className="pcw-checklist">
+              <Check ok={Boolean(basic.name.trim())} label="نام محصول" />
+              <Check ok={Boolean(basic.categoryId)} label="دسته‌بندی" />
+              <Check ok={filledLines > 0} label="قلم موجودی با قیمت یا تعداد" optional />
+              <Check ok={imageCount > 0} label="تصویر محصول" optional />
+              <Check ok={Boolean(aparatId)} label="ویدیوی آپارات" optional />
+              <Check ok={compat.length > 0} label="خودروی سازگار" optional />
+            </ul>
+          </div>
+
+          <div className="pcw-card">
+            <h4>خلاصه</h4>
+            <dl className="pcw-stats">
+              <div>
+                <dt>اقلام انبار</dt>
+                <dd>{formatPersianNumber(filledLines)}</dd>
+              </div>
+              <div>
+                <dt>تعداد اولیه</dt>
+                <dd>{formatPersianNumber(totalQuantity)}</dd>
+              </div>
+              <div>
+                <dt>تصاویر</dt>
+                <dd>{formatPersianNumber(imageCount)}</dd>
+              </div>
+              <div>
+                <dt>خودروها</dt>
+                <dd>{formatPersianNumber(compat.length)}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <p className="pcw-aside-note">
+            <PwIcon name="lock" size={13} />
+            <span>قیمت خرید فقط داخلی است و در سایت نمایش داده نمی‌شود.</span>
+          </p>
+        </aside>
       </div>
 
+      <footer className="pcw-foot">
+        <span className="pcw-foot-note">
+          {busy ? 'در حال ثبت…' : 'با ثبت، محصول و موجودی در یک تراکنش ذخیره می‌شوند.'}
+        </span>
+        <div className="pcw-foot-actions">
+          <button type="button" className="pcw-btn pcw-btn--ghost" disabled={busy} onClick={onClose}>
+            انصراف
+          </button>
+          <button
+            type="button"
+            className="pcw-btn pcw-btn--primary"
+            disabled={busy}
+            onClick={() => void submit()}
+          >
+            <PwIcon name="check" size={14} />
+            <span>{busy ? 'در حال ثبت…' : 'ثبت محصول'}</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+
+  return (
+    <>
+      {inline ? (
+        <div className="pcw-inline-wrap">{body}</div>
+      ) : (
+        <div className="modal-backdrop pw-modal-backdrop pcw-backdrop" role="presentation" onClick={onClose}>
+          {body}
+        </div>
+      )}
       <MediaPicker
         open={pickerOpen}
         title="انتخاب تصویر محصول از رسانه‌ها"
@@ -777,6 +927,6 @@ export function ProductCreateModal({
           setImageUrl('');
         }}
       />
-    </div>
+    </>
   );
 }

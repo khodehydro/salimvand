@@ -17,6 +17,8 @@ export type ProductPostInput = {
   address?: string;
   navUrl?: string | null;
   aparatVideoId?: string | null;
+  /** Product slug: the video button opens the product page on OUR site, never aparat.com. */
+  slug?: string | null;
   imageUrl?: string | null;
   siteUrl: string;
   miniAppLinks?: Partial<Record<SocialPlatform, string>>;
@@ -40,9 +42,12 @@ export type PublishResult = {
 export const DEFAULT_SOCIAL_ADMIN_USERNAME = 'salimvandiradmin2';
 const PUBLISH_TIMEOUT_MS = 20_000;
 
-/** Aparat watch page for a stored video id. */
-export function aparatUrl(videoId: string): string {
-  return `https://www.aparat.com/v/${videoId}`;
+/**
+ * In-site video link: the product page with its embedded Aparat player
+ * (anchor #video). The button never leaves the site for aparat.com.
+ */
+export function productVideoUrl(siteUrl: string, slug: string): string {
+  return `${siteUrl.replace(/\/+$/, '')}/product/${encodeURIComponent(slug)}#video`;
 }
 
 /** Deep link that opens a private chat with the store admin on the platform. */
@@ -125,11 +130,11 @@ export function buildProductKeyboard(
       },
     ],
   ];
-  if (post.aparatVideoId?.trim())
+  if (post.aparatVideoId?.trim() && post.slug?.trim())
     rows.push([
       {
-        text: '🎬 نمایش ویدیو',
-        url: aparatUrl(post.aparatVideoId.trim()),
+        text: '🎬 پخش ویدیو',
+        url: productVideoUrl(post.siteUrl, post.slug.trim()),
         ...(isTg ? { style: 'primary' as const } : {}),
       },
     ]);
@@ -249,6 +254,7 @@ export class SocialPublisherService {
       address: profile?.address,
       navUrl,
       aparatVideoId: product.aparatVideoId,
+      slug: product.slug,
       imageUrl: image ? `${siteUrl}${image.path}` : null,
       siteUrl,
       miniAppLinks: miniapp ? {

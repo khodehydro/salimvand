@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SocialPublisherService,
   adminPmUrl,
-  aparatUrl,
+  productVideoUrl,
   buildProductCaption,
   buildProductKeyboard,
   publishFailure,
@@ -29,6 +29,7 @@ const post: ProductPostInput = {
     encodeURIComponent('46.0856154,36.9680048') +
     '#15/36.9680048/46.0856154',
   aparatVideoId: 'abc123',
+  slug: 'lent-tarmz-jelo',
   imageUrl: 'https://salimvand.ir/uploads/products/x.jpg',
   siteUrl: 'https://salimvand.ir',
   adminUsername: 'salimvandiradmin2',
@@ -104,7 +105,11 @@ describe('product post content', () => {
       { text: '🛒 استعلام و خرید', url: 'https://t.me/salimvandiradmin2', style: 'success' },
     ]);
     expect(telegram[1]).toEqual([
-      { text: '🎬 نمایش ویدیو', url: 'https://www.aparat.com/v/abc123', style: 'primary' },
+      {
+        text: '🎬 پخش ویدیو',
+        url: 'https://salimvand.ir/product/lent-tarmz-jelo#video',
+        style: 'primary',
+      },
     ]);
     expect(telegram[2]).toEqual([
       { text: '📦 کاتالوگ محصولات', url: 'https://salimvand.ir', style: 'primary' },
@@ -115,7 +120,9 @@ describe('product post content', () => {
     expect(bale[0][0].url).toBe('https://ble.ir/salimvandiradmin2');
     expect(adminPmUrl('telegram', 'u')).toBe('https://t.me/u');
     expect(adminPmUrl('bale', 'u')).toBe('https://ble.ir/u');
-    expect(aparatUrl('zz9')).toBe('https://www.aparat.com/v/zz9');
+    expect(productVideoUrl('https://salimvand.ir/', 'a b')).toBe(
+      'https://salimvand.ir/product/a%20b#video',
+    );
   });
 
   it('uses custom admin usernames per platform and strips leading @', () => {
@@ -134,7 +141,14 @@ describe('product post content', () => {
   it('drops the video button when the product has no Aparat video', () => {
     const rows = buildProductKeyboard({ ...post, aparatVideoId: null }, 'telegram');
     expect(rows).toHaveLength(2);
-    expect(rows.flat().map((button) => button.text)).not.toContain('🎬 نمایش ویدیو');
+    expect(rows.flat().map((button) => button.text)).not.toContain('🎬 پخش ویدیو');
+  });
+
+  it('never points the video button at aparat.com', () => {
+    for (const platform of ['telegram', 'bale'] as const) {
+      const urls = buildProductKeyboard(post, platform).flat().map((button) => button.url);
+      expect(urls.some((url) => url.includes('aparat.com'))).toBe(false);
+    }
   });
 
   it('hides the navigation button when the store has no coordinates', () => {

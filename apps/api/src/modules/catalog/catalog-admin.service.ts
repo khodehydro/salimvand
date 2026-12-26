@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { buildProductSeo, createEan13 } from '@salimvand/shared';
+import { buildProductSeo, createEan13, extractAparatVideoId } from '@salimvand/shared';
 import { PrismaService } from '../../prisma.service';
 import { Prisma } from '@prisma/client';
 import { writeAudit } from '../../common/audit/audit-log';
@@ -298,7 +298,7 @@ export class CatalogAdminService {
           seoDescription: this.optionalString(input.seoDescription) ?? seo.seoDescription,
           description: this.optionalString(input.description),
           partNumber: this.optionalString(input.partNumber),
-          aparatVideoId: this.optionalString(input.aparatVideoId),
+          aparatVideoId: this.aparatVideoIdValue(input.aparatVideoId),
           status: input.status === 'hidden' ? 'hidden' : 'active',
           priceDisplay: this.priceDisplayValue(input.priceDisplay) ?? 'inherit',
           // Search phrases are generated from the name; compatibility changes
@@ -464,7 +464,10 @@ export class CatalogAdminService {
       'seoDescription',
       'aparatVideoId',
     ])
-      if (input[key] !== undefined) data[key] = input[key];
+      if (input[key] !== undefined && key !== 'aparatVideoId') data[key] = input[key];
+    // Aparat: the operator may paste the share link or the embed link; only the
+    // video id is stored, so the site can build its own embed from it.
+    if (input.aparatVideoId !== undefined) data.aparatVideoId = this.aparatVideoIdValue(input.aparatVideoId);
     const keywords = this.stringArray(input.seoKeywords);
     if (keywords) data.seoKeywords = keywords;
     // Storefront price visibility: 'inherit' follows the site-wide switch,
@@ -1011,6 +1014,16 @@ export class CatalogAdminService {
   }
   private optionalString(value: unknown) {
     return typeof value === 'string' && value.trim() ? value.trim() : null;
+  }
+
+  /** Empty → null (no video). Otherwise a share/embed link or bare id → the bare id. */
+  private aparatVideoIdValue(value: unknown): string | null {
+    if (value === undefined || value === null) return null;
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (!raw) return null;
+    const id = extractAparatVideoId(raw);
+    if (!id) throw new BadRequestException('لینک ویدیوی آپارات معتبر نیست');
+    return id;
   }
 
   private stringArray(value: unknown) {

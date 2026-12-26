@@ -82,8 +82,8 @@ export function ProductCard({
   // low_stock shares the in_stock look so the badge reads simply «موجود».
   const displayAvailability =
     product.availability === 'low_stock' ? 'in_stock' : product.availability;
-  // The badge no longer opens aparat.com in a new tab: it jumps to the
-  // embedded player on the product page itself.
+  // The play button stays on our site: it jumps to the embedded Aparat player
+  // on the product page (#video), it never opens aparat.com.
   const videoUrl = product.aparatVideoId
     ? `/product/${encodeURIComponent(product.slug)}#video`
     : '';
@@ -187,10 +187,11 @@ export function ProductCard({
         <a
           className="video-play"
           href={videoUrl}
-          aria-label={`پخش ویدئوی ${product.name}`}
-          title="پخش ویدئوی این محصول"
+          aria-label={`پخش ویدیوی ${product.name}`}
+          title="پخش ویدیوی این محصول"
         >
-          <UiIcon name="play" size={15} />
+          <UiIcon name="play" size={13} />
+          <span>پخش ویدیو</span>
         </a>
       )}
       {contact && (contact.tel.startsWith('tel:') || contact.telegram || contact.bale) && (

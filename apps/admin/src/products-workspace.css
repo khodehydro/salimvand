@@ -3805,40 +3805,6 @@
   align-items: end;
 }
 
-/* Harmonize ProductCreateModal (.pc-shell) inside products workspace */
-.pw-modal-backdrop .pc-shell {
-  width: min(880px, 96vw);
-  max-height: 92vh;
-  border-radius: 16px;
-  border: 1px solid var(--sv-border);
-  background: var(--sv-surface);
-  color: var(--sv-text);
-  box-shadow: var(--sv-shadow-modal);
-}
-
-.pw-modal-backdrop .pc-shell .pc-head {
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--sv-border);
-  background: var(--sv-surface);
-}
-
-.pw-modal-backdrop .pc-shell .pc-body {
-  padding: 16px 20px;
-  background: var(--sv-bg);
-}
-
-.pw-modal-backdrop .pc-shell .pc-section {
-  background: var(--sv-surface);
-  border: 1px solid var(--sv-border);
-  border-radius: 12px;
-}
-
-.pw-modal-backdrop .pc-shell .pc-footer {
-  padding: 13px 20px;
-  border-top: 1px solid var(--sv-border);
-  background: var(--sv-surface);
-}
-
 /* Harmonize @salimvand/ui Modal (InventoryItemSheet) inside products workspace */
 .admin .sv-backdrop .pw-btn,
 .sv-backdrop .pw-btn {
