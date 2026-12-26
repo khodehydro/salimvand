@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { productSearchAndWhere, productSearchOrWhere } from '../../common/search/prisma-search';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -357,8 +358,10 @@ export class CatalogService {
     // stay internal unless a single product opts in with priceDisplay='show'.
     const [showPrices, flashMap] = await Promise.all([this.showPrices(), this.getFlashSaleMapSafe()]);
     // Internal-only fields (createdAt/seoKeywords below) feed ranking and
-    // the search scorer; the public mapping never exposes them.
-    const productSelect = {
+    // the search scorer; the public mapping never exposes them. The
+    // explicit Prisma.ProductSelect annotation keeps orderBy literals
+    // ('asc') contextually typed once the select leaves the findMany call.
+    const productSelect: Prisma.ProductSelect = {
       id: true,
       code: true,
       slug: true,
@@ -393,10 +396,7 @@ export class CatalogService {
           trim: { select: { name: true } },
         },
       },
-      // `as const` keeps literal orderBy directions ('asc') from widening
-      // to `string` once the select is extracted from the findMany call —
-      // the widened shape no longer matches Prisma's ProductSelect type.
-    } as const;
+    };
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
         where: where as never,
@@ -404,9 +404,11 @@ export class CatalogService {
         // share a creation timestamp (imports and bulk registration).
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         // Token searches pull every candidate so relevance ranking can span
-        // pages; plain listings keep cheap database-side pagination.
+        // pages; plain listings keep cheap database-side pagination. The
+        // `as number` widening stops Prisma's generic inference from
+        // locking `take` to the literal candidate limit.
         ...(searching
-          ? { take: PRODUCT_SEARCH_CANDIDATE_LIMIT }
+          ? { take: PRODUCT_SEARCH_CANDIDATE_LIMIT as number }
           : { skip: (page - 1) * pageSize, take: pageSize }),
         select: productSelect,
       }),
