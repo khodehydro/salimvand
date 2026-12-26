@@ -294,8 +294,8 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    void load();
+  /** Reloads every list the create window and the editor pick from. */
+  const reloadOptions = () => {
     void api<{ data: Category[] }>('/categories')
       .then((result) => setCategories(result.data))
       .catch(() => undefined);
@@ -321,6 +321,11 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
     void api<{ data: VehicleMake[] }>('/vehicles/tree')
       .then((result) => setVehicles(result.data))
       .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    void load();
+    reloadOptions();
   }, []);
 
   /** Builds the «کارت قلم» payload of one stock line from the list row. */
@@ -1521,6 +1526,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
             setCreateOpen(false);
             void load();
           }}
+          onOptionsChanged={reloadOptions}
           categories={categories}
           brands={brands}
           locations={locations}

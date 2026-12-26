@@ -199,8 +199,8 @@ export function InventoryPage() {
       )
       .catch(() => undefined);
 
-  useEffect(() => {
-    void load('');
+  /** Reloads every list the create window and the pickers use. */
+  const reloadOptions = () => {
     void loadLocations();
     void api<{ data: Option[] }>('/brands')
       .then((r) => setBrands(r.data))
@@ -214,6 +214,11 @@ export function InventoryPage() {
     void api<{ data: Option[] }>('/suppliers')
       .then((r) => setSuppliers(r.data))
       .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    void load('');
+    reloadOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -659,6 +664,7 @@ export function InventoryPage() {
             setMessage(msg);
             void load();
           }}
+          onOptionsChanged={reloadOptions}
           categories={categories}
           brands={brands}
           locations={locations}

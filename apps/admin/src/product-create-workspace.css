@@ -692,3 +692,16 @@
     width: 100%;
   }
 }
+
+/* Section titles sit right-aligned, directly beside the step number. */
+.pcw-section-titles {
+  flex: 1 1 auto;
+  text-align: right;
+}
+.pcw-section-titles h3 {
+  justify-content: flex-start;
+  text-align: right;
+}
+.pcw-section-titles p {
+  text-align: right;
+}

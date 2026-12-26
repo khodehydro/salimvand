@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createEan13, extractAparatVideoId, formatPersianNumber } from '@salimvand/shared';
 import { FaNumberInput } from './FaNumberInput';
 import { basketLabel, locationLabel } from '../lib/location-label';
@@ -13,11 +13,10 @@ import '../product-create-workspace.css';
  * place and saved once — registering a product in the warehouse IS
  * registering it in the catalog IS publishing it to the website.
  *
- * Layout (pcw-* classes, owned by product-create-workspace.css): a header,
- * a scrollable body with numbered section cards on the main column and a
- * live summary aside on wide screens, and a pinned footer with the save
- * action. The submit is atomic: catalog row + stock lines go in ONE POST
- * /products call, so a failure leaves nothing half-registered.
+ * Every list the form depends on (category, supplier, brand, shelf, basket,
+ * vehicle make/model/trim) can be extended from the same window: the «+»
+ * next to the field opens a small inline form, the new record is saved,
+ * selected at once, and the parent page is asked to reload its lists.
  */
 type Option = { id: string; name: string };
 type Location = {
@@ -73,10 +72,30 @@ function lineHasContent(entry: typeof emptyItem): boolean {
   );
 }
 
+/** Lists from the parent win; records created here (not yet reloaded) are kept. */
+function mergeById<T extends { id: string }>(incoming: T[], current: T[]): T[] {
+  return [...incoming, ...current.filter((entry) => !incoming.some((item) => item.id === entry.id))];
+}
+
+/** Short default codes for quick-created records; the operator may edit them. */
+const randomCode = (prefix: string) =>
+  `${prefix}${Math.floor(100 + Math.random() * 900)}`;
+
 const PRICE_DISPLAY_LABEL: Record<string, string> = {
   inherit: 'مطابق تنظیم سایت',
   show: 'نمایش قیمت',
   hide: 'استعلام قیمت',
+};
+
+type QuickField = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  required?: boolean;
+  dir?: 'ltr' | 'rtl';
+  defaultValue?: string;
+  pattern?: string;
+  title?: string;
 };
 
 function Section({
@@ -98,7 +117,7 @@ function Section({
         <span className="pcw-step">{formatPersianNumber(step)}</span>
         <div className="pcw-section-titles">
           <h3>
-            {title}
+            <span>{title}</span>
             {optional && <span className="pcw-badge">اختیاری</span>}
           </h3>
           {hint && <p>{hint}</p>}
@@ -106,6 +125,179 @@ function Section({
       </header>
       <div className="pcw-section-body">{children}</div>
     </section>
+  );
+}
+
+/** «+» next to a list: opens or closes the inline form for that list. */
+function QuickToggle({
+  label,
+  open,
+  disabled = false,
+  onToggle,
+}: {
+  label: string;
+  open: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`pcw-quick-btn ${open ? 'is-open' : ''}`}
+      aria-label={label}
+      title={label}
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <PwIcon name={open ? 'x' : 'plus'} size={14} />
+    </button>
+  );
+}
+
+/** Inline form for a simple record (category, supplier, brand, shelf, basket). */
+function QuickCreate({
+  title,
+  fields,
+  submitLabel,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  title: string;
+  fields: QuickField[];
+  submitLabel: string;
+  busy: boolean;
+  error: string;
+  onSubmit: (values: Record<string, string>) => void;
+  onCancel: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((field) => [field.key, field.defaultValue ?? ''])),
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit(values);
+  };
+  return (
+    <form className="pcw-quick" onSubmit={submit} aria-label={title}>
+      <div className="pcw-quick-head">
+        <PwIcon name="plus" size={13} />
+        <b>{title}</b>
+      </div>
+      <div className="pcw-quick-fields">
+        {fields.map((field) => (
+          <label className="pcw-field" key={field.key}>
+            <span>
+              {field.label}
+              {field.required ? ' *' : ''}
+            </span>
+            <input
+              dir={field.dir ?? 'rtl'}
+              value={values[field.key] ?? ''}
+              placeholder={field.placeholder}
+              required={field.required}
+              pattern={field.pattern}
+              title={field.title}
+              onChange={(event) =>
+                setValues((current) => ({ ...current, [field.key]: event.target.value }))
+              }
+            />
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p className="pcw-quick-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="pcw-quick-actions">
+        <button type="button" className="pcw-btn pcw-btn--ghost" disabled={busy} onClick={onCancel}>
+          انصراف
+        </button>
+        <button type="submit" className="pcw-btn pcw-btn--primary" disabled={busy}>
+          <PwIcon name="check" size={13} />
+          <span>{busy ? 'در حال ثبت…' : submitLabel}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Inline form for a vehicle: pick or create the make, then the model, optional trim. */
+function QuickVehicle({
+  makes,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  makes: VehicleMake[];
+  busy: boolean;
+  error: string;
+  onSubmit: (values: { makeId: string; newMake: string; model: string; trim: string }) => void;
+  onCancel: () => void;
+}) {
+  const [makeId, setMakeId] = useState(makes[0]?.id ?? '__new__');
+  const [newMake, setNewMake] = useState('');
+  const [model, setModel] = useState('');
+  const [trim, setTrim] = useState('');
+  return (
+    <form
+      className="pcw-quick"
+      aria-label="افزودن خودرو"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit({ makeId, newMake, model, trim });
+      }}
+    >
+      <div className="pcw-quick-head">
+        <PwIcon name="plus" size={13} />
+        <b>افزودن خودرو به فهرست سازگاری</b>
+      </div>
+      <div className="pcw-quick-fields">
+        <label className="pcw-field">
+          <span>برند خودرو</span>
+          <select value={makeId} onChange={(event) => setMakeId(event.target.value)}>
+            {makes.map((make) => (
+              <option value={make.id} key={make.id}>
+                {make.name}
+              </option>
+            ))}
+            <option value="__new__">برند جدید…</option>
+          </select>
+        </label>
+        {makeId === '__new__' && (
+          <label className="pcw-field">
+            <span>نام برند جدید *</span>
+            <input value={newMake} required onChange={(event) => setNewMake(event.target.value)} placeholder="مثلاً ایران خودرو" />
+          </label>
+        )}
+        <label className="pcw-field">
+          <span>مدل *</span>
+          <input value={model} required onChange={(event) => setModel(event.target.value)} placeholder="مثلاً ۲۰۶" />
+        </label>
+        <label className="pcw-field">
+          <span>تیپ (اختیاری)</span>
+          <input value={trim} onChange={(event) => setTrim(event.target.value)} placeholder="خالی = همهٔ تیپ‌ها" />
+        </label>
+      </div>
+      {error && (
+        <p className="pcw-quick-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="pcw-quick-actions">
+        <button type="button" className="pcw-btn pcw-btn--ghost" disabled={busy} onClick={onCancel}>
+          انصراف
+        </button>
+        <button type="submit" className="pcw-btn pcw-btn--primary" disabled={busy}>
+          <PwIcon name="check" size={13} />
+          <span>{busy ? 'در حال ثبت…' : 'ثبت و افزودن به سازگاری'}</span>
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -121,10 +313,20 @@ function Check({ ok, label, optional = false }: { ok: boolean; label: string; op
   );
 }
 
+/** Which inline form is open: one at a time, keyed by list and stock line. */
+type QuickKey =
+  | 'category'
+  | 'supplier'
+  | 'vehicle'
+  | `brand-${number}`
+  | `shelf-${number}`
+  | `basket-${number}`;
+
 export function ProductCreateModal({
   open,
   onClose,
   onCreated,
+  onOptionsChanged,
   categories,
   brands,
   locations,
@@ -135,6 +337,8 @@ export function ProductCreateModal({
   open: boolean;
   onClose: () => void;
   onCreated: (message: string) => void;
+  /** Called after a list record is created here, so the parent reloads its lists. */
+  onOptionsChanged?: () => void;
   categories: Option[];
   brands: Option[];
   locations: Location[];
@@ -145,7 +349,14 @@ export function ProductCreateModal({
   const [basic, setBasic] = useState(emptyBasic);
   const [items, setItems] = useState([{ ...emptyItem }]);
   const [suppliers, setSuppliers] = useState<Option[]>(initialSuppliers ?? []);
+  const [catList, setCatList] = useState<Option[]>(categories);
+  const [brandList, setBrandList] = useState<Option[]>(brands);
+  const [locList, setLocList] = useState<Location[]>(locations);
+  const [vehicleList, setVehicleList] = useState<VehicleMake[]>(vehicles);
   const [aparat, setAparat] = useState('');
+  const [quick, setQuick] = useState<QuickKey | null>(null);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState('');
 
   useEffect(() => {
     if (initialSuppliers?.length) {
@@ -156,6 +367,11 @@ export function ProductCreateModal({
         .catch(() => {});
     }
   }, [initialSuppliers]);
+  useEffect(() => setCatList((current) => mergeById(categories, current)), [categories]);
+  useEffect(() => setBrandList((current) => mergeById(brands, current)), [brands]);
+  useEffect(() => setLocList((current) => mergeById(locations, current)), [locations]);
+  useEffect(() => setVehicleList((current) => mergeById(vehicles, current)), [vehicles]);
+
   const updateItem = (index: number, patch: Partial<typeof emptyItem>) =>
     setItems((current) => current.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
   const [compat, setCompat] = useState<Array<{ modelId: string; trimId: string }>>([]);
@@ -177,25 +393,18 @@ export function ProductCreateModal({
   const aparatRef = useRef<HTMLInputElement>(null);
 
   const models = useMemo(
-    () => vehicles.flatMap((make) => make.models.map((model) => ({ ...model, make: make.name }))),
-    [vehicles],
+    () => vehicleList.flatMap((make) => make.models.map((model) => ({ ...model, make: make.name }))),
+    [vehicleList],
   );
   // Placement: shelves are every non-basket location, and a basket can only
   // be chosen for the shelf that owns it.
-  const shelves = useMemo(
-    () => locations.filter((location) => location.type !== 'basket'),
-    [locations],
-  );
-  const baskets = useMemo(
-    () => locations.filter((location) => location.type === 'basket'),
-    [locations],
-  );
+  const shelves = useMemo(() => locList.filter((location) => location.type !== 'basket'), [locList]);
+  const baskets = useMemo(() => locList.filter((location) => location.type === 'basket'), [locList]);
   const basketsOf = (shelfId: string) =>
     baskets.filter((basket) => (basket.parentId ?? null) === (shelfId || null));
   const trims = useMemo(
-    () =>
-      vehicles.flatMap((make) => make.models).find((model) => model.id === pickModel)?.trims ?? [],
-    [vehicles, pickModel],
+    () => vehicleList.flatMap((make) => make.models).find((model) => model.id === pickModel)?.trims ?? [],
+    [vehicleList, pickModel],
   );
 
   // Aparat: the operator may paste a share link, an embed link or a bare id.
@@ -209,7 +418,7 @@ export function ProductCreateModal({
   const imageCount = imageFiles.length + selectedImages.length + validImageUrlList.length;
   const filledLines = items.filter(lineHasContent).length;
   const totalQuantity = items.reduce((sum, entry) => sum + (Number(entry.initialQuantity) || 0), 0);
-  const categoryName = categories.find((category) => category.id === basic.categoryId)?.name ?? '';
+  const categoryName = catList.find((category) => category.id === basic.categoryId)?.name ?? '';
 
   // Object URLs for local file previews are created once per file list and
   // revoked when the list changes or the modal unmounts.
@@ -226,8 +435,7 @@ export function ProductCreateModal({
 
   if (!open) return null;
 
-  const thumb =
-    filePreviews[0]?.url ?? selectedImages[0]?.path ?? validImageUrlList[0] ?? null;
+  const thumb = filePreviews[0]?.url ?? selectedImages[0]?.path ?? validImageUrlList[0] ?? null;
 
   const reset = () => {
     setBasic(emptyBasic);
@@ -241,20 +449,165 @@ export function ProductCreateModal({
     setSelectedImages([]);
     setPickerOpen(false);
     setAparat('');
+    setQuick(null);
   };
+
+  // ── Quick create: one helper runs the save, selects the new record and
+  // tells the parent page to reload. Errors stay inside the open form.
+  const toggleQuick = (key: QuickKey) => {
+    setQuickError('');
+    setQuick((current) => (current === key ? null : key));
+  };
+  const runQuick = async (work: () => Promise<void>) => {
+    setQuickBusy(true);
+    setQuickError('');
+    try {
+      await work();
+      setQuick(null);
+      onOptionsChanged?.();
+    } catch (e) {
+      setQuickError((e as Error).message);
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+  const requireName = (value: string, label: string) => {
+    if (!value.trim()) throw new Error(`${label} الزامی است.`);
+    return value.trim();
+  };
+
+  const quickCategory = (values: Record<string, string>) =>
+    runQuick(async () => {
+      const name = requireName(values.name, 'نام دسته‌بندی');
+      const code = values.code.trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{2,10}$/.test(code))
+        throw new Error('کد دسته باید ۲ تا ۱۰ نویسهٔ لاتین (A-Z و ۰-۹) باشد.');
+      const res = await api<{ data: Option }>('/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name, code }),
+      });
+      setCatList((current) => [...current, res.data]);
+      setBasic((current) => ({ ...current, categoryId: res.data.id }));
+    });
+
+  const selectSupplier = (supplierId: string) => {
+    setBasic((current) => ({ ...current, supplierId }));
+    setItems((current) =>
+      current.map((item, idx) => (idx === 0 && !item.supplierId ? { ...item, supplierId } : item)),
+    );
+  };
+  const quickSupplier = (values: Record<string, string>) =>
+    runQuick(async () => {
+      const name = requireName(values.name, 'نام تأمین‌کننده');
+      const mobile = values.mobile.trim();
+      const res = await api<{ data: Option }>('/suppliers', {
+        method: 'POST',
+        body: JSON.stringify({ name, ...(mobile ? { mobile } : {}) }),
+      });
+      setSuppliers((current) => [...current, res.data]);
+      selectSupplier(res.data.id);
+    });
+
+  const quickBrand = (index: number, values: Record<string, string>) =>
+    runQuick(async () => {
+      const name = requireName(values.name, 'نام برند');
+      const res = await api<{ data: Option }>('/brands', {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      });
+      setBrandList((current) => [...current, res.data]);
+      updateItem(index, { brandId: res.data.id });
+    });
+
+  const quickShelf = (index: number, values: Record<string, string>) =>
+    runQuick(async () => {
+      const name = requireName(values.name, 'نام قفسه');
+      const code = requireName(values.code, 'کد قفسه');
+      const res = await api<{ data: Location }>('/locations', {
+        method: 'POST',
+        body: JSON.stringify({ name, code, type: 'shelf' }),
+      });
+      setLocList((current) => [...current, res.data]);
+      updateItem(index, { locationId: res.data.id, basketId: '' });
+    });
+
+  const quickBasket = (index: number, values: Record<string, string>) =>
+    runQuick(async () => {
+      const shelfId = items[index]?.locationId;
+      if (!shelfId) throw new Error('ابتدا قفسهٔ این قلم را انتخاب کنید.');
+      const code = requireName(values.code, 'کد سبد');
+      const name = values.name.trim();
+      const res = await api<{ data: Location }>('/locations', {
+        method: 'POST',
+        body: JSON.stringify({ name: name || `سبد ${code}`, code, type: 'basket', parentId: shelfId }),
+      });
+      setLocList((current) => [...current, res.data]);
+      updateItem(index, { basketId: res.data.id });
+    });
+
+  const quickVehicle = (values: { makeId: string; newMake: string; model: string; trim: string }) =>
+    runQuick(async () => {
+      let makeId = values.makeId;
+      if (makeId === '__new__') {
+        const makeName = requireName(values.newMake, 'نام برند خودرو');
+        const res = await api<{ data: { id: string; name: string } }>('/vehicles/makes', {
+          method: 'POST',
+          body: JSON.stringify({ name: makeName }),
+        });
+        makeId = res.data.id;
+        setVehicleList((current) => [...current, { id: makeId, name: res.data.name, models: [] }]);
+      }
+      const modelName = requireName(values.model, 'نام مدل');
+      const modelRes = await api<{ data: { id: string; name: string } }>(
+        `/vehicles/makes/${makeId}/models`,
+        { method: 'POST', body: JSON.stringify({ name: modelName }) },
+      );
+      const modelId = modelRes.data.id;
+      let trimId = '';
+      let trimName = '';
+      if (values.trim.trim()) {
+        const trimRes = await api<{ data: { id: string; name: string } }>(
+          `/vehicles/models/${modelId}/trims`,
+          { method: 'POST', body: JSON.stringify({ name: values.trim.trim() }) },
+        );
+        trimId = trimRes.data.id;
+        trimName = trimRes.data.name;
+      }
+      setVehicleList((current) =>
+        current.map((make) =>
+          make.id === makeId
+            ? {
+                ...make,
+                models: [
+                  ...make.models,
+                  {
+                    id: modelId,
+                    name: modelRes.data.name,
+                    trims: trimId ? [{ id: trimId, name: trimName }] : [],
+                  },
+                ],
+              }
+            : make,
+        ),
+      );
+      // The new vehicle goes straight into the compatibility list.
+      setCompat((current) => [...current, { modelId, trimId }]);
+      setPickModel('');
+      setPickTrim('');
+    });
 
   const submit = async () => {
     setError('');
     if (!basic.name.trim() || !basic.categoryId) {
       setError('نام محصول و دسته‌بندی برای ثبت الزامی است.');
       nameRef.current?.focus();
-      nameRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      nameRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       return;
     }
     if (aparatInvalid) {
       setError('لینک ویدیوی آپارات معتبر نیست. لینک اشتراک (aparat.com/v/…) یا کد embed را وارد کنید.');
       aparatRef.current?.focus();
-      aparatRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      aparatRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       return;
     }
     setBusy(true);
@@ -349,6 +702,33 @@ export function ProductCreateModal({
     }
   };
 
+  const quickBrandRow = (index: number) => (
+    <>
+      <div className="pcw-field pcw-s2">
+        <span>برند</span>
+        <div className="pcw-select-row">
+          <select
+            aria-label="برند"
+            value={items[index].brandId}
+            onChange={(event) => updateItem(index, { brandId: event.target.value })}
+          >
+            <option value="">بدون برند</option>
+            {brandList.map((brand) => (
+              <option value={brand.id} key={brand.id}>
+                {brand.name}
+              </option>
+            ))}
+          </select>
+          <QuickToggle
+            label="افزودن برند جدید"
+            open={quick === `brand-${index}`}
+            onToggle={() => toggleQuick(`brand-${index}`)}
+          />
+        </div>
+      </div>
+    </>
+  );
+
   const body = (
     <div
       className={inline ? 'pcw pcw--inline' : 'pcw pcw--modal'}
@@ -388,42 +768,50 @@ export function ProductCreateModal({
                   placeholder="مثلاً قاب ستون بالای پژو ۲۰۶"
                 />
               </label>
-              <label className="pcw-field pcw-s2 is-req">
+              <div className="pcw-field pcw-s2 is-req">
                 <span>دسته‌بندی</span>
-                <select
-                  value={basic.categoryId}
-                  onChange={(event) => setBasic({ ...basic, categoryId: event.target.value })}
-                >
-                  <option value="">انتخاب دسته‌بندی</option>
-                  {categories.map((category) => (
-                    <option value={category.id} key={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="pcw-field pcw-s3">
+                <div className="pcw-select-row">
+                  <select
+                    aria-label="دسته‌بندی"
+                    value={basic.categoryId}
+                    onChange={(event) => setBasic({ ...basic, categoryId: event.target.value })}
+                  >
+                    <option value="">انتخاب دسته‌بندی</option>
+                    {catList.map((category) => (
+                      <option value={category.id} key={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                  <QuickToggle
+                    label="افزودن دسته‌بندی جدید"
+                    open={quick === 'category'}
+                    onToggle={() => toggleQuick('category')}
+                  />
+                </div>
+              </div>
+              <div className="pcw-field pcw-s3">
                 <span>تأمین‌کننده</span>
-                <select
-                  value={basic.supplierId}
-                  onChange={(event) => {
-                    const supId = event.target.value;
-                    setBasic({ ...basic, supplierId: supId });
-                    setItems((current) =>
-                      current.map((item, idx) =>
-                        idx === 0 && !item.supplierId ? { ...item, supplierId: supId } : item,
-                      ),
-                    );
-                  }}
-                >
-                  <option value="">بدون تأمین‌کننده</option>
-                  {suppliers.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <div className="pcw-select-row">
+                  <select
+                    aria-label="تأمین‌کننده"
+                    value={basic.supplierId}
+                    onChange={(event) => selectSupplier(event.target.value)}
+                  >
+                    <option value="">بدون تأمین‌کننده</option>
+                    {suppliers.map((s) => (
+                      <option value={s.id} key={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <QuickToggle
+                    label="افزودن تأمین‌کنندهٔ جدید"
+                    open={quick === 'supplier'}
+                    onToggle={() => toggleQuick('supplier')}
+                  />
+                </div>
+              </div>
               <label className="pcw-field pcw-s3">
                 <span>وضعیت انتشار</span>
                 <select
@@ -435,6 +823,49 @@ export function ProductCreateModal({
                 </select>
               </label>
             </div>
+            {quick === 'category' && (
+              <QuickCreate
+                title="افزودن دسته‌بندی جدید"
+                submitLabel="ثبت دسته‌بندی"
+                busy={quickBusy}
+                error={quickError}
+                fields={[
+                  { key: 'name', label: 'نام دسته‌بندی', required: true, placeholder: 'مثلاً لنت و ترمز' },
+                  {
+                    key: 'code',
+                    label: 'کد (لاتین)',
+                    required: true,
+                    dir: 'ltr',
+                    defaultValue: randomCode('CAT'),
+                    pattern: '[A-Za-z0-9_\\-]{2,10}',
+                    title: '۲ تا ۱۰ نویسهٔ لاتین، عدد، _ یا -',
+                  },
+                ]}
+                onSubmit={(values) => void quickCategory(values)}
+                onCancel={() => setQuick(null)}
+              />
+            )}
+            {quick === 'supplier' && (
+              <QuickCreate
+                title="افزودن تأمین‌کنندهٔ جدید"
+                submitLabel="ثبت تأمین‌کننده"
+                busy={quickBusy}
+                error={quickError}
+                fields={[
+                  { key: 'name', label: 'نام تأمین‌کننده', required: true },
+                  {
+                    key: 'mobile',
+                    label: 'موبایل (اختیاری)',
+                    dir: 'ltr',
+                    placeholder: '09xxxxxxxxx',
+                    pattern: '09[0-9]{9}',
+                    title: 'شمارهٔ موبایل ۱۱ رقمی با ۰۹',
+                  },
+                ]}
+                onSubmit={(values) => void quickSupplier(values)}
+                onCancel={() => setQuick(null)}
+              />
+            )}
           </Section>
 
           <Section
@@ -447,7 +878,7 @@ export function ProductCreateModal({
                 <div className="pcw-item-head">
                   <span className="pcw-item-title">
                     {items.length > 1 ? `قلم ${formatPersianNumber(index + 1)}` : 'قلم اصلی'}
-                    <small>{brands.find((brand) => brand.id === item.brandId)?.name ?? 'بدون برند'}</small>
+                    <small>{brandList.find((brand) => brand.id === item.brandId)?.name ?? 'بدون برند'}</small>
                   </span>
                   {items.length > 1 && (
                     <button
@@ -461,20 +892,7 @@ export function ProductCreateModal({
                   )}
                 </div>
                 <div className="pcw-grid">
-                  <label className="pcw-field pcw-s2">
-                    <span>برند</span>
-                    <select
-                      value={item.brandId}
-                      onChange={(event) => updateItem(index, { brandId: event.target.value })}
-                    >
-                      <option value="">بدون برند</option>
-                      {brands.map((brand) => (
-                        <option value={brand.id} key={brand.id}>
-                          {brand.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {quickBrandRow(index)}
                   <label className="pcw-field pcw-s2">
                     <span>تعداد اولیه</span>
                     <FaNumberInput
@@ -498,41 +916,94 @@ export function ProductCreateModal({
                       onChange={(plain) => updateItem(index, { salePrice: plain })}
                     />
                   </label>
-                  <label className="pcw-field pcw-s2">
+                  <div className="pcw-field pcw-s2">
                     <span>قفسه</span>
-                    <select
-                      value={item.locationId}
-                      onChange={(event) =>
-                        updateItem(index, {
-                          locationId: event.target.value,
-                          basketId: '',
-                        })
-                      }
-                    >
-                      <option value="">بدون قفسه</option>
-                      {shelves.map((location) => (
-                        <option value={location.id} key={location.id}>
-                          {locationLabel(location)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="pcw-field pcw-s2">
+                    <div className="pcw-select-row">
+                      <select
+                        aria-label="قفسه"
+                        value={item.locationId}
+                        onChange={(event) =>
+                          updateItem(index, { locationId: event.target.value, basketId: '' })
+                        }
+                      >
+                        <option value="">بدون قفسه</option>
+                        {shelves.map((location) => (
+                          <option value={location.id} key={location.id}>
+                            {locationLabel(location)}
+                          </option>
+                        ))}
+                      </select>
+                      <QuickToggle
+                        label="افزودن قفسهٔ جدید"
+                        open={quick === `shelf-${index}`}
+                        onToggle={() => toggleQuick(`shelf-${index}`)}
+                      />
+                    </div>
+                  </div>
+                  <div className="pcw-field pcw-s2">
                     <span>سبد (اختیاری)</span>
-                    <select
-                      value={item.basketId}
-                      disabled={!item.locationId}
-                      onChange={(event) => updateItem(index, { basketId: event.target.value })}
-                    >
-                      <option value="">بدون سبد</option>
-                      {basketsOf(item.locationId).map((basket) => (
-                        <option value={basket.id} key={basket.id}>
-                          {basketLabel(basket)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <div className="pcw-select-row">
+                      <select
+                        aria-label="سبد"
+                        value={item.basketId}
+                        disabled={!item.locationId}
+                        onChange={(event) => updateItem(index, { basketId: event.target.value })}
+                      >
+                        <option value="">بدون سبد</option>
+                        {basketsOf(item.locationId).map((basket) => (
+                          <option value={basket.id} key={basket.id}>
+                            {basketLabel(basket)}
+                          </option>
+                        ))}
+                      </select>
+                      <QuickToggle
+                        label="افزودن سبد جدید"
+                        open={quick === `basket-${index}`}
+                        disabled={!item.locationId}
+                        onToggle={() => toggleQuick(`basket-${index}`)}
+                      />
+                    </div>
+                  </div>
                 </div>
+                {quick === `brand-${index}` && (
+                  <QuickCreate
+                    title="افزودن برند جدید"
+                    submitLabel="ثبت برند"
+                    busy={quickBusy}
+                    error={quickError}
+                    fields={[{ key: 'name', label: 'نام برند', required: true }]}
+                    onSubmit={(values) => void quickBrand(index, values)}
+                    onCancel={() => setQuick(null)}
+                  />
+                )}
+                {quick === `shelf-${index}` && (
+                  <QuickCreate
+                    title="افزودن قفسهٔ جدید"
+                    submitLabel="ثبت قفسه"
+                    busy={quickBusy}
+                    error={quickError}
+                    fields={[
+                      { key: 'name', label: 'نام قفسه', required: true, placeholder: 'مثلاً قفسهٔ اصلی' },
+                      { key: 'code', label: 'کد', required: true, dir: 'ltr', defaultValue: String(locList.length + 1) },
+                    ]}
+                    onSubmit={(values) => void quickShelf(index, values)}
+                    onCancel={() => setQuick(null)}
+                  />
+                )}
+                {quick === `basket-${index}` && (
+                  <QuickCreate
+                    title={`افزودن سبد به ${items[index].locationId ? 'قفسهٔ انتخاب‌شده' : 'این قلم'}`}
+                    submitLabel="ثبت سبد"
+                    busy={quickBusy}
+                    error={quickError}
+                    fields={[
+                      { key: 'code', label: 'کد سبد', required: true, dir: 'ltr', defaultValue: `B${baskets.length + 1}` },
+                      { key: 'name', label: 'نام (اختیاری)', placeholder: 'مثلاً سبد ۲' },
+                    ]}
+                    onSubmit={(values) => void quickBasket(index, values)}
+                    onCancel={() => setQuick(null)}
+                  />
+                )}
               </div>
             ))}
             <button
@@ -585,7 +1056,12 @@ export function ProductCreateModal({
             )}
           </Section>
 
-          <Section step={4} title="تصاویر" optional hint="از لینک، آپلود یا کتابخانهٔ رسانه انتخاب کنید. تصاویر به‌صورت فشرده ذخیره می‌شوند.">
+          <Section
+            step={4}
+            title="تصاویر"
+            optional
+            hint="از لینک، آپلود یا کتابخانهٔ رسانه انتخاب کنید. تصاویر به‌صورت فشرده ذخیره می‌شوند."
+          >
             <div className="pcw-sources">
               <label className="pcw-field">
                 <span>لینک تصویر (https)</span>
@@ -656,35 +1132,42 @@ export function ProductCreateModal({
                   <figure className="pcw-preview" key={url}>
                     <img src={url} alt={basic.name} />
                     <figcaption>تصویر لینک‌شده</figcaption>
-                    <PwIconButton
-                      icon="x"
-                      label="حذف تصویر"
-                      className="pcw-preview-x"
-                      onClick={() => removeImageUrl(url)}
-                    />
+                    <PwIconButton icon="x" label="حذف تصویر" className="pcw-preview-x" onClick={() => removeImageUrl(url)} />
                   </figure>
                 ))}
               </div>
             )}
           </Section>
 
-          <Section step={5} title="خودروهای سازگار" optional hint="مدل و تیپ‌هایی که این قطعه برای آن‌ها مناسب است.">
+          <Section
+            step={5}
+            title="سازگاری و مدل خودرو"
+            optional
+            hint="مدل و تیپ‌هایی که این قطعه برای آن‌ها مناسب است. اگر برند یا مدل در فهرست نیست، با «+» همین‌جا بسازید."
+          >
             <div className="pcw-picker">
-              <select
-                aria-label="مدل خودرو"
-                value={pickModel}
-                onChange={(event) => {
-                  setPickModel(event.target.value);
-                  setPickTrim('');
-                }}
-              >
-                <option value="">انتخاب مدل خودرو</option>
-                {models.map((model) => (
-                  <option value={model.id} key={model.id}>
-                    {model.make} {model.name}
-                  </option>
-                ))}
-              </select>
+              <div className="pcw-select-row">
+                <select
+                  aria-label="مدل خودرو"
+                  value={pickModel}
+                  onChange={(event) => {
+                    setPickModel(event.target.value);
+                    setPickTrim('');
+                  }}
+                >
+                  <option value="">انتخاب مدل خودرو</option>
+                  {models.map((model) => (
+                    <option value={model.id} key={model.id}>
+                      {model.make} {model.name}
+                    </option>
+                  ))}
+                </select>
+                <QuickToggle
+                  label="افزودن برند، مدل یا تیپ خودرو"
+                  open={quick === 'vehicle'}
+                  onToggle={() => toggleQuick('vehicle')}
+                />
+              </div>
               <select
                 aria-label="تیپ خودرو"
                 value={pickTrim}
@@ -715,13 +1198,21 @@ export function ProductCreateModal({
                 <span>افزودن</span>
               </button>
             </div>
+            {quick === 'vehicle' && (
+              <QuickVehicle
+                makes={vehicleList}
+                busy={quickBusy}
+                error={quickError}
+                onSubmit={(values) => void quickVehicle(values)}
+                onCancel={() => setQuick(null)}
+              />
+            )}
             {compat.length > 0 && (
               <div className="pcw-chips">
                 {compat.map((entry, index) => {
                   const model = models.find((candidate) => candidate.id === entry.modelId);
                   const trim =
-                    model?.trims.find((candidate) => candidate.id === entry.trimId)?.name ??
-                    'همهٔ تیپ‌ها';
+                    model?.trims.find((candidate) => candidate.id === entry.trimId)?.name ?? 'همهٔ تیپ‌ها';
                   return (
                     <span className="pcw-chip" key={`${entry.modelId}-${entry.trimId}-${index}`}>
                       <b>
@@ -732,9 +1223,7 @@ export function ProductCreateModal({
                         icon="x"
                         label="حذف خودرو"
                         className="pcw-chip-x"
-                        onClick={() =>
-                          setCompat((current) => current.filter((_, i) => i !== index))
-                        }
+                        onClick={() => setCompat((current) => current.filter((_, i) => i !== index))}
                       />
                     </span>
                   );
@@ -827,11 +1316,7 @@ export function ProductCreateModal({
         <aside className="pcw-side" aria-label="خلاصهٔ محصول">
           <div className="pcw-card pcw-card--preview">
             <div className="pcw-thumb">
-              {thumb ? (
-                <img src={thumb} alt="" />
-              ) : (
-                <PwIcon name="image" size={26} />
-              )}
+              {thumb ? <img src={thumb} alt="" /> : <PwIcon name="image" size={26} />}
             </div>
             <b className="pcw-preview-name">{basic.name.trim() || 'نام محصول'}</b>
             <span className="pcw-preview-cat">{categoryName || 'بدون دسته‌بندی'}</span>
@@ -892,12 +1377,7 @@ export function ProductCreateModal({
           <button type="button" className="pcw-btn pcw-btn--ghost" disabled={busy} onClick={onClose}>
             انصراف
           </button>
-          <button
-            type="button"
-            className="pcw-btn pcw-btn--primary"
-            disabled={busy}
-            onClick={() => void submit()}
-          >
+          <button type="button" className="pcw-btn pcw-btn--primary" disabled={busy} onClick={() => void submit()}>
             <PwIcon name="check" size={14} />
             <span>{busy ? 'در حال ثبت…' : 'ثبت محصول'}</span>
           </button>
