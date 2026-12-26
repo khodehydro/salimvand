@@ -1019,6 +1019,12 @@ body,
   background: var(--sv-surface-2);
   box-shadow: inset 0 -2px 0 var(--sv-primary);
 }
+/* The global .active rule forces a light colour with !important; on this
+   light surface the label must stay in the text colour. */
+.settings-tabs button.active,
+.settings-tabs button.active:hover {
+  color: var(--sv-text) !important;
+}
 .settings-tabs button.active b {
   color: var(--sv-primary);
 }

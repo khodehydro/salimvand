@@ -3933,6 +3933,19 @@
   background: var(--sv-surface);
   color: var(--sv-text);
 }
+/* Active structure tab: filled primary with readable on-primary text. The
+   global .active rule forces a light colour with !important, so the colour
+   is set here with the same weight. */
+.products-workspace .inv-structure-panel .locations-seg button.active,
+.products-workspace .inv-structure-panel .locations-seg button.active:hover {
+  background: var(--sv-primary);
+  border-color: var(--sv-primary);
+  color: var(--sv-primary-fg) !important;
+}
+.products-workspace .inv-structure-panel .locations-seg button.active small {
+  color: var(--sv-primary-fg);
+  opacity: 0.8;
+}
 
 .products-workspace .inv-structure-panel .loc-panel {
   display: grid;
