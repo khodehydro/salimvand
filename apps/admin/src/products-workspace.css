@@ -3925,20 +3925,13 @@
   color: var(--sv-text-3);
 }
 
-.products-workspace .inv-structure-panel .locations-seg button:hover {
+/* Inactive tabs only: the active tab must keep the same filled primary look
+   as every other tab set (.admin .seg-tabs button.active). A light surface on
+   the active tab made the label invisible, because the global .active rule
+   forces light text with !important. */
+.products-workspace .inv-structure-panel .locations-seg button:hover:not(.active) {
   background: var(--sv-surface);
   color: var(--sv-text);
-}
-
-.products-workspace .inv-structure-panel .locations-seg button.active {
-  background: var(--sv-surface);
-  border-color: var(--pw-brand-border);
-  color: var(--sv-link);
-  box-shadow: var(--sv-shadow-sm);
-}
-
-.products-workspace .inv-structure-panel .locations-seg button.active small {
-  color: var(--sv-text-2);
 }
 
 .products-workspace .inv-structure-panel .loc-panel {
