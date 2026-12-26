@@ -22,8 +22,10 @@ export function normalizePersianText(input: string): string {
     .toLowerCase();
 }
 
-/** Colloquial & domain synonyms for Iranian auto parts & vehicles. */
-const SYNONYM_GROUPS: string[][] = [
+/** Colloquial & domain synonyms for Iranian auto parts & vehicles. Exported
+ * so the order-independent product search (product-search.ts) expands query
+ * tokens with the same vocabulary instead of maintaining a second list. */
+export const SYNONYM_GROUPS: string[][] = [
   ['آینه', 'ایینه', 'اینیه', 'اینە', 'آيينه'],
   ['چراغ', 'چراغها', 'نور', 'لامپ', 'هدلایت', 'مهشکن'],
   ['لنت', 'ترمز', 'لنت ترمز'],

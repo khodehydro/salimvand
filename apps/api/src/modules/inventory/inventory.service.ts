@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { Prisma } from '@prisma/client';
-import { createEan13, formatJalaliDate } from '@salimvand/shared';
+import { createEan13, formatJalaliDate, tokenizeSearchQuery } from '@salimvand/shared';
+import { searchTokenAndWhere } from '../../common/search/prisma-search';
 import { calculateNextQuantity } from './inventory.rules';
 import { writeAudit, writeSyncChange } from '../../common/audit/audit-log';
 import { buildInventoryItemSyncPayload } from '../../common/sync/sync-payloads';
@@ -25,6 +26,22 @@ export type StockMutation = {
 
 /** Interactive-transaction budget for bulk price runs (ms). */
 export const BULK_PRICE_TX_OPTIONS = { timeout: 120_000, maxWait: 10_000 } as const;
+
+const insensitive = (variant: string) => ({ contains: variant, mode: 'insensitive' as const });
+
+/**
+ * Order-independent token conditions over an inventory row's searchable
+ * fields — every query token must hit the barcode, product name/code/part
+ * number or brand, in whatever order the user typed them.
+ */
+const itemSearchAndWhere = (tokens: string[]) =>
+  searchTokenAndWhere(tokens, (variant) => [
+    { barcode: { contains: variant } },
+    { product: { name: insensitive(variant) } },
+    { product: { code: insensitive(variant) } },
+    { product: { partNumber: insensitive(variant) } },
+    { brand: { name: insensitive(variant) } },
+  ]);
 
 @Injectable()
 export class InventoryService {
@@ -76,6 +93,7 @@ export class InventoryService {
     } = {},
   ) {
     const q = filters.q?.trim();
+    const tokens = q ? tokenizeSearchQuery(q) : [];
     const limit = Math.min(500, Math.max(1, Number(filters.limit ?? 200) || 200));
     // Prisma cannot compare two columns (quantity <= minStock), so the status
     // views are pre-filtered in SQL: the raw id universe replaces the old
@@ -114,18 +132,10 @@ export class InventoryService {
           : filters.cursor
             ? { id: { lt: filters.cursor } }
             : {}),
-        // Live panel search matches barcode, product name, product code and
-        // brand name — one input, no button to press.
-        ...(q
-          ? {
-              OR: [
-                { barcode: { contains: q } },
-                { product: { name: { contains: q, mode: 'insensitive' } } },
-                { product: { code: { contains: q, mode: 'insensitive' } } },
-                { brand: { name: { contains: q, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
+        // Live panel search matches barcode, product name/code/part number
+        // and brand name token-by-token in any word order — one input, no
+        // button to press.
+        ...(tokens.length ? { AND: itemSearchAndWhere(tokens) } : {}),
       },
       orderBy: { id: 'desc' },
       take: limit + 1,
@@ -164,19 +174,12 @@ export class InventoryService {
    * category chip, compatible vehicles string and the real scannable barcode. */
   async labelItems(q?: string) {
     const query = q?.trim();
+    const tokens = query ? tokenizeSearchQuery(query) : [];
     const items = await this.prisma.inventoryItem.findMany({
       where: {
         isActive: true,
         product: { deletedAt: null },
-        ...(query
-          ? {
-              OR: [
-                { barcode: { contains: query } },
-                { product: { name: { contains: query, mode: 'insensitive' } } },
-                { product: { code: { contains: query, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
+        ...(tokens.length ? { AND: itemSearchAndWhere(tokens) } : {}),
       },
       orderBy: [{ product: { name: 'asc' } }],
       take: 200,

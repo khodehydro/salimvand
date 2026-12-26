@@ -12,6 +12,7 @@ import { NotificationsService } from './modules/notifications/notifications.serv
 import { ReportsModule } from './modules/reports/reports.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SearchModule } from './modules/search/search.module';
+import { MobileModule } from './modules/mobile/mobile.module';
 import { UsersModule } from './modules/users/users.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { SuppliersModule } from './modules/suppliers/suppliers.module';
@@ -44,6 +45,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     ReportsModule,
     SettingsModule,
     SearchModule,
+    MobileModule,
     UsersModule,
     CustomersModule,
     SuppliersModule,

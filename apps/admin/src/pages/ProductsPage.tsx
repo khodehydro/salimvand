@@ -6,6 +6,8 @@ import {
   formatPersianNumber,
   formatRial,
   calculateProductSeoScore,
+  scoreProductMatch,
+  tokenizeSearchQuery,
   type UserRole,
 } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
@@ -405,37 +407,55 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
     }
   };
 
-  const visible = useMemo(
-    () =>
-      products.filter((product) => {
-        const normalizedFilter = filter.trim().toLocaleLowerCase('fa');
-        const queryMatch =
-          `${product.name} ${product.code} ${product.partNumber ?? ''} ${(product.seoKeywords ?? []).join(' ')} ${
-            product.compatibilities
-              ?.map((entry) => `${entry.model.make.name} ${entry.model.name}`)
-              .join(' ') ?? ''
-          }`
-            .toLocaleLowerCase('fa')
-            .includes(normalizedFilter);
-        const categoryMatch = !categoryFilter || product.category?.name === categoryFilter;
-        const statusMatch = !statusFilter || product.status === statusFilter;
-        const brandMatch =
-          !brandFilter ||
-          product.inventoryItems?.some((entry) => (entry.brand?.name ?? 'بدون برند') === brandFilter);
-        const vehicleMatch =
-          !vehicleFilter ||
-          product.compatibilities?.some(
-            (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
-          );
-        const lowMatch =
-          !lowOnly ||
-          (product.inventoryItems ?? []).some(
-            (entry) => entry.minStock != null && entry.quantity < entry.minStock,
-          );
-        return queryMatch && categoryMatch && statusMatch && brandMatch && vehicleMatch && lowMatch;
-      }),
-    [products, filter, categoryFilter, brandFilter, vehicleFilter, statusFilter, lowOnly],
-  );
+  const visible = useMemo(() => {
+    // Order-independent token search: every word of the filter must hit
+    // somewhere in the product (name, code, part number, category, brands,
+    // barcodes, compatible vehicles, keywords, description) — so typing
+    // «سقف سمند دستگیره» finds the same rows as «دستگیره سقف سمند». While a
+    // filter is active the rows are relevance-ranked (exact codes first);
+    // with no filter the server order is untouched.
+    const tokens = tokenizeSearchQuery(filter);
+    const matched: Array<{ product: ProductRow; score: number }> = [];
+    for (const product of products) {
+      const categoryMatch = !categoryFilter || product.category?.name === categoryFilter;
+      const statusMatch = !statusFilter || product.status === statusFilter;
+      const brandMatch =
+        !brandFilter ||
+        product.inventoryItems?.some((entry) => (entry.brand?.name ?? 'بدون برند') === brandFilter);
+      const vehicleMatch =
+        !vehicleFilter ||
+        product.compatibilities?.some(
+          (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
+        );
+      const lowMatch =
+        !lowOnly ||
+        (product.inventoryItems ?? []).some(
+          (entry) => entry.minStock != null && entry.quantity < entry.minStock,
+        );
+      if (!categoryMatch || !statusMatch || !brandMatch || !vehicleMatch || !lowMatch) continue;
+      let score = 0;
+      if (tokens.length) {
+        score = scoreProductMatch(tokens, {
+          name: product.name,
+          code: product.code,
+          partNumber: product.partNumber,
+          description: product.description,
+          categoryName: product.category?.name,
+          brandNames: product.inventoryItems?.map((entry) => entry.brand?.name),
+          barcodes: product.inventoryItems?.map((entry) => entry.barcode),
+          vehicleNames: product.compatibilities?.flatMap((entry) => [
+            `${entry.model.make.name} ${entry.model.name}`,
+          ]),
+          keywords: product.seoKeywords,
+        });
+        if (score <= 0) continue;
+      }
+      matched.push({ product, score });
+    }
+    // Stable sort: equal scores keep the existing list order.
+    if (tokens.length) matched.sort((a, b) => b.score - a.score);
+    return matched.map((entry) => entry.product);
+  }, [products, filter, categoryFilter, brandFilter, vehicleFilter, statusFilter, lowOnly]);
 
   const vehicleOptions = useMemo(
     () => [

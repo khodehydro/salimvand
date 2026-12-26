@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
+import { productSearchAndWhere, productSearchOrWhere } from '../../common/search/prisma-search';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import {
@@ -22,6 +23,9 @@ import {
   getDefaultIranianVehicleSpec,
   normalizeVehicleKey,
   scoreEssentialSparePart,
+  scoreProductMatch,
+  tokenizeSearchQuery,
+  type ProductSearchFields,
   toAsciiDigits,
   DEFAULT_MINI_APP_SETTINGS,
 } from '@salimvand/shared';
@@ -79,6 +83,47 @@ type CompatLink = {
   modelId: string;
   trimId: string | null;
 };
+
+/**
+ * Upper bound on token-search candidates pulled at once. The token AND
+ * filter already narrows the set hard; this only guards pathological
+ * one-letter queries on very large catalogs. Ranking slices pages in
+ * memory, so relevance order is kept across pages.
+ */
+const PRODUCT_SEARCH_CANDIDATE_LIMIT = 2000;
+
+/** The searchable fields of a public catalog row, for the shared scorer. */
+function publicProductSearchFields(product: PublicProduct): ProductSearchFields {
+  return {
+    name: product.name,
+    code: product.code,
+    partNumber: product.partNumber,
+    description: product.description,
+    categoryName: product.category?.name,
+    brandNames: product.inventoryItems.map((item) => item.brand?.name),
+    barcodes: product.inventoryItems.map((item) => item.barcode),
+    vehicleNames: product.compatibilities.flatMap((compat) => [
+      `${compat.model.make.name} ${compat.model.name}`,
+      compat.trim?.name,
+    ]),
+    keywords: Array.isArray(product.seoKeywords) ? (product.seoKeywords as string[]) : [],
+  };
+}
+
+/** Best matches first; creation order (newest first) breaks ties. */
+function rankPublicProducts(products: PublicProduct[], tokens: string[]): PublicProduct[] {
+  return products
+    .map((product) => ({ product, score: scoreProductMatch(tokens, publicProductSearchFields(product)) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const aTime = a.product.createdAt ? new Date(a.product.createdAt).getTime() : 0;
+      const bTime = b.product.createdAt ? new Date(b.product.createdAt).getTime() : 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return a.product.id < b.product.id ? 1 : -1;
+    })
+    .map((entry) => entry.product);
+}
 
 export type VehicleExplorerQuery = {
   makeId?: string;
@@ -258,7 +303,13 @@ export class CatalogService {
     page?: number;
     pageSize?: number;
   }) {
-    const where = {
+    // Order-independent token search: every query token must hit somewhere
+    // in the product fields, so «سقف سمند دستگیره» finds exactly what
+    // «دستگیره سقف سمند» finds. Candidates are re-ranked by the shared
+    // scorer below instead of relying on database creation order.
+    const tokens = tokenizeSearchQuery(query.q ?? '');
+    const searching = tokens.length > 0;
+    const baseWhere = {
       status: 'active',
       deletedAt: null,
       ...(query.slug ? { slug: query.slug } : {}),
@@ -274,28 +325,6 @@ export class CatalogService {
             },
           }
         : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { name: { contains: query.q, mode: 'insensitive' } },
-              { partNumber: { contains: query.q, mode: 'insensitive' } },
-              { seoKeywords: { has: query.q.trim() } },
-              {
-                inventoryItems: {
-                  some: { barcode: { contains: query.q, mode: 'insensitive' }, isActive: true },
-                },
-              },
-              {
-                inventoryItems: {
-                  some: {
-                    brand: { name: { contains: query.q, mode: 'insensitive' } },
-                    isActive: true,
-                  },
-                },
-              },
-            ],
-          }
-        : {}),
       ...(query.inStock || query.brandId
         ? {
             inventoryItems: {
@@ -308,6 +337,10 @@ export class CatalogService {
           }
         : {}),
     };
+    const where = {
+      ...baseWhere,
+      ...(searching ? { AND: productSearchAndWhere(tokens) } : {}),
+    };
     // Site analytics: a non-empty q is a catalog search — record the term
     // (fire-and-forget; an analytics hiccup must never break the listing).
     const searchTerm = query.q?.trim();
@@ -315,55 +348,87 @@ export class CatalogService {
       void this.analytics?.record({ kind: 'search', path: '/catalog', term: searchTerm });
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 24));
+    // A query of pure punctuation has no tokens — say so plainly instead of
+    // silently listing the whole catalog.
+    if (query.q?.trim() && !searching) {
+      return { ok: true, data: [], meta: { page, pageSize, total: 0, totalPages: 0 } };
+    }
     // Site-wide master switch (settings › نمایش قیمت در سایت): when off, prices
     // stay internal unless a single product opts in with priceDisplay='show'.
     const [showPrices, flashMap] = await Promise.all([this.showPrices(), this.getFlashSaleMapSafe()]);
+    // Internal-only fields (createdAt/seoKeywords below) feed ranking and
+    // the search scorer; the public mapping never exposes them.
+    const productSelect = {
+      id: true,
+      code: true,
+      slug: true,
+      name: true,
+      description: true,
+      specs: true,
+      partNumber: true,
+      createdAt: true,
+      seoKeywords: true,
+      aparatVideoId: true,
+      seoTitle: true,
+      seoDescription: true,
+      status: true,
+      availabilityOverride: true,
+      priceDisplay: true,
+      category: { select: { name: true, slug: true } },
+      images: { orderBy: { sort: 'asc' }, select: { path: true, alt: true, isPrimary: true } },
+      inventoryItems: {
+        where: { isActive: true },
+        select: {
+          quantity: true,
+          minStock: true,
+          salePrice: true,
+          priceUpdatedAt: true,
+          barcode: true,
+          brand: { select: { name: true } },
+        },
+      },
+      compatibilities: {
+        select: {
+          model: { select: { name: true, make: { select: { name: true } } } },
+          trim: { select: { name: true } },
+        },
+      },
+    };
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
         where: where as never,
         // A deterministic tie-breaker keeps offset pages stable when products
         // share a creation timestamp (imports and bulk registration).
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: {
-          id: true,
-          code: true,
-          slug: true,
-          name: true,
-          description: true,
-          specs: true,
-          partNumber: true,
-          aparatVideoId: true,
-          seoTitle: true,
-          seoDescription: true,
-          status: true,
-          availabilityOverride: true,
-          priceDisplay: true,
-          category: { select: { name: true, slug: true } },
-          images: { orderBy: { sort: 'asc' }, select: { path: true, alt: true, isPrimary: true } },
-          inventoryItems: {
-            where: { isActive: true },
-            select: {
-              quantity: true,
-              minStock: true,
-              salePrice: true,
-              priceUpdatedAt: true,
-              barcode: true,
-              brand: { select: { name: true } },
-            },
-          },
-          compatibilities: {
-            select: {
-              model: { select: { name: true, make: { select: { name: true } } } },
-              trim: { select: { name: true } },
-            },
-          },
-        },
+        // Token searches pull every candidate so relevance ranking can span
+        // pages; plain listings keep cheap database-side pagination.
+        ...(searching
+          ? { take: PRODUCT_SEARCH_CANDIDATE_LIMIT }
+          : { skip: (page - 1) * pageSize, take: pageSize }),
+        select: productSelect,
       }),
       this.prisma.product.count({ where: where as never }),
     ]);
-    const publicProducts = products as unknown as PublicProduct[];
+    const fetched = products as unknown as PublicProduct[];
+    let ranked = searching ? rankPublicProducts(fetched, tokens) : fetched;
+    let effectiveTotal = total;
+    // No literal hit for the whole token set (e.g. a one-letter typo in one
+    // word): widen to ANY-token candidates and let the scorer's token rules
+    // (synonyms, fuzzy matching) decide. Only fires on an empty strict
+    // result, so the normal path keeps its precision and speed.
+    if (searching && total === 0 && tokens.length > 1) {
+      const broader = await this.prisma.product.findMany({
+        where: { ...baseWhere, OR: productSearchOrWhere(tokens) } as never,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: PRODUCT_SEARCH_CANDIDATE_LIMIT,
+        select: productSelect,
+      });
+      ranked = rankPublicProducts(broader as unknown as PublicProduct[], tokens);
+      effectiveTotal = ranked.length;
+    }
+    const publicProducts = searching
+      ? ranked.slice((page - 1) * pageSize, page * pageSize)
+      : ranked;
     return {
       ok: true,
       data: publicProducts.map((product) => {
@@ -404,7 +469,7 @@ export class CatalogService {
           gtin: this.publicGtin(product) ?? undefined,
         };
       }),
-      meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      meta: { page, pageSize, total: effectiveTotal, totalPages: Math.ceil(effectiveTotal / pageSize) },
     };
   }
 

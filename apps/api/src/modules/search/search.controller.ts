@@ -6,7 +6,7 @@ import { SearchService } from './search.service';
 
 @Controller('search')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('seller')
+@Roles('seller', 'warehouse', 'accountant')
 export class SearchController {
   constructor(private readonly search: SearchService) {}
   @Get() all(@Query('q') query = '') {

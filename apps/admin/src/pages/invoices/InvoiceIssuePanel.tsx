@@ -8,7 +8,7 @@ import {
   remainingDebt as debtLeft,
   type PaymentRow,
 } from '../../lib/invoice-math';
-import { formatPersianNumber } from '@salimvand/shared';
+import { formatPersianNumber, productMatchesSearch, tokenizeSearchQuery } from '@salimvand/shared';
 import { api } from '../../lib/api';
 import { FaNumberInput } from '../../components/FaNumberInput';
 import {
@@ -120,16 +120,20 @@ export function InvoiceIssuePanel({
   onSubmitInvoice,
 }: InvoiceIssuePanelProps) {
   const candidates = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
+    // Order-independent token search over the picker rows, so «سقف سمند
+    // دستگیره» picks the same candidate as the natural product name order.
+    const tokens = tokenizeSearchQuery(search);
     return options
       .filter(
         (item) =>
           item.quantity > 0 &&
           !lines.some((line) => line.item.id === item.id) &&
-          (!query ||
-            `${item.product.name} ${item.product.code} ${item.barcode} ${item.brand?.name ?? ''}`
-              .toLocaleLowerCase()
-              .includes(query)),
+          productMatchesSearch(tokens, {
+            name: item.product.name,
+            code: item.product.code,
+            barcodes: [item.barcode],
+            brandNames: [item.brand?.name],
+          }),
       )
       .slice(0, 12);
   }, [options, search, lines]);

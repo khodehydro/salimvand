@@ -47,16 +47,19 @@ describe('CatalogService', () => {
       q: 'قاب',
       brandId: 'b1',
       inStock: true,
-      page: 2,
+      page: 1,
       pageSize: 100,
     });
+    // Token searches pull every candidate (then slice the ranked list in
+    // memory) instead of paginating in the database, so relevance order —
+    // not creation order — decides what lands on each page.
     expect(prisma.product.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        skip: 50,
-        take: 50,
+        take: 2000,
         where: expect.objectContaining({
           status: 'active',
           deletedAt: null,
+          AND: expect.any(Array),
           inventoryItems: expect.objectContaining({
             some: expect.objectContaining({ brandId: 'b1', quantity: { gt: 0 } }),
           }),
@@ -68,8 +71,72 @@ describe('CatalogService', () => {
       availability: 'in_stock',
       brands: [{ name: 'اصلی', inStock: true }],
     });
-    expect(result.meta).toEqual({ page: 2, pageSize: 50, total: 25, totalPages: 1 });
+    expect(result.meta).toEqual({ page: 1, pageSize: 50, total: 25, totalPages: 1 });
   });
+  it('finds a product whatever order its name words are typed in', async () => {
+    const { service, prisma } = makeService();
+    const rightHandle = {
+      ...row,
+      id: 'p-right',
+      name: 'دستگیره سقف سمند راست بژ روشن',
+      seoKeywords: [],
+      createdAt: new Date('2024-01-01T00:00:00Z'),
+    };
+    const wrongSide = {
+      ...row,
+      id: 'p-wrong',
+      name: 'دستگیره سقف سمند چپ بژ مشکی',
+      seoKeywords: [],
+      createdAt: new Date('2025-01-01T00:00:00Z'),
+    };
+    prisma.product.findMany.mockResolvedValue([wrongSide, rightHandle]);
+    prisma.product.count.mockResolvedValue(2);
+    const result = await service.listPublicProducts({
+      q: 'سقف سمند دستگیره بژ روشن راست',
+    });
+    // Only the product containing every token survives, even though the
+    // database returned the newer wrong-side handle first.
+    expect(result.data.map((product) => product.id)).toEqual(['p-right']);
+    const where = prisma.product.findMany.mock.calls[0][0].where;
+    expect(where.AND).toHaveLength(6);
+  });
+
+  it('returns identical result sets for differently ordered queries', async () => {
+    const { service, prisma } = makeService();
+    const rows = [
+      { ...row, id: 'p1', name: 'دستگیره سقف سمند راست بژ روشن', seoKeywords: [] },
+      { ...row, id: 'p2', name: 'سقف سمند دستگیره بژ روشن راست', seoKeywords: [] },
+    ];
+    prisma.product.findMany.mockResolvedValue(rows);
+    prisma.product.count.mockResolvedValue(2);
+    const forward = await service.listPublicProducts({ q: 'دستگیره سقف سمند راست بژ روشن' });
+    const shuffled = await service.listPublicProducts({ q: 'روشن سمند بژ دستگیره راست سقف' });
+    const ids = (r: typeof forward) => r.data.map((product) => product.id).sort();
+    expect(ids(shuffled)).toEqual(ids(forward));
+    expect(ids(forward)).toEqual(['p1', 'p2']);
+  });
+
+  it('falls back to any-token candidates when a typo empties the strict token filter', async () => {
+    const { service, prisma } = makeService();
+    const handle = {
+      ...row,
+      id: 'p-handle',
+      name: 'دستگیره سقف سمند',
+      seoKeywords: [],
+    };
+    prisma.product.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([handle]);
+    prisma.product.count.mockResolvedValue(0);
+    const result = await service.listPublicProducts({ q: 'دستگره سقف سمند' });
+    expect(result.data.map((product) => product.id)).toEqual(['p-handle']);
+    expect(result.meta.total).toBe(1);
+    expect(prisma.product.findMany).toHaveBeenCalledTimes(2);
+    const fallbackWhere = prisma.product.findMany.mock.calls[1][0].where;
+    expect(fallbackWhere.OR).toBeDefined();
+    expect(fallbackWhere.AND).toBeUndefined();
+  });
+
   it('uses stable ordering and a 28-item offset for incremental storefront pages', async () => {
     const { service, prisma } = makeService();
     prisma.product.findMany.mockResolvedValue([row]);

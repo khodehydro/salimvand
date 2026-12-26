@@ -123,6 +123,25 @@ GET /products/{productId}
 GET /inventory/barcode/{barcode}
 ```
 
+### جست‌وجوی هوشمند محصول (توکنی، مستقل از ترتیب کلمات)
+
+قرارداد کامل در [راهنمای اتصال اندروید — API جست‌وجوی هوشمند محصولات](android-product-search-guide.md)
+است (احراز JWT، مثال Kotlin، جست‌وجوی آفلاین روی کش Room و چک‌لیست تست).
+
+```http
+GET /mobile/products/search?q={text}&page=1&pageSize=24&inStock=true
+GET /mobile/products/barcode/{barcode}
+```
+
+- نقش‌های مجاز: `seller`،‏ `warehouse`،‏ `accountant` (مدیران هم مجازند).
+- `q` توکنی و مستقل از ترتیب است: «سقف سمند دستگیره» ≡ «دستگیره سقف سمند»؛
+  نرمال‌سازی فارسی/عربی/ارقام، سینونیم حوزه قطعات و تحمل غلط یک‌حرفی دارد و
+  نتایج برحسب مرتبط‌بودن (کد/بارکد دقیق اول) مرتب می‌شوند.
+- پاسخ: `{ ok, data: MobileProduct[], meta: { page, pageSize, total, totalPages, q, tokens } }`؛
+  قیمت‌ها رشتهٔ عددی ریال‌اند و `score` فقط وقتی `q` فرستاده شده در هر ردیف هست.
+- `GET /mobile/products/barcode/{barcode}` محصول پشت بارکد اسکن‌شده را
+  می‌دهد و برای بارکد ناشناخته `{ ok: true, data: null }` (HTTP 200) برمی‌گرداند.
+
 ### موجودی کم و تمام‌شده
 
 ```http

@@ -433,4 +433,5 @@ export * from './structured-data';
 export * from './vehicle-catalog';
 
 export * from './ai-copilot';
+export * from './product-search';
 export * from './media-watermark';

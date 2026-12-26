@@ -72,7 +72,7 @@ describe('InventoryService', () => {
         where: expect.objectContaining({
           isActive: true,
           product: { deletedAt: null },
-          OR: expect.any(Array),
+          AND: expect.any(Array),
         }),
       }),
     );
@@ -202,15 +202,22 @@ describe('InventoryService', () => {
     const prisma = { inventoryItem: { findMany } };
     await new InventoryService(prisma as never).list({ q: 'لنت' });
     const args = findMany.mock.calls[0][0] as {
-      where: { OR: Array<Record<string, unknown>> };
+      where: { AND: Array<{ OR: Array<Record<string, unknown>> }> };
       include: { product: { include: Record<string, unknown> } };
     };
-    expect(args.where.OR).toEqual([
-      { barcode: { contains: 'لنت' } },
-      { product: { name: { contains: 'لنت', mode: 'insensitive' } } },
-      { product: { code: { contains: 'لنت', mode: 'insensitive' } } },
-      { brand: { name: { contains: 'لنت', mode: 'insensitive' } } },
-    ]);
+    // Token search: one AND clause per token, each an OR over the fields.
+    // Synonym spellings («ترمز» for «لنت») are included as extra variants.
+    expect(args.where.AND).toHaveLength(1);
+    expect(args.where.AND[0].OR).toEqual(
+      expect.arrayContaining([
+        { barcode: { contains: 'لنت' } },
+        { product: { name: { contains: 'لنت', mode: 'insensitive' } } },
+        { product: { code: { contains: 'لنت', mode: 'insensitive' } } },
+        { product: { partNumber: { contains: 'لنت', mode: 'insensitive' } } },
+        { brand: { name: { contains: 'لنت', mode: 'insensitive' } } },
+        { product: { name: { contains: 'ترمز', mode: 'insensitive' } } },
+      ]),
+    );
     // The richer cards need category + compatibilities next to the image.
     expect(Object.keys(args.include.product.include)).toEqual(
       expect.arrayContaining(['images', 'category', 'compatibilities']),

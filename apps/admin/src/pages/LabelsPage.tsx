@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import '../products-workspace.css';
 import '../labels-workspace.css';
+import { productMatchesSearch, tokenizeSearchQuery } from '@salimvand/shared';
 import { api } from '../lib/api';
 import { paramsFromHash } from '../lib/admin-route';
 import { FaNumberInput } from '../components/FaNumberInput';
@@ -47,6 +48,19 @@ type LabelItem = {
   vehicles: string;
   quantity: number;
 };
+
+/** Token search in any word order — the server already tokenizes the
+ * labelItems query; this client filter mirrors it instead of undoing
+ * shuffled-word matches with a phrase `includes`. */
+const labelItemMatches = (item: LabelItem, tokens: string[]) =>
+  productMatchesSearch(tokens, {
+    name: item.name,
+    code: item.sku,
+    categoryName: item.category,
+    brandNames: [item.brand],
+    barcodes: [item.barcode],
+    vehicleNames: [item.vehicles],
+  });
 
 /** mm → CSS reference pixels (1mm = 96/25.4px) for the zoom preview box sizing. */
 const MM_PX = 96 / 25.4;
@@ -321,27 +335,15 @@ export function LabelsPage() {
   }, [tab, shelves, baskets]);
 
   const filtered = useMemo(() => {
-    const query = filter.trim().toLocaleLowerCase();
-    if (!query) return items;
-    return items.filter(
-      (item) =>
-        item.name.toLocaleLowerCase().includes(query) ||
-        item.sku.toLocaleLowerCase().includes(query) ||
-        item.brand.toLocaleLowerCase().includes(query) ||
-        item.barcode.includes(query),
-    );
+    const tokens = tokenizeSearchQuery(filter);
+    if (!tokens.length) return items;
+    return items.filter((item) => labelItemMatches(item, tokens));
   }, [items, filter]);
 
   const pickerFiltered = useMemo(() => {
-    const query = pickerQuery.trim().toLocaleLowerCase();
-    if (!query) return items;
-    return items.filter(
-      (item) =>
-        item.name.toLocaleLowerCase().includes(query) ||
-        item.sku.toLocaleLowerCase().includes(query) ||
-        item.brand.toLocaleLowerCase().includes(query) ||
-        item.barcode.includes(query),
-    );
+    const tokens = tokenizeSearchQuery(pickerQuery);
+    if (!tokens.length) return items;
+    return items.filter((item) => labelItemMatches(item, tokens));
   }, [items, pickerQuery]);
 
   const options: LabelOptions = useMemo(
