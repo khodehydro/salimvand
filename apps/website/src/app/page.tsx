@@ -331,7 +331,12 @@ export default async function HomePage({
         }
         href={telHref(info)}
       >
-        تماس سریع <span>برای استعلام قطعه</span> <UiIcon name="phone" size={16} />
+        <span className="mobile-bar-icon" aria-hidden="true">
+          <UiIcon name="phone" size={18} />
+        </span>
+        <span className="mobile-bar-text">
+          تماس سریع<small>برای استعلام قطعه</small>
+        </span>
       </a>
       <NavigationButton lat={info.nav.lat} lng={info.nav.lng} />
     </main>
