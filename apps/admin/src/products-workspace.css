@@ -2787,6 +2787,14 @@
   padding: 1px 6px;
 }
 
+/* Shamsi stamp of the last sale-price change: muted list-row text and the
+   per-line date under each sale price in the subtable. */
+.products-workspace .pw-price-date,
+.products-workspace .pw-price-cell .pw-price-date-line {
+  color: var(--sv-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Compact level-1 stock line pills (solid clean surface, NOT jagged dashed boxes!) */
 .products-workspace .pw-line-pills {
   display: flex;

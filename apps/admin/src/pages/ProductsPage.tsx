@@ -57,6 +57,8 @@ type ProductRow = {
     minStock?: number | null;
     salePrice: string;
     purchasePrice?: string;
+    /** Last sale-price change of this line (Shamsi-stamped in the list). */
+    priceUpdatedAt?: string | null;
     barcode?: string | null;
     brand?: { name: string } | null;
     supplier?: { id: string; name: string } | null;
@@ -147,6 +149,22 @@ const cheapestSalePrice = (product: ProductRow) => {
   const prices = (product.inventoryItems ?? []).map((item) => Number(item.salePrice));
   return prices.length ? Math.min(...prices) : null;
 };
+
+/**
+ * Newest sale-price change across the product's stock lines — the
+ * «آخرین قیمت فروش» stamp shown on the list row even when the per-line
+ * subtable is collapsed. Lines that were never priced (or predate the
+ * stamp) carry null and are ignored; null means no line has a stamp.
+ */
+export function latestPriceUpdatedAt(product: ProductRow): string | null {
+  let latest: number | null = null;
+  for (const item of product.inventoryItems ?? []) {
+    if (!item.priceUpdatedAt) continue;
+    const time = new Date(item.priceUpdatedAt).getTime();
+    if (!Number.isNaN(time) && (latest === null || time > latest)) latest = time;
+  }
+  return latest === null ? null : new Date(latest).toISOString();
+}
 
 export type ProductsPageProps = {
   role?: UserRole | '';
@@ -1040,6 +1058,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                   : lowStock
                     ? { tone: 'warn' as const, label: 'کم‌موجودی' }
                     : { tone: 'ok' as const, label: 'موجود' };
+              const latestPriceDate = latestPriceUpdatedAt(product);
 
               return (
                 <article
@@ -1094,6 +1113,14 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                 {sup}
                               </PwBadge>
                             ))}
+                            {items.length > 0 &&
+                              (latestPriceDate ? (
+                                <span className="pw-price-date">
+                                  آخرین قیمت فروش: {formatJalaliDate(latestPriceDate)}
+                                </span>
+                              ) : (
+                                <PwBadge tone="warn">بدون تاریخ قیمت فروش</PwBadge>
+                              ))}
                           </div>
                         </div>
                       </div>
@@ -1367,6 +1394,11 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                       ? `حاشیه سود ${formatPersianNumber(marginPct)}٪`
                                       : 'فروش'}
                                   </small>
+                                  {entry.priceUpdatedAt && (
+                                    <small className="pw-price-date-line">
+                                      قیمت فروش از {formatJalaliDate(entry.priceUpdatedAt)}
+                                    </small>
+                                  )}
                                 </div>
                                 <div
                                   className="pw-qty-cell"
