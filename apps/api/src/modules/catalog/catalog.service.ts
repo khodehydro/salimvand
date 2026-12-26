@@ -393,7 +393,10 @@ export class CatalogService {
           trim: { select: { name: true } },
         },
       },
-    };
+      // `as const` keeps literal orderBy directions ('asc') from widening
+      // to `string` once the select is extracted from the findMany call —
+      // the widened shape no longer matches Prisma's ProductSelect type.
+    } as const;
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
         where: where as never,

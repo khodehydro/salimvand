@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { SYNONYM_GROUPS, formatPersianNumber, normalizePersianText } from '@salimvand/shared';
 
 /**
@@ -76,7 +77,7 @@ const insensitiveContains = (variant: string) => ({
  * part number, description, SEO keywords, category name, vehicle
  * compatibility (make/model/trim) and inventory barcode/brand.
  */
-function productFieldConditions(variant: string): unknown[] {
+function productFieldConditions(variant: string): Prisma.ProductWhereInput[] {
   return [
     { name: insensitiveContains(variant) },
     { code: insensitiveContains(variant) },
@@ -109,8 +110,8 @@ function productFieldConditions(variant: string): unknown[] {
 }
 
 /** Strict token filter: every token must hit somewhere (the normal path). */
-export function productSearchAndWhere(tokens: string[]): Array<{ OR: unknown[] }> {
-  return searchTokenAndWhere(tokens, productFieldConditions);
+export function productSearchAndWhere(tokens: string[]): Prisma.ProductWhereInput[] {
+  return searchTokenAndWhere<Prisma.ProductWhereInput>(tokens, productFieldConditions);
 }
 
 /**
@@ -119,6 +120,6 @@ export function productSearchAndWhere(tokens: string[]): Array<{ OR: unknown[] }
  * nothing (e.g. a one-letter typo in one word) — the shared scorer then
  * applies the real token rules to this wider net.
  */
-export function productSearchOrWhere(tokens: string[]): unknown[] {
+export function productSearchOrWhere(tokens: string[]): Prisma.ProductWhereInput[] {
   return searchTokenAndWhere(tokens, productFieldConditions).flatMap((entry) => entry.OR);
 }
