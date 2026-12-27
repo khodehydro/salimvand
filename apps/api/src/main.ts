@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser = require('cookie-parser');
+import compression = require('compression');
 import helmet from 'helmet';
 import { dirname, join } from 'node:path';
 import { ApiExceptionFilter } from './common/http/api-exception.filter';
@@ -35,6 +36,10 @@ async function bootstrap() {
   // Uploaded images are public assets that may be referenced from the CMS and
   // the storefront; allow them to load cross-origin (API domain direct links).
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  // Gzip JSON responses (mobile sync payloads are the biggest); clients
+  // that send Accept-Encoding: gzip (OkHttp does) get ~60-80% smaller
+  // bodies. Already-compressed media types are skipped by the filter.
+  app.use(compression());
   app.useGlobalFilters(new ApiExceptionFilter());
   // Server-side handling time on every response (X-Response-Time header +
   // a console.warn line for slow routes) so latency can be attributed to

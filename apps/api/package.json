@@ -27,6 +27,7 @@
     "bullmq": "^5.56.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "decode-ico": "^0.4.1",
     "exceljs": "^4.4.0",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@types/adm-zip": "^0.5.8",
+    "@types/compression": "^1.8.1",
     "@types/cookie-parser": "^1.4.8",
     "@types/express": "^5.0.1",
     "@types/jsonwebtoken": "^9.0.9",
