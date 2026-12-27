@@ -247,7 +247,10 @@ export default async function HomePage({
       <ActiveFlashSaleBanner initialCampaigns={flashSales} />
       <section className="catalog-section" id="catalog">
         {' '}
-        <CatalogFilters key={query.toString()} filters={filters} params={params} />
+        {/* No per-query key here: CatalogFilters is fully controlled from
+            `params`, so it updates in place across soft navigations instead
+            of remounting (the remount duplicated the sticky search bar). */}
+        <CatalogFilters filters={filters} params={params} />
         {products.items.length ? (
           <LoadMoreProducts
             key={query.toString()}

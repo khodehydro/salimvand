@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { UiIcon } from './UiIcon';
@@ -24,6 +24,14 @@ type Vehicle = {
  * to regular users (they stay available in the admin panel); old links that
  * still carry vehicleMakeId/vehicleTrimId keep working — the params scope
  * the model list and filter results, and «پاک کردن فیلترها» clears them.
+ *
+ * Inputs are CONTROLLED and this form is mounted exactly once (the page no
+ * longer remounts it per query via `key`). Remounting a sticky form on
+ * every search/filter navigation left the previous bar painted alongside
+ * the new one — the duplicated search box bug. Controlled values update
+ * in place from the URL params instead; the free-text box keeps local
+ * state so typing is never fought by the prop, and re-syncs whenever the
+ * navigated query actually changes (submit, clear, back/forward).
  */
 export function CatalogFilters({
   filters,
@@ -40,6 +48,16 @@ export function CatalogFilters({
   const scopedMakes = makeId
     ? filters.vehicles.filter((make) => make.id === makeId)
     : filters.vehicles;
+
+  // Free-text state: mirror typing locally, adopt the navigated query when
+  // the prop changes (render-phase adjustment, React's documented pattern
+  // for syncing state with a changing prop without an effect).
+  const [queryText, setQueryText] = useState(params.q ?? '');
+  const [prevParamQ, setPrevParamQ] = useState(params.q);
+  if (prevParamQ !== params.q) {
+    setPrevParamQ(params.q);
+    setQueryText(params.q ?? '');
+  }
 
   const apply = () => {
     const form = formRef.current;
@@ -61,9 +79,14 @@ export function CatalogFilters({
     <form ref={formRef} className="catalog-filters" onSubmit={onSubmit}>
       <label className="search-field">
         <span><UiIcon name="search" size={17} /></span>
-        <input name="q" defaultValue={params.q} placeholder="نام قطعه یا شماره فنی..." />
+        <input
+          name="q"
+          value={queryText}
+          onChange={(event) => setQueryText(event.target.value)}
+          placeholder="نام قطعه یا شماره فنی..."
+        />
       </label>
-      <select name="vehicleModelId" defaultValue={modelId} onChange={apply}>
+      <select name="vehicleModelId" value={modelId} onChange={apply}>
         <option value="">مدل خودرو</option>
         {scopedMakes.flatMap((make) =>
           make.models.map((model) => (
@@ -73,7 +96,7 @@ export function CatalogFilters({
           )),
         )}
       </select>
-      <select name="categoryId" defaultValue={params.categoryId ?? ''} onChange={apply}>
+      <select name="categoryId" value={params.categoryId ?? ''} onChange={apply}>
         <option value="">دسته‌بندی</option>
         {filters.categories.map((item) => (
           <option key={item.id} value={item.id}>
@@ -86,7 +109,7 @@ export function CatalogFilters({
           type="checkbox"
           name="inStock"
           value="true"
-          defaultChecked={params.inStock === 'true'}
+          checked={params.inStock === 'true'}
           onChange={apply}
         />{' '}
         فقط موجود

@@ -409,7 +409,9 @@ p {
   flex-wrap: wrap;
   gap: 9px;
   background: color-mix(in srgb, var(--surface) 93%, transparent);
-  backdrop-filter: blur(12px);
+  /* No backdrop-filter here on purpose: sticky + backdrop-filter makes
+     Chrome repaint a ghost copy of this bar after filter navigations
+     (the duplicated search box). The 93% surface tint is opaque enough. */
   border: 1px solid var(--border);
   padding: 10px;
   border-radius: 14px;
