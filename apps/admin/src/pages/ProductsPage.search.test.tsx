@@ -97,10 +97,17 @@ describe('ProductsPage order-independent product search', () => {
 });
 
 describe('ProductsPage low-stock filter scoping', () => {
-  const item = (id: string, brand: string, quantity: number, minStock: number) => ({
+  const item = (
+    id: string,
+    brand: string,
+    quantity: number,
+    minStock: number,
+    isActive = true,
+  ) => ({
     id,
     quantity,
     minStock,
+    isActive,
     salePrice: '100000',
     purchasePrice: '80000',
     priceUpdatedAt: null,
@@ -132,6 +139,8 @@ describe('ProductsPage low-stock filter scoping', () => {
             ]),
             // The ایساکو line itself is low.
             product('prod-b', 'محصول ب', [item('b-isaco', 'ایساکو', 2, 5)]),
+            // Only line is INACTIVE (and would be low + ایساکو if counted).
+            product('prod-c', 'محصول ج', [item('c-isaco', 'ایساکو', 1, 5, false)]),
           ],
         });
       if (url === '/brands')
@@ -147,11 +156,26 @@ describe('ProductsPage low-stock filter scoping', () => {
     render(<ProductsPage role="manager" />);
     expect(await screen.findByText('محصول الف')).toBeTruthy();
     expect(await screen.findByText('محصول ب')).toBeTruthy();
+    expect(await screen.findByText('محصول ج')).toBeTruthy();
 
-    // Low only (no brand filter): both products have a low line somewhere.
+    // Brand only: ج's sole ایساکو line is inactive, so it must not match.
+    const brandSelectEarly = screen
+      .getAllByLabelText('فیلتر برند')
+      .find((element) => element.tagName === 'SELECT');
+    fireEvent.change(brandSelectEarly!, { target: { value: 'ایساکو' } });
+    expect(screen.queryByText('محصول الف')).toBeTruthy();
+    expect(screen.queryByText('محصول ب')).toBeTruthy();
+    expect(screen.queryByText('محصول ج')).toBeNull();
+    fireEvent.change(brandSelectEarly!, { target: { value: '' } });
+    expect(screen.queryByText('محصول ج')).toBeTruthy();
+
+    // Low only (no brand filter): الف/ب have an active low line somewhere;
+    // ج's only low line is inactive, so it drops out (active-only parity
+    // with the mobile API).
     fireEvent.click(screen.getByRole('button', { name: /فقط زیرِ حد نصاب/ }));
     expect(screen.queryByText('محصول الف')).toBeTruthy();
     expect(screen.queryByText('محصول ب')).toBeTruthy();
+    expect(screen.queryByText('محصول ج')).toBeNull();
 
     // Low + brand ایساکو: الف's low line is امکو, so الف drops out (same
     // item-scoped semantics as the mobile stock=low + brandId filter).
@@ -161,5 +185,6 @@ describe('ProductsPage low-stock filter scoping', () => {
     fireEvent.change(brandSelect!, { target: { value: 'ایساکو' } });
     expect(screen.queryByText('محصول الف')).toBeNull();
     expect(screen.queryByText('محصول ب')).toBeTruthy();
+    expect(screen.queryByText('محصول ج')).toBeNull();
   });
 });

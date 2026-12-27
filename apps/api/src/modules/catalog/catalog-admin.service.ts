@@ -106,6 +106,10 @@ export class CatalogAdminService {
     const products = await this.prisma.product.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: 'desc' },
+      // NOTE: inventoryItems intentionally returns ALL lines (active and
+      // inactive — the panel manages/reactivates them); the scalar
+      // `isActive` rides along via `include` so panel brand/low filters
+      // can restrict themselves to active lines (mobile parity).
       include: {
         category: true,
         inventoryItems: {

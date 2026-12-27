@@ -59,6 +59,10 @@ type ProductRow = {
     id: string;
     quantity: number;
     minStock?: number | null;
+    /** Inactive lines still arrive (the panel manages them) but never
+     * count toward brand/low filters — mobile parity. Missing = active
+     * (older payloads/test fixtures). */
+    isActive?: boolean;
     salePrice: string;
     purchasePrice?: string;
     /** Last sale-price change of this line (Shamsi-stamped in the list). */
@@ -572,9 +576,14 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
     for (const product of products) {
       const categoryMatch = !categoryFilter || product.category?.name === categoryFilter;
       const statusMatch = !statusFilter || product.status === statusFilter;
+      // Brand/low filters consider ACTIVE lines only (mobile parity);
+      // inactive lines stay visible in the card for management.
       const brandMatch =
         !brandFilter ||
-        product.inventoryItems?.some((entry) => (entry.brand?.name ?? 'بدون برند') === brandFilter);
+        product.inventoryItems?.some(
+          (entry) =>
+            entry.isActive !== false && (entry.brand?.name ?? 'بدون برند') === brandFilter,
+        );
       const vehicleMatch =
         !vehicleFilter ||
         product.compatibilities?.some(
@@ -589,6 +598,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
         !lowOnly ||
         (product.inventoryItems ?? []).some(
           (entry) =>
+            entry.isActive !== false &&
             entry.quantity > 0 &&
             entry.minStock != null &&
             entry.quantity <= entry.minStock &&

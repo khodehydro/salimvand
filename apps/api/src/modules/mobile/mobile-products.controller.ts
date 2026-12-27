@@ -15,8 +15,9 @@ import { MobileProductsService } from './mobile-products.service';
  * Search is token-based and word-order independent; see
  * docs/android-product-search-guide.md for the full client contract.
  * The extended `stock`/`locationId`/`nameQuery`/`minPrice`/`maxPrice`/
- * `sort` parameters are all optional — omitting them keeps the legacy
- * response identical for older app versions.
+ * `sort` parameters are all optional — omitting them keeps every
+ * pre-existing field/value; the response is additive-only
+ * (`matchedItems` + placement fields) so older app versions are safe.
  */
 @Controller('mobile/products')
 @UseGuards(JwtAuthGuard, RolesGuard)

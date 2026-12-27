@@ -389,8 +389,10 @@ export class MobileProductsService {
   }
 
   /** Legacy path (no extended parameters): DB-paginated listing without
-   * `q`, relevance-ranked candidates (capped) with `q`. Behavior — query
-   * shapes included — is identical to the pre-filter-dialog version. */
+   * `q`, relevance-ranked candidates (capped at SEARCH_CANDIDATE_LIMIT)
+   * with `q`. Query shapes are unchanged from the pre-filter-dialog
+   * version; the response additionally carries `matchedItems` (additive,
+   * never narrowing `items`). */
   private async searchProductsDefault(
     params: MobileProductSearchParams,
     tokens: string[],
