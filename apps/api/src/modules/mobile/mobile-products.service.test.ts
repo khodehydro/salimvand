@@ -68,8 +68,17 @@ function aggregatesFor(candidates: CandidateLike[]) {
     }));
 }
 
-/** What the low-item scan prefilter (quantity>0, minStock set) returns. */
-function lowItemsFor(candidates: CandidateLike[]) {
+type LowItemLike = CandidateLike['inventoryItems'][number] & {
+  brandId?: string | null;
+  locationId?: string | null;
+  basketId?: string | null;
+  location?: { parentId: string | null } | null;
+  basket?: { parentId: string | null; parent?: { parentId: string | null } | null } | null;
+};
+
+/** What the low-item scan prefilter (quantity>0, minStock set) returns,
+ * including the placement fields the service needs for scoped `low`. */
+function lowItemsFor(candidates: Array<CandidateLike & { inventoryItems: LowItemLike[] }>) {
   return candidates.flatMap((candidate) =>
     candidate.inventoryItems
       .filter((item) => item.quantity > 0 && item.minStock != null)
@@ -77,6 +86,11 @@ function lowItemsFor(candidates: CandidateLike[]) {
         productId: candidate.id,
         quantity: item.quantity,
         minStock: item.minStock,
+        brandId: item.brandId ?? null,
+        locationId: item.locationId ?? null,
+        basketId: item.basketId ?? null,
+        location: item.location ?? null,
+        basket: item.basket ?? null,
       })),
   );
 }
@@ -393,6 +407,93 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     expect(prisma.inventoryItem.groupBy).toHaveBeenCalled();
   });
 
+  it('scoped low: a low item outside brand/location scope does not pull the product in (no-q path)', async () => {
+    const { service, prisma } = makeService();
+    prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
+    const inScope = makeCandidate({
+      id: 'p-in',
+      inventoryItems: [
+        candItem({ quantity: 1, minStock: 5, brandId: 'b1', locationId: SHELF_ID }),
+      ],
+    });
+    const outOfScope = makeCandidate({
+      id: 'p-out-item',
+      inventoryItems: [
+        // Meets brand+location but is NOT low (9 > 1)...
+        candItem({ quantity: 9, minStock: 1, brandId: 'b1', locationId: SHELF_ID }),
+        // ...while a different brand elsewhere IS low — must not count.
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          brandId: 'b2',
+          locationId: '99999999-9999-4999-8999-999999999999',
+          barcode: 'other-item',
+        }),
+      ],
+    });
+    const candidates = [inScope, outOfScope];
+    extendedNoQ(prisma, candidates);
+    prisma.inventoryItem.findMany.mockResolvedValueOnce(lowItemsFor(candidates));
+    const result = await service.searchProducts({
+      brandId: 'b1',
+      locationId: SHELF_ID,
+      stock: 'low',
+    });
+    expect(result.data.map((product) => product.id)).toEqual(['p-in']);
+    expect(result.meta.total).toBe(1);
+  });
+
+  it('scoped low also applies on the q path (same-item brand+location+low)', async () => {
+    const { service, prisma } = makeService();
+    prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
+    const pIn = makeCandidate({
+      id: 'p-in',
+      inventoryItems: [
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          brandId: 'b1',
+          locationId: SHELF_ID,
+          barcode: 'in-scope',
+        }),
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          brandId: 'b2',
+          locationId: '99999999-9999-4999-8999-999999999999',
+          barcode: 'low-elsewhere',
+        }),
+      ],
+    });
+    const pOut = makeCandidate({
+      id: 'p-out',
+      inventoryItems: [
+        candItem({
+          quantity: 9,
+          minStock: 1,
+          brandId: 'b1',
+          locationId: SHELF_ID,
+          barcode: 'in-scope-healthy',
+        }),
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          brandId: 'b1',
+          locationId: '99999999-9999-4999-8999-999999999999',
+          barcode: 'low-other-shelf',
+        }),
+      ],
+    });
+    extendedQ(prisma, [pIn, pOut]);
+    const result = await service.searchProducts({
+      q: 'دستگیره سقف',
+      brandId: 'b1',
+      locationId: SHELF_ID,
+      stock: 'low',
+    });
+    expect(result.data.map((product) => product.id)).toEqual(['p-in']);
+  });
+
   it('locationId follows InventoryService.locationScope for shelf, basket and warehouse', async () => {
     const shelf = makeService();
     shelf.prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
@@ -449,8 +550,21 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     const candidate = makeCandidate({
       id: 'p1',
       inventoryItems: [
-        candItem({ quantity: 1, minStock: 5, salePrice: 100n, brandId: 'b1' }),
-        candItem({ quantity: 1, minStock: 5, salePrice: 999n, brandId: 'b1', barcode: 'other' }),
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          salePrice: 100n,
+          brandId: 'b1',
+          locationId: SHELF_ID,
+        }),
+        candItem({
+          quantity: 1,
+          minStock: 5,
+          salePrice: 999n,
+          brandId: 'b1',
+          barcode: 'other',
+          locationId: SHELF_ID,
+        }),
       ],
     });
     extendedNoQ(prisma, [candidate], [

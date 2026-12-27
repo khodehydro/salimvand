@@ -118,7 +118,7 @@ Authorization: Bearer <access-token>
 | `categoryId` | uuid       | —        | فیلتر دسته                                                                                                                                                                  |
 | `brandId`    | uuid       | —        | فیلتر برند (روی قلم‌های انبار)                                                                                                                                              |
 | `status`     | string     | `active` | وضعیت محصول؛ برای دیدن کالاهای پنهان `hidden` بدهید                                                                                                                         |
-| `stock`      | `all`\|`low`\|`out` | `all` | فیلتر موجودی روی قلم‌های فعال: `out` یعنی هیچ قلم فعال با `quantity>0` ندارد؛ `low` یعنی حداقل یک قلم فعال با `0<quantity<=minStock`. توجه: `inStock=false` معادل `out` نیست — برای ناموجودها فقط از `stock=out` استفاده کنید. |
+| `stock`      | `all`\|`low`\|`out` | `all` | فیلتر موجودی روی قلم‌های فعال: `out` یعنی هیچ قلم فعال با `quantity>0` ندارد؛ `low` یعنی حداقل یک قلم فعال با `0<quantity<=minStock` که **همان قلم** هم‌زمان فیلترهای قلمی دیگر (`brandId`/`locationId`) را هم داشته باشد — پس با `stock=low`، `matchedItems` محصول هرگز خالی نیست. توجه: `inStock=false` معادل `out` نیست — برای ناموجودها فقط از `stock=out` استفاده کنید. |
 | `locationId` | uuid       | —        | شناسهٔ قفسه/سبد/انبار. معنای پوشش مثل پنل: قفسه = قلم‌های قفسه + سبدهایش، سبد = فقط خودش، انبار = همهٔ زیردسته‌ها. مقدار نامعتبر (غیر UUID) ← خطای ۴۰۰. |
 | `nameQuery`  | string     | —        | فیلتر تکمیلی فقط روی نام محصول؛ همهٔ توکن‌ها (با نرمال‌سازی فارسی/عربی/ارقام) باید در نام باشند و با `q` به‌صورت AND ترکیب می‌شود. مقدار غیرخالیِ بدون توکن (مثل `!!!`) نتیجهٔ خالی می‌دهد، نه لیست بدون فیلتر. |
 | `minPrice`   | string     | —        | حداقل قیمت (ریال، رشتهٔ عددی؛ ارقام فارسی هم قبول است) روی ارزان‌ترین `salePrice` بین قلم‌های فعال؛ شامل مرز (`>=`). |
@@ -128,12 +128,15 @@ Authorization: Bearer <access-token>
 ### دیالوگ فیلتر و مرتب‌سازی (نسخهٔ جدید اندروید)
 
 - همهٔ پارامترها (قدیمی و جدید) با AND ترکیب می‌شوند؛ نفرستادن پارامتر جدید
-  رفتار نسخهٔ قبلی را دقیقاً حفظ می‌کند (سازگار با کلاینت‌های قدیمی).
+  مسیر کوئری و فیلدهای قبلی را بدون تغییر نگه می‌دارد و پاسخ فقط
+  **additive** است (فیلدهای nullable جدید مثل `matchedItems` و جای قفسه روی
+  اقلام اضافه شده‌اند و کلاینت قدیمی آن‌ها را نادیده می‌گیرد).
 - `sort=server` یا نبودن آن: با `q` رتبه‌بندی مرتبطی فعلی، بدون `q` جدیدترین اول.
 - `sort=name`: الفبایی فارسی صعودی. `stock-*`: بر اساس جمع موجودی قلم‌های
   فعال. `price-*`: بر اساس ارزان‌ترین قیمت فعال؛ محصول بدون قیمت در هر دو
-  جهت **انتهای** لیست می‌ماند. پس از کلید اصلی: نام فارسی، سپس `id`
-  (و اگر `q` هم باشد، relevance فقط tie-break است).
+  جهت **انتهای** لیست می‌ماند. ترتیب کامل tie-break پس از کلید اصلی:
+  `score` (فقط وقتی `q` هست) ← نام فارسی ← `id`؛ در `sort=name` کلید اصلی
+  همان نام است و پس از آن `score` (با `q`) سپس `id` می‌آید.
 - `brandId` و `locationId` را با **شناسه** بفرستید، نه نام. با تغییر هر
   فیلتر، جست‌وجو را مجدد از سرور بگیرید (`total`/`totalPages` همیشه مال
   نتایج فیلترشده است و ترتیب صفحهٔ دوم ادامهٔ ترتیب سراسری است).
@@ -323,6 +326,7 @@ data class MobileProduct(
     val wholesalePrice: String? = null,
     val priceUpdatedAt: String? = null,
     val items: List<InventoryItem> = emptyList(),
+    val matchedItems: List<InventoryItem> = emptyList(), // additive: اقلام منطبق با فیلترهای قلمی
     val images: List<ProductImage> = emptyList(),
     val updatedAt: String,
     val score: Int? = null,            // present only when q was sent
@@ -353,6 +357,19 @@ data class InventoryItem(
     @SerialName("purchasePrice") val purchasePrice: String,
     val brandId: String? = null,
     val brand: BrandRef? = null,
+    val locationId: String? = null,
+    val basketId: String? = null,
+    val location: LocationRef? = null,
+    val basket: LocationRef? = null,
+)
+
+@Serializable
+data class LocationRef(
+    val id: String,
+    val code: String,
+    val name: String,
+    val type: String, // shelf | basket | warehouse
+    val parentId: String? = null,
 )
 
 @Serializable
@@ -665,8 +682,11 @@ curl -s "$BASE/mobile/products/search?q=لنت"
 - `q` حداکثر ۱۰۰ کاراکتر؛ `pageSize` حداکثر ۵۰؛ سقف نرخ ۳۰۰ درخواست/دقیقه روی
   این endpoint (با debounce ۳۰۰ms در کلاینت عملاً مشکلی پیش نمی‌آید).
 - سرچ متنی روی دیتابیس با فیلتر توکنی (AND) + امتیازدهی در سرور انجام
-  می‌شود؛ برای کاتالوگ‌های خیلی بزرگ رفتار در حد چند هزار محصول ثابت و سریع
-  می‌ماند (سقف نامزد بررسی ۲۰۰۰ ردیف).
+  می‌شود. سقف ۲۰۰۰ ردیف نامزد فقط در مسیر legacyِ جست‌وجوی متنی است؛
+  مسیر extended (وقتی پارامتر فیلتر/سورت صریح دارید) سقف نامزد ندارد:
+  شناسه‌ها در دسته‌های ۱۰۰۰تایی و تجمیع‌ها با `groupBy` خوانده می‌شوند تا
+  `total` و ترتیب سراسری دقیق بماند. حافظهٔ نگه‌داشته‌شده به تعداد
+  محصولاتِ match (ردیف‌های سبک) محدود است، نه اندازهٔ کامل ردیف‌ها.
 - تاریخ‌ها ISO-8601 در UTC هستند؛ برای نمایش شمسی در کلاینت تبدیل کنید.
 - قیمت‌ها ریال و به‌صورت رشته‌اند — با `Long` پارس کنید و موقع نمایش با
   جداکنندهٔ هزارگان و رقم فارسی نشان دهید.

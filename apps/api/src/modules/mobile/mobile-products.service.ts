@@ -30,8 +30,10 @@ export interface MobileProductSearchParams {
   /** Product status filter; defaults to 'active'. Pass any stored status
    * (e.g. 'hidden') to browse the rest of the catalog from the app. */
   status?: string;
-  /** Extended filter-dialog parameters (Android). All optional: when none
-   * are sent the legacy behavior below is preserved byte-for-byte.
+  /** Extended filter-dialog parameters (Android). All optional. When
+   * none are sent the legacy query path runs unchanged and every
+   * pre-existing field keeps its value; the response is additive only
+   * (`matchedItems` + item placement fields, ignored by older clients).
    * `stock`: 'all' | 'low' | 'out' (default 'all'). */
   stock?: string;
   /** Shelf/basket/warehouse location id (UUID) — same scope semantics as
@@ -159,6 +161,13 @@ type MobileCandidateRow = {
     salePrice: bigint;
     brandId: string | null;
     brand: { id: string; name: string } | null;
+    locationId?: string | null;
+    basketId?: string | null;
+    location?: { parentId: string | null } | null;
+    basket?: {
+      parentId: string | null;
+      parent?: { parentId: string | null } | null;
+    } | null;
   }>;
 };
 
@@ -246,6 +255,14 @@ function candidateSelect() {
         salePrice: true,
         brandId: true,
         brand: { select: { id: true, name: true } },
+        // Placement is needed to evaluate item-scoped `low` (same item
+        // must satisfy brandId + location scope + the low condition).
+        locationId: true,
+        basketId: true,
+        location: { select: { parentId: true } },
+        basket: {
+          select: { parentId: true, parent: { select: { parentId: true } } },
+        },
       },
     },
   };
@@ -482,7 +499,9 @@ export class MobileProductsService {
    * Entries retained between phases are small ({id,name,createdAt,score,
    * totalQuantity,effectivePrice,isLow}), so memory stays proportional
    * to the number of MATCHING products, not their row sizes.
-   * `low` = some active item with `0 < quantity <= minStock`; `out`
+   * `low` = some active item with `0 < quantity <= minStock` that also
+   * satisfies the other item-level filters (brandId/location scope) —
+   * i.e. exactly the `matchedItems` predicate; `out`
    * (pushed as `none`) = no active item with quantity > 0 — mirroring
    * `availability()` below. `inStock=false` is NOT `stock=out`.
    *
@@ -541,7 +560,7 @@ export class MobileProductsService {
         OR: productSearchOrWhere(tokens),
       });
     }
-    const entries = await this.buildExtendedEntries(candidateIds, tokens, filters);
+    const entries = await this.buildExtendedEntries(candidateIds, tokens, filters, params, scope);
 
     const filtered = entries.filter(
       (entry) =>
@@ -663,7 +682,35 @@ export class MobileProductsService {
     candidateIds: string[],
     tokens: string[],
     filters: ExtendedFilters,
+    params: MobileProductSearchParams,
+    scope: { location: { id: string; type: string } | null } | null,
   ): Promise<ExtendedEntry[]> {
+    // `low` is ITEM-scoped, exactly like `matchedItems`: the same active
+    // item must satisfy brandId + location scope + the low condition
+    // (0 < quantity <= minStock). So a product matches `stock=low` iff
+    // its `matchedItems` is non-empty — no out-of-scope low item can
+    // pull a product into the result.
+    const isScopedLowItem = (item: {
+      quantity: number;
+      minStock: number | null;
+      brandId: string | null;
+      locationId?: string | null;
+      basketId?: string | null;
+      location?: { parentId: string | null } | null;
+      basket?: {
+        parentId: string | null;
+        parent?: { parentId: string | null } | null;
+      } | null;
+    }): boolean =>
+      item.quantity > 0 &&
+      item.minStock != null &&
+      item.quantity <= item.minStock &&
+      (!params.brandId || item.brandId === params.brandId) &&
+      (!scope ||
+        this.matchesLocationScope(item, {
+          location: scope.location,
+          requestedId: filters.locationId ?? undefined,
+        }));
     const entries: ExtendedEntry[] = [];
     for (let start = 0; start < candidateIds.length; start += CANDIDATE_BATCH_SIZE) {
       const chunk = candidateIds.slice(start, start + CANDIDATE_BATCH_SIZE);
@@ -683,10 +730,7 @@ export class MobileProductsService {
             effectivePrice: items.length
               ? items.map((item) => item.salePrice).reduce((min, v) => (v < min ? v : min))
               : null,
-            isLow: items.some(
-              (item) =>
-                item.quantity > 0 && item.minStock != null && item.quantity <= item.minStock,
-            ),
+            isLow: items.some(isScopedLowItem),
           });
         }
         continue;
@@ -719,15 +763,35 @@ export class MobileProductsService {
             isActive: true,
             quantity: { gt: 0 },
             minStock: { not: null },
+            ...(params.brandId ? { brandId: params.brandId } : {}),
           },
-          select: { productId: true, quantity: true, minStock: true },
+          select: {
+            productId: true,
+            quantity: true,
+            minStock: true,
+            brandId: true,
+            locationId: true,
+            basketId: true,
+            location: { select: { parentId: true } },
+            basket: {
+              select: { parentId: true, parent: { select: { parentId: true } } },
+            },
+          },
         })) as unknown as Array<{
           productId: string;
           quantity: number;
           minStock: number | null;
+          brandId: string | null;
+          locationId?: string | null;
+          basketId?: string | null;
+          location?: { parentId: string | null } | null;
+          basket?: {
+            parentId: string | null;
+            parent?: { parentId: string | null } | null;
+          } | null;
         }>;
         for (const item of lowItems) {
-          if (item.minStock != null && item.quantity <= item.minStock) lowIds.add(item.productId);
+          if (isScopedLowItem(item)) lowIds.add(item.productId);
         }
       }
       for (const row of metaRows) {
@@ -781,7 +845,15 @@ export class MobileProductsService {
    * item's shelf/basket refs selected by `productSelect` (basket.parent
    * is its shelf, whose parentId is the warehouse). */
   private matchesLocationScope(
-    item: MobileProductRow['inventoryItems'][number],
+    item: {
+      locationId?: string | null;
+      basketId?: string | null;
+      location?: { parentId: string | null } | null;
+      basket?: {
+        parentId: string | null;
+        parent?: { parentId: string | null } | null;
+      } | null;
+    },
     scope: { location: { id: string; type: string } | null; requestedId?: string },
   ): boolean {
     const location = scope.location;
