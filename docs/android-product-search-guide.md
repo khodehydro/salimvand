@@ -140,6 +140,8 @@ Authorization: Bearer <access-token>
 - هر قلم در `items[]` حالا `locationId`/`basketId` (nullable) و در صورت
   نیاز رفرنس `location`/`basket` با `{id,code,name,type,parentId}` دارد تا
   نام قفسه را بدون bootstrap نشان دهید.
+- دستور پیاده‌سازی سمت Android (Retrofit/DTO/UI و چک‌لیست تست):
+  `docs/android-filter-dialog-agent-guide.md`
 
 ### رفتار مرتب‌سازی
 
