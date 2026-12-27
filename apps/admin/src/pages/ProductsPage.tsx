@@ -43,6 +43,8 @@ type ProductRow = {
   code: string;
   slug: string;
   status: string;
+  /** Added-to-catalog timestamp (API list is newest-first by this). */
+  createdAt?: string | null;
   deletedAt?: string | null;
   partNumber?: string | null;
   description?: string | null;
@@ -152,6 +154,128 @@ const cheapestSalePrice = (product: ProductRow) => {
   return prices.length ? Math.min(...prices) : null;
 };
 
+/* ── List sorting («مرتب‌سازی» menu) ───────────────────────────────────────
+   'server' keeps the API order (newest createdAt first; text search then
+   relevance-ranks). Every other key reorders the filtered rows client-side;
+   undated/unpriced products always sink to the end in both directions and
+   remaining ties break by Persian name, then the original list position. */
+export type ProductSortKey =
+  | 'server'
+  | 'newest'
+  | 'oldest'
+  | 'name'
+  | 'name-desc'
+  | 'stock-desc'
+  | 'stock-asc'
+  | 'out-first'
+  | 'lines-desc'
+  | 'price-desc'
+  | 'price-asc';
+
+export const PRODUCT_SORT_OPTIONS: Array<{ key: ProductSortKey; label: string; group: string }> = [
+  { key: 'server', label: 'پیش‌فرض', group: 'زمان افزودن' },
+  { key: 'newest', label: 'آخرین افزودن به لیست', group: 'زمان افزودن' },
+  { key: 'oldest', label: 'اولین افزودن به لیست', group: 'زمان افزودن' },
+  { key: 'name', label: 'الفبا (آ تا ی)', group: 'نام' },
+  { key: 'name-desc', label: 'الفبا معکوس (ی تا آ)', group: 'نام' },
+  { key: 'stock-desc', label: 'بیشترین تعداد موجودی', group: 'موجودی و اقلام' },
+  { key: 'stock-asc', label: 'کمترین تعداد موجودی', group: 'موجودی و اقلام' },
+  { key: 'out-first', label: 'ناموجودها اول', group: 'موجودی و اقلام' },
+  { key: 'lines-desc', label: 'بیشترین تعداد قلم', group: 'موجودی و اقلام' },
+  { key: 'price-desc', label: 'بیشترین قیمت', group: 'قیمت فروش' },
+  { key: 'price-asc', label: 'کمترین قیمت', group: 'قیمت فروش' },
+];
+
+const PRODUCT_SORT_STORAGE_KEY = 'salimvand:products-sort';
+
+const readStoredProductSort = (): ProductSortKey => {
+  try {
+    const raw = window.localStorage.getItem(PRODUCT_SORT_STORAGE_KEY);
+    return PRODUCT_SORT_OPTIONS.some((option) => option.key === raw)
+      ? (raw as ProductSortKey)
+      : 'server';
+  } catch {
+    return 'server';
+  }
+};
+
+type SortableProduct = {
+  name: string;
+  createdAt?: string | null;
+  inventoryItems?: Array<{ quantity: number; salePrice: string }> | null;
+};
+
+export function sortProductsForAdmin<T extends SortableProduct>(
+  list: readonly T[],
+  key: ProductSortKey,
+  tieBreak?: (a: T, b: T) => number,
+): T[] {
+  if (key === 'server') return [...list];
+  const timeOf = (product: T) => {
+    const time = product.createdAt ? Date.parse(product.createdAt) : NaN;
+    return Number.isNaN(time) ? null : time;
+  };
+  const priceOf = (product: T) => {
+    const prices = (product.inventoryItems ?? [])
+      .map((item) => Number(item.salePrice))
+      .filter((value) => Number.isFinite(value));
+    return prices.length ? Math.min(...prices) : null;
+  };
+  const stockOf = (product: T) =>
+    (product.inventoryItems ?? []).reduce((sum, item) => sum + (item.quantity || 0), 0);
+  const byNamed = (a: T, b: T) => a.name.localeCompare(b.name, 'fa');
+  const byNullable = (aValue: number | null, bValue: number | null, dir: 1 | -1) => {
+    if (aValue == null && bValue == null) return 0;
+    if (aValue == null) return 1;
+    if (bValue == null) return -1;
+    return (aValue - bValue) * dir;
+  };
+  return list
+    .map((item, index) => ({ item, index }))
+    .sort((x, y) => {
+      const a = x.item;
+      const b = y.item;
+      let diff = 0;
+      switch (key) {
+        case 'newest':
+          diff = byNullable(timeOf(a), timeOf(b), -1);
+          break;
+        case 'oldest':
+          diff = byNullable(timeOf(a), timeOf(b), 1);
+          break;
+        case 'name':
+          diff = byNamed(a, b);
+          break;
+        case 'name-desc':
+          diff = byNamed(b, a);
+          break;
+        case 'stock-desc':
+          diff = stockOf(b) - stockOf(a);
+          break;
+        case 'stock-asc':
+          diff = stockOf(a) - stockOf(b);
+          break;
+        case 'price-desc':
+          diff = byNullable(priceOf(a), priceOf(b), -1);
+          break;
+        case 'price-asc':
+          diff = byNullable(priceOf(a), priceOf(b), 1);
+          break;
+        case 'out-first':
+          diff = Number(stockOf(a) > 0) - Number(stockOf(b) > 0);
+          if (!diff) diff = byNullable(timeOf(a), timeOf(b), -1);
+          break;
+        case 'lines-desc':
+          diff = (b.inventoryItems?.length ?? 0) - (a.inventoryItems?.length ?? 0);
+          break;
+      }
+      if (!diff && tieBreak) diff = tieBreak(a, b);
+      if (!diff && key !== 'name' && key !== 'name-desc') diff = byNamed(a, b);
+      return diff || x.index - y.index;
+    })
+    .map((entry) => entry.item);
+}
+
 /**
  * Newest sale-price change across the product's stock lines — the
  * «آخرین قیمت فروش» stamp shown on the list row even when the per-line
@@ -205,6 +329,9 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
   // «کارت قلم» sheet of one stock line + the «فقط زیرِ حد نصاب» view.
   const [sheetItem, setSheetItem] = useState<SheetItem | null>(null);
   const [lowOnly, setLowOnly] = useState(false);
+  const [sortKey, setSortKey] = useState<ProductSortKey>(readStoredProductSort);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement | null>(null);
   // Multi-select products & individual stock lines for targeted bulk pricing.
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
@@ -229,6 +356,32 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [toolsOpen]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PRODUCT_SORT_STORAGE_KEY, sortKey);
+    } catch {
+      /* storage unavailable — the choice just lives for this session */
+    }
+  }, [sortKey]);
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSortMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sortMenuOpen]);
 
   const load = () =>
     api<{ data: ProductRow[] }>('/products')
@@ -452,10 +605,21 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
       }
       matched.push({ product, score });
     }
-    // Stable sort: equal scores keep the existing list order.
+    // An explicitly chosen sort always wins (search relevance then only
+    // breaks ties); with the default «پیش‌فرض» sort the server order is
+    // kept and a text search is relevance-ranked. Stable: equal scores
+    // keep the existing list order.
+    if (sortKey !== 'server') {
+      const scoreById = new Map(matched.map((entry) => [entry.product.id, entry.score]));
+      return sortProductsForAdmin(
+        matched.map((entry) => entry.product),
+        sortKey,
+        (a, b) => (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0),
+      );
+    }
     if (tokens.length) matched.sort((a, b) => b.score - a.score);
     return matched.map((entry) => entry.product);
-  }, [products, filter, categoryFilter, brandFilter, vehicleFilter, statusFilter, lowOnly]);
+  }, [products, filter, categoryFilter, brandFilter, vehicleFilter, statusFilter, lowOnly, sortKey]);
 
   const vehicleOptions = useMemo(
     () => [
@@ -521,8 +685,17 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
   );
 
   const hasActiveFilters = Boolean(
-    filter || categoryFilter || brandFilter || vehicleFilter || statusFilter || lowOnly,
+    filter ||
+      categoryFilter ||
+      brandFilter ||
+      vehicleFilter ||
+      statusFilter ||
+      lowOnly ||
+      sortKey !== 'server',
   );
+
+  const activeSortLabel =
+    PRODUCT_SORT_OPTIONS.find((option) => option.key === sortKey)?.label ?? '';
 
   const allVisibleSelected =
     visible.length > 0 && visible.every((product) => selectedProductIds.has(product.id));
@@ -893,6 +1066,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
               <span className="pw-search-summary">
                 نمایش {formatPersianNumber(visible.length)} از {formatPersianNumber(products.length)}{' '}
                 محصول · {formatPersianNumber(filteredItemCount)} قلم
+                {sortKey !== 'server' && <> · مرتب‌سازی: {activeSortLabel}</>}
               </span>
             </div>
 
@@ -978,6 +1152,61 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                 <span>فقط زیرِ حد نصاب</span>
               </button>
 
+              {/* Sort menu: clicking opens the grouped option list; the
+                  active choice stays marked and the button turns active. */}
+              <div className="pw-menu-wrap" ref={sortMenuRef}>
+                <button
+                  type="button"
+                  className={`pw-filter-select pw-sort-btn ${sortKey !== 'server' ? 'is-active' : ''}`.trim()}
+                  aria-haspopup="menu"
+                  aria-expanded={sortMenuOpen}
+                  aria-label="مرتب‌سازی محصولات"
+                  onClick={() => setSortMenuOpen((open) => !open)}
+                >
+                  <PwIcon name="sort" size={15} />
+                  <span>
+                    {sortKey === 'server' ? 'مرتب‌سازی' : `مرتب‌سازی: ${activeSortLabel}`}
+                  </span>
+                  <PwIcon
+                    name="chevron-down"
+                    size={14}
+                    className={`pw-sort-chevron${sortMenuOpen ? ' is-open' : ''}`}
+                  />
+                </button>
+                {sortMenuOpen && (
+                  <div className="pw-menu-panel pw-sort-panel" role="menu" aria-label="مرتب‌سازی محصولات">
+                    {[...new Set(PRODUCT_SORT_OPTIONS.map((option) => option.group))].map(
+                      (group, groupIndex) => (
+                        <div key={group} className="pw-sort-group">
+                          {groupIndex > 0 && <div className="pw-menu-divider" aria-hidden="true" />}
+                          <div className="pw-sort-group-title">{group}</div>
+                          {PRODUCT_SORT_OPTIONS.filter((option) => option.group === group).map(
+                            (option) => (
+                              <button
+                                key={option.key}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={sortKey === option.key}
+                                className={`pw-menu-item${sortKey === option.key ? ' is-active' : ''}`}
+                                onClick={() => {
+                                  setSortKey(option.key);
+                                  setSortMenuOpen(false);
+                                }}
+                              >
+                                <span>{option.label}</span>
+                                {sortKey === option.key && (
+                                  <PwIcon name="check" size={15} className="pw-menu-check" />
+                                )}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+
               {hasActiveFilters && (
                 <PwButton
                   variant="ghost"
@@ -990,6 +1219,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                     setVehicleFilter('');
                     setStatusFilter('');
                     setLowOnly(false);
+                    setSortKey('server');
                   }}
                 >
                   پاک کردن فیلترها

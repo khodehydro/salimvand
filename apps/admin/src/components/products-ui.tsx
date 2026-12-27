@@ -72,6 +72,7 @@ export type PwIconName =
   | 'image'
   | 'grid'
   | 'list'
+  | 'sort'
   | 'file-text'
   | 'share'
   | 'chart'
@@ -444,6 +445,12 @@ const ICON_PATHS: Record<PwIconName, ReactNode> = {
       <circle cx="4" cy="6" r="1" />
       <circle cx="4" cy="12" r="1" />
       <circle cx="4" cy="18" r="1" />
+    </>
+  ),
+  sort: (
+    <>
+      <path d="M7 20V4m0 0-3 3m3-3 3 3" />
+      <path d="M17 4v16m0 0 3-3m-3 3-3-3" />
     </>
   ),
   'file-text': (
