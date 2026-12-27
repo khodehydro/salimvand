@@ -142,7 +142,9 @@ Authorization: Bearer <access-token>
   نتایج فیلترشده است و ترتیب صفحهٔ دوم ادامهٔ ترتیب سراسری است).
 - هر قلم در `items[]` حالا `locationId`/`basketId` (nullable) و در صورت
   نیاز رفرنس `location`/`basket` با `{id,code,name,type,parentId}` دارد تا
-  نام قفسه را بدون bootstrap نشان دهید.
+  نام قفسه را بدون bootstrap نشان دهید. رفرنس `basket` علاوه بر این،
+  `parent` (رفرنس کامل قفسهٔ والد با همان شکل) دارد تا برای قلم‌هایی که
+  فقط در سبدند (`locationId` خالی) نام قفسه هم از همان‌جا خوانده شود.
 - **قرارداد `matchedItems`:** پاسخ همچنان product-level است؛ `items[]`
   همیشه همهٔ اقلام فعال محصول را دارد و `totalQuantity`/`price`/`brands`
   کل محصول را توصیف می‌کنند. علاوه بر آن، `matchedItems[]` فقط اقلام
@@ -373,6 +375,7 @@ data class LocationRef(
     val name: String,
     val type: String, // shelf | basket | warehouse
     val parentId: String? = null,
+    val parent: LocationRef? = null, // فقط روی basket: قفسهٔ والد
 )
 
 @Serializable

@@ -122,6 +122,7 @@ data class LocationRef(
     val name: String,
     val type: String,      // shelf | basket | warehouse
     val parentId: String?,
+    val parent: LocationRef? = null, // فقط روی basket پر می‌شود (قفسهٔ والد)
 )
 ```
 
@@ -142,7 +143,9 @@ data class ProductDto(
 - اگر در Room این فیلدها را کش می‌کنید، ستون‌های nullable اضافه کنید و
   migration بنویسید؛ دادهٔ قبلی نباید پاک شود.
 - نام قفسه/سبد روی ردیف قلم را از همین `location`/`basket` بگیرید؛ دیگر
-  برای نمایش جای محصول وابستگی به bootstrap ندارید. (خودِ فیلتر
+  برای نمایش جای محصول وابستگی به bootstrap ندارید. برای قلمی که فقط در
+  سبد است (`location` خالی)، نام قفسه از `basket.parent.name` بیاید.
+  (خودِ فیلتر
   `locationId` همچنان شناسه می‌خواهد و از درخت مکان‌های bootstrap
   می‌آید.)
 - **قرارداد `matchedItems` (صریح):** پاسخ product-level می‌ماند؛ `items[]`
@@ -208,7 +211,8 @@ data class ProductFilterState(
 3. پیجینیشن (صفحهٔ بعد) باید با **همان snapshot فیلتر** ادامه یابد؛
    `meta.total`/`totalPages` همیشه مال نتایج فیلترشده است.
 4. روی هر قلم، جای محصول را از `location.name` و `basket?.name` نشان
-   دهید (مثلاً «قفسه A۱ · سبد B۲»؛ اگر سبد null بود فقط قفسه). برای
+   دهید (مثلاً «قفسه A۱ · سبد B۲»؛ اگر سبد null بود فقط قفسه؛ اگر
+   `location` خالی ولی سبد بود، قفسه از `basket.parent?.name`). برای
    «قلم مرتبط با فیلتر فعلی» از `matchedItems` استفاده کنید (بند ۵)، نه
    از اولین قلم `items`.
 5. `nameQuery` کنار `q` اصلی است، نه جایگزینش: مثلاً سرچ «لنت» +

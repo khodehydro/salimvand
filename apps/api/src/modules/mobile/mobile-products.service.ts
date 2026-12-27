@@ -101,9 +101,16 @@ type LocationRef = {
   name: string;
   type: string;
   parentId: string | null;
-  /** Warehouse link, only selected for baskets (needed to evaluate the
-   * warehouse location scope when computing `matchedItems`). */
-  parent?: { parentId: string | null } | null;
+  /** Shelf link, only selected for baskets: its `parentId` is the
+   * warehouse (needed to evaluate warehouse-scoped `matchedItems`), and
+   * id/code/name let the client label basket-only items with their shelf. */
+  parent?: {
+    id: string;
+    code: string;
+    name: string;
+    type: string;
+    parentId: string | null;
+  } | null;
 };
 
 type MobileProductRow = {
@@ -220,9 +227,13 @@ function productSelect() {
             name: true,
             type: true,
             parentId: true,
-            // Parent = the shelf; its parentId = the warehouse. Needed to
-            // evaluate warehouse-scoped `matchedItems` (see below).
-            parent: { select: { parentId: true } },
+            // Parent = the shelf. Its parentId is the warehouse (needed to
+            // evaluate warehouse-scoped `matchedItems`); id/code/name let
+            // the client show the shelf label for basket-only items, whose
+            // own `location` is null (see `toMobileProduct`).
+            parent: {
+              select: { id: true, code: true, name: true, type: true, parentId: true },
+            },
           },
         },
       },

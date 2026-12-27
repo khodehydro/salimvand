@@ -839,7 +839,16 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
   it('returns locationId/basketId and shelf/basket refs on items (matchedItems mirrors items when only sorting)', async () => {
     const { service, prisma } = makeService();
     const shelf = { id: 'loc-1', code: 'A1', name: 'قفسه یک', type: 'shelf', parentId: 'wh-1' };
-    const basket = { id: 'bask-1', code: 'B2', name: 'سبد دو', type: 'basket', parentId: 'loc-1' };
+    const basket = {
+      id: 'bask-1',
+      code: 'B2',
+      name: 'سبد دو',
+      type: 'basket',
+      parentId: 'loc-1',
+      // The shelf ref rides along so basket-only items (locationId null)
+      // can still be labelled with their shelf on the client.
+      parent: shelf,
+    };
     extendedNoQ(prisma, [makeCandidate()], [
       makeRow({
         inventoryItems: [
@@ -869,6 +878,10 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       basket,
     });
     expect(result.data[0].matchedItems[0]).toMatchObject({ locationId: 'loc-1' });
+    // basket.parent carries the shelf ref (id/code/name/type/parentId) so
+    // the client can resolve the shelf label for basket-only items.
+    expect(result.data[0].items[0].basket?.parent?.name).toBe('قفسه یک');
+    expect(result.data[0].items[0].basket?.parent?.parentId).toBe('wh-1');
   });
 });
 
