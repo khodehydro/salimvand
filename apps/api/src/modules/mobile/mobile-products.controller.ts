@@ -9,10 +9,14 @@ import { MobileProductsService } from './mobile-products.service';
  * Android API surface (requires `Authorization: Bearer <access-token>`):
  *
  *   GET /mobile/products/search?q=&page=&pageSize=&inStock=&categoryId=&brandId=
+ *       &status=&stock=&locationId=&nameQuery=&minPrice=&maxPrice=&sort=
  *   GET /mobile/products/barcode/{barcode}
  *
  * Search is token-based and word-order independent; see
  * docs/android-product-search-guide.md for the full client contract.
+ * The extended `stock`/`locationId`/`nameQuery`/`minPrice`/`maxPrice`/
+ * `sort` parameters are all optional — omitting them keeps the legacy
+ * response identical for older app versions.
  */
 @Controller('mobile/products')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -30,6 +34,12 @@ export class MobileProductsController {
     @Query('categoryId') categoryId?: string,
     @Query('brandId') brandId?: string,
     @Query('status') status?: string,
+    @Query('stock') stock?: string,
+    @Query('locationId') locationId?: string,
+    @Query('nameQuery') nameQuery?: string,
+    @Query('minPrice') minPrice?: string,
+    @Query('maxPrice') maxPrice?: string,
+    @Query('sort') sort?: string,
   ) {
     return this.mobile.searchProducts({
       q,
@@ -39,6 +49,12 @@ export class MobileProductsController {
       categoryId,
       brandId,
       status,
+      stock,
+      locationId,
+      nameQuery,
+      minPrice,
+      maxPrice,
+      sort,
     });
   }
 

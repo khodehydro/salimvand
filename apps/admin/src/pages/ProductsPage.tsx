@@ -580,10 +580,14 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
         product.compatibilities?.some(
           (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
         );
+      // Same `low` semantics as the mobile API availability: some active
+      // line with 0 < quantity <= minStock (zero-quantity lines are `out`,
+      // not `low`) — keep the two definitions aligned.
       const lowMatch =
         !lowOnly ||
         (product.inventoryItems ?? []).some(
-          (entry) => entry.minStock != null && entry.quantity < entry.minStock,
+          (entry) =>
+            entry.quantity > 0 && entry.minStock != null && entry.quantity <= entry.minStock,
         );
       if (!categoryMatch || !statusMatch || !brandMatch || !vehicleMatch || !lowMatch) continue;
       let score = 0;
@@ -1723,9 +1727,17 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                       the stepper never shifts position. */}
                                   <span
                                     className="pw-qty-minslot"
-                                    aria-hidden={!(entry.minStock != null && entry.quantity <= entry.minStock)}
+                                    aria-hidden={
+                                      !(
+                                        entry.quantity > 0 &&
+                                        entry.minStock != null &&
+                                        entry.quantity <= entry.minStock
+                                      )
+                                    }
                                   >
-                                    {entry.minStock != null && entry.quantity <= entry.minStock ? (
+                                    {entry.quantity > 0 &&
+                                    entry.minStock != null &&
+                                    entry.quantity <= entry.minStock ? (
                                       <PwBadge tone="warn">
                                         حداقل {formatPersianNumber(entry.minStock)}
                                       </PwBadge>
