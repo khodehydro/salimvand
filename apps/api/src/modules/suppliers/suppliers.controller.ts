@@ -33,7 +33,11 @@ export class SuppliersController {
   @Get(':id') get(@Param('id') id: string) {
     return this.suppliers.get(id);
   }
-  @Post() @Roles('manager') create(@Body() body: SupplierDto, @Req() request: AuthRequest) {
+  // Android operators with supplier access (accountant/warehouse) create
+  // suppliers inline while receiving goods; update/delete stay manager-only.
+  @Post()
+  @Roles('super_admin', 'manager', 'accountant', 'warehouse')
+  create(@Body() body: SupplierDto, @Req() request: AuthRequest) {
     return this.suppliers.create(body, request.user?.id ?? '', request.ip);
   }
   @Patch(':id') @Roles('manager') update(

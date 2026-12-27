@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { writeAudit } from '../../common/audit/audit-log';
+import { buildSupplierSyncPayload } from '../../common/sync/sync-payloads';
 
 type SupplierInput = {
   name?: string;
@@ -102,6 +103,7 @@ export class SuppliersService {
       entityType: 'supplier',
       entityId: supplier.id,
       after: { name: supplier.name },
+      syncPayload: buildSupplierSyncPayload(supplier),
     });
     return { ok: true, data: supplier };
   }
@@ -109,7 +111,7 @@ export class SuppliersService {
   async remove(id: string, actorId: string, ip?: string) {
     const supplier = await this.prisma.supplier.findFirst({ where: { id, deletedAt: null } });
     if (!supplier) throw new NotFoundException('تأمین‌کننده پیدا نشد');
-    await this.prisma.supplier.update({
+    const removed = await this.prisma.supplier.update({
       where: { id },
       data: { isActive: false, deletedAt: new Date() },
     });
@@ -121,6 +123,7 @@ export class SuppliersService {
       entityId: id,
       before: { name: supplier.name, isActive: supplier.isActive },
       after: { isActive: false },
+      syncPayload: buildSupplierSyncPayload(removed),
     });
     return { ok: true, data: { id, deleted: true } };
   }
@@ -149,11 +152,14 @@ export class SuppliersService {
     await writeAudit(this.prisma, {
       userId: actorId,
       ip,
-      action: 'update',
+      // Deactivation must reach offline clients as a deletion, otherwise a
+      // cached supplier would keep showing in pickers until re-bootstrap.
+      action: supplier.isActive === false ? 'delete' : 'update',
       entityType: 'supplier',
       entityId: id,
       before: { name: before.name, isActive: before.isActive },
       after: { name: supplier.name, isActive: supplier.isActive },
+      syncPayload: buildSupplierSyncPayload(supplier),
     });
     return { ok: true, data: supplier };
   }

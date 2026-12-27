@@ -8,6 +8,7 @@ import type {
   Invoice,
   InvoiceItem,
   Customer,
+  Supplier,
 } from '@prisma/client';
 import { formatJalaliDate } from '@salimvand/shared';
 
@@ -21,6 +22,7 @@ export const SYNC_PAYLOAD_ENTITY_TYPES = [
   'brand',
   'category',
   'location',
+  'supplier',
 ] as const;
 
 export type SyncPayloadEntityType = (typeof SYNC_PAYLOAD_ENTITY_TYPES)[number];
@@ -209,6 +211,21 @@ export function buildCustomerSyncPayload(
 
 export function buildBrandSyncPayload(brand: Pick<Brand, 'id' | 'name' | 'isActive'>) {
   return { id: brand.id, name: brand.name, isActive: brand.isActive };
+}
+
+/** Mirrors the bootstrap supplier projection (+isActive/deletedAt so pull
+ * clients can drop deactivated lines without a second round trip). */
+export function buildSupplierSyncPayload(
+  supplier: Pick<Supplier, 'id' | 'name' | 'phone' | 'mobile' | 'isActive' | 'deletedAt'>,
+) {
+  return {
+    id: supplier.id,
+    name: supplier.name,
+    phone: supplier.phone,
+    mobile: supplier.mobile,
+    isActive: supplier.isActive,
+    deletedAt: supplier.deletedAt instanceof Date ? supplier.deletedAt.toISOString() : supplier.deletedAt,
+  };
 }
 
 export function buildCategorySyncPayload(

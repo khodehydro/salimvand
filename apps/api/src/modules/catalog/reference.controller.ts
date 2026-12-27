@@ -72,7 +72,12 @@ export class ReferenceController {
     return this.refs.setCategoryActive(id, true);
   }
 
-  @UseGuards(...managementGuards) @Roles('manager') @Post('brands') createBrand(
+  // Android operators (seller/warehouse/accountant) create brands inline
+  // while capturing products; update/delete stay manager-only.
+  @UseGuards(...managementGuards)
+  @Roles('manager', 'warehouse', 'accountant', 'seller')
+  @Post('brands')
+  createBrand(
     @Body() body: Record<string, unknown>,
   ) {
     return this.refs.createBrand(body);

@@ -12,6 +12,27 @@ describe('ReferenceController category access', () => {
     ]);
   });
 
+  it('allows Android sync roles to create brands', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, ReferenceController.prototype.createBrand)).toEqual([
+      'manager',
+      'warehouse',
+      'accountant',
+      'seller',
+    ]);
+  });
+
+  it('keeps brand update, disable and restore manager-only', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, ReferenceController.prototype.updateBrand)).toEqual([
+      'manager',
+    ]);
+    expect(Reflect.getMetadata(ROLES_KEY, ReferenceController.prototype.disableBrand)).toEqual([
+      'manager',
+    ]);
+    expect(Reflect.getMetadata(ROLES_KEY, ReferenceController.prototype.restoreBrand)).toEqual([
+      'manager',
+    ]);
+  });
+
   it('keeps category update, disable and restore manager-only', () => {
     expect(Reflect.getMetadata(ROLES_KEY, ReferenceController.prototype.updateCategory)).toEqual([
       'manager',

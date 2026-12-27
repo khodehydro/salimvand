@@ -3,9 +3,12 @@ import { SuppliersController } from './suppliers.controller';
 import { ROLES_KEY } from '../../common/auth/roles.decorator';
 
 describe('SuppliersController', () => {
-  it('keeps supplier writes manager-only', () => {
+  it('allows supplier roles to create but keeps update/delete manager-only', () => {
     expect(Reflect.getMetadata(ROLES_KEY, SuppliersController.prototype.create)).toEqual([
+      'super_admin',
       'manager',
+      'accountant',
+      'warehouse',
     ]);
     expect(Reflect.getMetadata(ROLES_KEY, SuppliersController.prototype.update)).toEqual([
       'manager',

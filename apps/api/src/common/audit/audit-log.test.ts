@@ -70,11 +70,11 @@ describe('writeAudit sync publication', () => {
     await writeAudit(tx as never, {
       userId: 'u1',
       action: 'update',
-      entityType: 'supplier',
-      entityId: 's1',
-      after: { name: 'تأمین‌کننده' },
+      entityType: 'purchase_invoice',
+      entityId: 'pi1',
+      after: { total: '1000' },
     });
-    expect(changeRows).toEqual([{ entityType: 'supplier', entityId: 's1', action: 'update' }]);
+    expect(changeRows).toEqual([{ entityType: 'purchase_invoice', entityId: 'pi1', action: 'update' }]);
   });
 
   it('never lets BigInt or Date reach the Prisma Json column', async () => {
