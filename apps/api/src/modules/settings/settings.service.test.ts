@@ -402,3 +402,46 @@ describe('vehicle story logos setting validation', () => {
     );
   });
 });
+
+describe('site verification setting validation', () => {
+  it('rejects malformed verification tokens before any writes', async () => {
+    const service = new SettingsService({} as never);
+    await expect(
+      service.update(
+        { 'store.verification': { google: 'tok en with spaces', bing: '' } },
+        'manager',
+      ),
+    ).rejects.toThrow('کد تأیید سایت نامعتبر است');
+  });
+
+  it('persists tokens (and extracts them from pasted meta tags)', async () => {
+    const upsert = vi.fn(async () => ({}));
+    const tx = {
+      setting: { upsert, findMany: vi.fn(async () => []) },
+      auditLog: { create: vi.fn() },
+    };
+    const prisma = {
+      setting: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    await new SettingsService(prisma as never).update(
+      {
+        'store.verification': {
+          google: '<meta name="google-site-verification" content="googletoken123" />',
+          bing: 'BINGTOKEN9',
+        },
+      },
+      'manager',
+    );
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { key: 'store.verification' },
+        create: {
+          key: 'store.verification',
+          value: { google: 'googletoken123', bing: 'BINGTOKEN9' },
+          updatedById: 'manager',
+        },
+      }),
+    );
+  });
+});

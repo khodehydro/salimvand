@@ -8,7 +8,9 @@ import {
   parseMediaWatermark,
   parseStoreSlider,
   parseVehicleStoryLogos,
+  parseSiteVerification,
   type MediaWatermarkSettings,
+  type SiteVerificationSettings,
   type VehicleStoryLogosSettings,
 } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
@@ -147,6 +149,8 @@ type Settings = {
   /** Watermark stamped on product photos; applied on upload and on every save. */
   'media.watermark'?: MediaWatermarkSettings;
   'store.miniapp'?: MiniAppSettings;
+  /** Search Console / Bing Webmaster verification tokens (meta tags). */
+  'store.verification'?: SiteVerificationSettings;
   'store.analytics'?: GoogleTagSettings;
   /** Site-wide storefront price switch: off = inquiry-only (the default),
    * on = product prices render on the public site. */
@@ -338,6 +342,8 @@ export function SettingsPage() {
           'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] },
           'store.vehicle_logos':
             parseVehicleStoryLogos(result.data['store.vehicle_logos']) ?? { logos: [] },
+          'store.verification':
+            parseSiteVerification(result.data['store.verification']) ?? { google: '', bing: '' },
           'media.watermark': parseMediaWatermark(result.data['media.watermark']),
           'store.miniapp':
             parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
@@ -1317,6 +1323,62 @@ export function SettingsPage() {
                     setSettings((current) => ({ ...current, 'store.analytics': value }))
                   }
                 />
+
+                <div className="header-texts">
+                  <small>
+                    تأیید مالکیت سایت در گوگل سرچ کنسول و بینگ وبمستر تولز — کد داخل تگ متا را
+                    از آن سرویس‌ها بگیرید و اینجا وارد کنید؛ پس از ذخیره، در صفحهٔ سایت قرار
+                    می‌گیرد و می‌توانید در همان سرویس روی Verify کلیک کنید.
+                  </small>
+                  <div className="two-fields">
+                    <div>
+                      <label htmlFor="site-verification-google">
+                        کد تأیید گوگل (google-site-verification)
+                      </label>
+                      <input
+                        id="site-verification-google"
+                        dir="ltr"
+                        value={settings['store.verification']?.google ?? ''}
+                        onChange={(e) =>
+                          setSettings((current) => ({
+                            ...current,
+                            'store.verification': {
+                              google: e.target.value,
+                              bing: current['store.verification']?.bing ?? '',
+                            },
+                          }))
+                        }
+                        placeholder="مثلاً abcDEF123…"
+                      />
+                      <small className="field-hint">
+                        سرچ کنسول ← افزودن پراپرتی ← روش HTML tag ← مقدار content تگ متا
+                      </small>
+                    </div>
+                    <div>
+                      <label htmlFor="site-verification-bing">
+                        کد تأیید بینگ (msvalidate.01)
+                      </label>
+                      <input
+                        id="site-verification-bing"
+                        dir="ltr"
+                        value={settings['store.verification']?.bing ?? ''}
+                        onChange={(e) =>
+                          setSettings((current) => ({
+                            ...current,
+                            'store.verification': {
+                              google: current['store.verification']?.google ?? '',
+                              bing: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="مثلاً 0123456789ABCDEF…"
+                      />
+                      <small className="field-hint">
+                        بینگ وبمستر تولز ← افزودن سایت ← روش HTML Meta Tag ← مقدار content
+                      </small>
+                    </div>
+                  </div>
+                </div>
 
                 <MerchantPoliciesSettingsEditor
                   value={settings['store.merchant_policies'] ?? DEFAULT_MERCHANT_POLICIES}

@@ -208,6 +208,36 @@ describe('getStoreInfo merchant policies (Google structured data)', () => {
   });
 });
 
+describe('getStoreInfo site verification tokens', () => {
+  it('reads Google/Bing verification tokens from /public/meta', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              data: {
+                profile: { name: 'فروشگاه سلیم وند' },
+                verification: { google: 'googletoken123', bing: 'BINGTOKEN9' },
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    expect((await getStoreInfo()).verification).toEqual({
+      google: 'googletoken123',
+      bing: 'BINGTOKEN9',
+    });
+  });
+
+  it('defaults to empty tokens when missing from the payload', async () => {
+    stubMeta({ name: 'فروشگاه سلیم وند' });
+    expect((await getStoreInfo()).verification).toEqual({ google: '', bing: '' });
+  });
+});
+
 describe('normalizeInstagramUrl', () => {
   it('turns handles and profile links into one canonical profile URL', () => {
     expect(normalizeInstagramUrl('salimvand')).toBe('https://www.instagram.com/salimvand/');

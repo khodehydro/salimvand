@@ -91,6 +91,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: info.name,
     },
     icons: info.faviconUrl ? { icon: { url: info.faviconUrl } } : undefined,
+    // Search Console / Bing Webmaster ownership verification (panel settings);
+    // empty tokens render no tag at all.
+    verification: {
+      ...(info.verification.google ? { google: info.verification.google } : {}),
+      ...(info.verification.bing
+        ? { other: { 'msvalidate.01': info.verification.bing } }
+        : {}),
+    },
   };
 }
 /**

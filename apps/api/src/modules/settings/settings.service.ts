@@ -11,6 +11,7 @@ import {
   parseMediaWatermark,
   parseStoreSlider,
   parseVehicleStoryLogos,
+  parseSiteVerification,
   parseMiniAppSettings,
   parseGoogleTagSettings,
   validateStoreMerchantPolicies,
@@ -37,6 +38,7 @@ const allowedKeys = new Set([
   'media.watermark',
   'store.miniapp',
   'store.analytics',
+  'store.verification',
   'sms.templates',
   'integrations.telegram',
   'integrations.bale',
@@ -332,6 +334,14 @@ export class SettingsService {
           'تنظیمات لوگوهای خودرو نامعتبر است؛ هر لوگو باید تصویر بارگذاری‌شده و دست‌کم یک خودروی انتخاب‌شده داشته باشد',
         );
       values = { ...values, 'store.vehicle_logos': logos };
+    }
+    if ('store.verification' in values) {
+      const verification = parseSiteVerification(values['store.verification']);
+      if (!verification)
+        throw new BadRequestException(
+          'کد تأیید سایت نامعتبر است؛ فقط مقدار content تگ متای تأیید (بدون فاصله) را وارد کنید',
+        );
+      values = { ...values, 'store.verification': verification };
     }
     if ('store.analytics' in values) {
       const analytics = parseGoogleTagSettings(values['store.analytics']);

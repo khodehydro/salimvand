@@ -5,10 +5,12 @@ import {
   parseStoreMerchantPolicies,
   parseStoreSlider,
   parseVehicleStoryLogos,
+  parseSiteVerification,
   type GoogleTagSettings,
   type StoreMerchantPolicies,
   type StoreSliderSettings,
   type VehicleStoryLogosSettings,
+  type SiteVerificationSettings,
   extractMapEmbedUrl,
   formatPersianNumber,
   normalizeDigits,
@@ -63,6 +65,9 @@ export type StoreInfo = {
   /** Circular vehicle logos (mobile story row above the catalog search),
    * managed from panel settings; each links to its models' product list. */
   vehicleLogos: VehicleStoryLogosSettings;
+  /** Search Console / Bing Webmaster verification tokens (panel settings);
+   * empty strings mean "not configured" and render no meta tag. */
+  verification: SiteVerificationSettings;
   /** Operator-editable search-engine metadata: the browser-tab title and the
    * meta description Google shows. Empty panel values fall back to defaults. */
   seo: {
@@ -120,6 +125,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     trustVideo: null,
     slider: { slides: [] },
     vehicleLogos: { logos: [] },
+    verification: { google: '', bing: '' },
     seo: {
       title: 'لوازم یدکی و قطعات خودرو در میاندوآب (قوشاچای)',
       description:
@@ -141,6 +147,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         trustVideo?: string | null;
         slider?: unknown;
         vehicleLogos?: unknown;
+        verification?: unknown;
         pricing?: { showPrices?: boolean };
         merchantPolicies?: unknown;
         analytics?: unknown;
@@ -235,6 +242,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
       trustVideo: extractAparatVideoId(asString(data.trustVideo ?? '')) || null,
       slider: parseStoreSlider(data.slider) ?? { slides: [] },
       vehicleLogos: parseVehicleStoryLogos(data.vehicleLogos) ?? { logos: [] },
+      verification: parseSiteVerification(data.verification) ?? { google: '', bing: '' },
       pricing: {
         showPrices: ((data.pricing ?? {}) as { showPrices?: unknown }).showPrices === true,
       },
