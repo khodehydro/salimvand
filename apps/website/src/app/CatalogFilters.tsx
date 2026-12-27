@@ -86,7 +86,10 @@ export function CatalogFilters({
           placeholder="نام قطعه یا شماره فنی..."
         />
       </label>
-      <select name="vehicleModelId" value={modelId} onChange={apply}>
+      {/* Hidden on phones via CSS (.filter-vehicle) to keep the filter bar
+          a single tidy row — display:none only; the select and its options
+          stay in the DOM for SEO. */}
+      <select name="vehicleModelId" className="filter-vehicle" value={modelId} onChange={apply}>
         <option value="">مدل خودرو</option>
         {scopedMakes.flatMap((make) =>
           make.models.map((model) => (
@@ -129,9 +132,11 @@ export function CatalogFilters({
           <button
             type="button"
             className="clear-filter"
+            aria-label="پاک کردن فیلترها"
             onClick={() => router.push('/', { scroll: false })}
           >
-            <UiIcon name="x" size={14} /> پاک کردن فیلترها
+            <UiIcon name="x" size={14} />{' '}
+            <span className="clear-filter-label">پاک کردن فیلترها</span>
           </button>
         );
       })()}

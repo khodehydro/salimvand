@@ -809,7 +809,7 @@ p {
     min-height: 0;
   }
   .product-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .trust-video {
     grid-template-columns: 1fr;
@@ -881,21 +881,52 @@ p {
     display: inline-block;
     margin-top: 10px;
   }
+  /* One tidy row on phones: search grows/shrinks, the category select
+     keeps a compact capped width instead of stretching full-width, and
+     the vehicle-model select is hidden on mobile ONLY (display:none —
+     it and its options stay in the DOM for SEO). The clear button goes
+     icon-only so the row never overflows or overlaps. (Sticky offset is
+     reapplied by the later ≤620px catalog-filters block.) */
   .catalog-filters {
     position: static;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 8px;
   }
-  .catalog-filters select {
-    flex: 1;
-    min-width: 135px;
+  .catalog-filters .search-field {
+    flex: 1 1 auto;
+    min-width: 0;
   }
-  .catalog-filters .button {
-    width: 100%;
+  .catalog-filters select[name='categoryId'] {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 34%;
+    padding-inline: 8px;
   }
+  .catalog-filters .filter-vehicle {
+    display: none;
+  }
+  .catalog-filters .check-field {
+    flex: 0 0 auto;
+    padding-inline: 2px;
+  }
+  .catalog-filters .clear-filter {
+    flex: 0 0 auto;
+    padding: 8px 9px;
+  }
+  .catalog-filters .clear-filter-label {
+    display: none;
+  }
+  /* minmax(0, …) tracks: bare 1fr tracks have a min-content floor, so a
+     wide card pushed the grid past the container and the last column
+     ended up glued to (or beyond) the screen edge. */
   .product-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .product-card {
+    min-width: 0;
     padding: 8px;
   }
   .product-image {
