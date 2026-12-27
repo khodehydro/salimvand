@@ -95,3 +95,71 @@ describe('ProductsPage order-independent product search', () => {
     expect(screen.queryByText('دستگیره سقف سمند راست بژ روشن')).toBeNull();
   });
 });
+
+describe('ProductsPage low-stock filter scoping', () => {
+  const item = (id: string, brand: string, quantity: number, minStock: number) => ({
+    id,
+    quantity,
+    minStock,
+    salePrice: '100000',
+    purchasePrice: '80000',
+    priceUpdatedAt: null,
+    barcode: `bc-${id}`,
+    brand: { name: brand },
+    location: null,
+  });
+  const product = (id: string, name: string, inventoryItems: unknown[]) => ({
+    id,
+    name,
+    code: id.toUpperCase(),
+    slug: id,
+    status: 'active',
+    category: { name: 'داخلی' },
+    images: [],
+    compatibilities: [],
+    inventoryItems,
+  });
+
+  it('low + brand filter require the SAME line to be low (mobile parity)', async () => {
+    apiMock.mockImplementation((url: string) => {
+      if (url === '/products')
+        return Promise.resolve({
+          data: [
+            // Low line is امکو; the ایساکو line is healthy.
+            product('prod-a', 'محصول الف', [
+              item('a-isaco', 'ایساکو', 10, 1),
+              item('a-emco', 'امکو', 1, 5),
+            ]),
+            // The ایساکو line itself is low.
+            product('prod-b', 'محصول ب', [item('b-isaco', 'ایساکو', 2, 5)]),
+          ],
+        });
+      if (url === '/brands')
+        return Promise.resolve({
+          data: [
+            { id: 'b1', name: 'ایساکو' },
+            { id: 'b2', name: 'امکو' },
+          ],
+        });
+      return Promise.resolve({ data: [] });
+    });
+
+    render(<ProductsPage role="manager" />);
+    expect(await screen.findByText('محصول الف')).toBeTruthy();
+    expect(await screen.findByText('محصول ب')).toBeTruthy();
+
+    // Low only (no brand filter): both products have a low line somewhere.
+    fireEvent.click(screen.getByRole('button', { name: /فقط زیرِ حد نصاب/ }));
+    expect(screen.queryByText('محصول الف')).toBeTruthy();
+    expect(screen.queryByText('محصول ب')).toBeTruthy();
+
+    // Low + brand ایساکو: الف's low line is امکو, so الف drops out (same
+    // item-scoped semantics as the mobile stock=low + brandId filter).
+    const brandSelect = screen
+      .getAllByLabelText('فیلتر برند')
+      .find((element) => element.tagName === 'SELECT');
+    fireEvent.change(brandSelect!, { target: { value: 'ایساکو' } });
+    expect(screen.queryByText('محصول الف')).toBeNull();
+    expect(screen.queryByText('محصول ب')).toBeTruthy();
+  });
+});

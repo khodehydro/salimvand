@@ -748,6 +748,76 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     expect(result.data[0].score).toBeGreaterThan(0);
   });
 
+  it('tie-break after an explicit primary sort: Persian name before relevance score, then id', async () => {
+    const { service, prisma } = makeService();
+    // Same stock (primary tie). B is far more relevant (all tokens in the
+    // name, score 210) but A sorts first by Persian name (آینه < دستگیره,
+    // score 74 via description) — name must win over score.
+    const a = makeCandidate({
+      id: 'p-a',
+      name: 'آینه سمند',
+      description: 'دستگیره سقف',
+      inventoryItems: [candItem({ quantity: 5, barcode: 'a1' })],
+    });
+    const b = makeCandidate({
+      id: 'p-b',
+      name: 'دستگیره سقف سمند',
+      inventoryItems: [candItem({ quantity: 5, barcode: 'b1' })],
+    });
+    extendedQ(prisma, [b, a], [makeRow({ id: 'p-b' }), makeRow({ id: 'p-a' })]);
+    const result = await service.searchProducts({ q: 'دستگیره سقف سمند', sort: 'stock-desc' });
+    expect(result.data.map((product) => product.id)).toEqual(['p-a', 'p-b']);
+    expect(result.data[0].score).toBeLessThan(result.data[1].score);
+  });
+
+  it('stock=out stays product-wide (none over ALL active items) while matchedItems scopes by brand/location', async () => {
+    const { service, prisma } = makeService();
+    prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
+    const scopedZero = {
+      id: 'i-scoped-zero',
+      barcode: 'bc-zero',
+      quantity: 0,
+      minStock: 3,
+      salePrice: 100n,
+      purchasePrice: 80n,
+      priceUpdatedAt: null,
+      brandId: 'b1',
+      brand: { id: 'b1', name: 'ایساکو' },
+      locationId: SHELF_ID,
+      basketId: null,
+      location: { id: SHELF_ID, code: 'A1', name: 'قفسه یک', type: 'shelf', parentId: WAREHOUSE_ID },
+      basket: null,
+    };
+    const positiveElsewhere = {
+      ...scopedZero,
+      id: 'i-positive',
+      barcode: 'bc-pos',
+      quantity: 3,
+      brandId: 'b2',
+      brand: { id: 'b2', name: 'امکو' },
+      locationId: '99999999-9999-4999-8999-999999999999',
+      location: null,
+    };
+    extendedNoQ(
+      prisma,
+      [makeCandidate({ id: 'p1', inventoryItems: [candItem({ quantity: 0 })] })],
+      [makeRow({ inventoryItems: [scopedZero, positiveElsewhere] })],
+    );
+    const result = await service.searchProducts({
+      brandId: 'b1',
+      locationId: SHELF_ID,
+      stock: 'out',
+    });
+    const inventoryItemsWhere = prisma.product.findMany.mock.calls[0][0].where.inventoryItems;
+    // `out` exclusion is product-wide and lives in the DB `none` clause:
+    // in a real database the positive elsewhere item excludes the product;
+    // the mock only pins the where shape + matchedItems predicate here.
+    expect(inventoryItemsWhere.none).toEqual({ isActive: true, quantity: { gt: 0 } });
+    expect(inventoryItemsWhere.some.AND).toContainEqual({ brandId: 'b1' });
+    expect(result.data[0].items).toHaveLength(2);
+    expect(result.data[0].matchedItems.map((entry) => entry.id)).toEqual(['i-scoped-zero']);
+  });
+
   it('typo fallback still fires in the extended path (broader OR, filters kept)', async () => {
     const { service, prisma } = makeService();
     prisma.product.findMany

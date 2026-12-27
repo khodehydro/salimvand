@@ -582,9 +582,12 @@ export class MobileProductsService {
       const byDate = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       return byDate !== 0 ? byDate : a.id < b.id ? 1 : -1;
     };
-    // Relevance only ever breaks ties behind an explicit primary sort.
+    // Tie-break after the explicit primary sort (contract): Persian
+    // name first, then relevance score (only with `q`), then id. In
+    // `sort=name` the primary key is the name itself, so this reduces
+    // to name -> score -> id there as well.
     const tieBreak = (a: ExtendedEntry, b: ExtendedEntry) =>
-      (tokens.length ? byScore(a, b) : 0) || byName(a, b) || byIdAsc(a, b);
+      byName(a, b) || (tokens.length ? byScore(a, b) : 0) || byIdAsc(a, b);
     const byPrice = (dir: 1 | -1) => (a: ExtendedEntry, b: ExtendedEntry) => {
       // Priceless products stay last in BOTH directions.
       if (a.effectivePrice == null && b.effectivePrice == null) return tieBreak(a, b);
@@ -921,6 +924,11 @@ export class MobileProductsService {
    * product-level (effective price) and deliberately do NOT narrow
    * `matchedItems` — Android should display the first matched item for
    * brand/shelf context when present and fall back to `items[0]`.
+   * Deliberate asymmetry: `low` is item-scoped (same item as
+   * brand/location), while `out` stays product-wide by definition (no
+   * positive active item anywhere on the product); under `stock=out`
+   * `matchedItems` holds the scoped (typically zero-quantity) items and
+   * is empty only when the product has no active items at all.
    * Without a predicate (barcode lookup) `matchedItems` equals `items`.
    */
   private toMobileProduct(

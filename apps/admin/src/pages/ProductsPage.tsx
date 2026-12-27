@@ -580,14 +580,19 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
         product.compatibilities?.some(
           (entry) => `${entry.model.make.name} ${entry.model.name}` === vehicleFilter,
         );
-      // Same `low` semantics as the mobile API availability: some active
-      // line with 0 < quantity <= minStock (zero-quantity lines are `out`,
-      // not `low`) — keep the two definitions aligned.
+      // Same `low` semantics as the mobile API: some line with
+      // 0 < quantity <= minStock (zero-quantity lines are `out`, not
+      // `low`) — and, like the mobile item-scoped filter, that SAME line
+      // must satisfy the active brand filter when one is set, so a low
+      // line of another brand cannot pull the product in.
       const lowMatch =
         !lowOnly ||
         (product.inventoryItems ?? []).some(
           (entry) =>
-            entry.quantity > 0 && entry.minStock != null && entry.quantity <= entry.minStock,
+            entry.quantity > 0 &&
+            entry.minStock != null &&
+            entry.quantity <= entry.minStock &&
+            (!brandFilter || (entry.brand?.name ?? 'بدون برند') === brandFilter),
         );
       if (!categoryMatch || !statusMatch || !brandMatch || !vehicleMatch || !lowMatch) continue;
       let score = 0;
