@@ -96,7 +96,12 @@ export function ProductGallery({
               onClick={() => setActive(index)}
               aria-label={`تصویر ${index + 1}`}
             >
-              <img src={image.thumbnailPath ?? image.path} alt={image.alt ?? productName} />
+              <img
+                src={image.thumbnailPath ?? image.path}
+                alt={image.alt ?? productName}
+                loading="lazy"
+                decoding="async"
+              />
             </button>
           ))}
         </div>

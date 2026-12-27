@@ -40,6 +40,14 @@ export function catalogCanonicalPath(path: string, query: string): string {
   return params.size ? `${path}?${params}` : path;
 }
 
+/** Free-text searches and vehicle-story landings are thin filtered views
+ * of the home catalog: the home page canonicalizes them to `/` and marks
+ * them noindex,follow so every query variant isn't indexed as a duplicate
+ * landing page. (Category/vehicle filter landings keep self-canonicals.) */
+export function isFilteredCatalogSearch(params: URLSearchParams): boolean {
+  return Boolean(params.get('q')?.trim() || params.get('vehicleModelIds')?.trim());
+}
+
 export function catalogPageHref(path: string, query: string, page: number): string {
   const params = new URLSearchParams(query);
   params.delete('pageSize');

@@ -4,6 +4,7 @@ import {
   catalogApiQuery,
   catalogCanonicalPath,
   catalogPageNumber,
+  isFilteredCatalogSearch,
 } from './catalog-pagination';
 
 describe('catalog pagination contract', () => {
@@ -40,5 +41,13 @@ describe('catalog pagination contract', () => {
         (p) => p.slug,
       ),
     ).toEqual(['a', 'b']);
+  });
+
+  it('flags free-text and story-logo landings as filtered searches', () => {
+    expect(isFilteredCatalogSearch(new URLSearchParams('q=دنا'))).toBe(true);
+    expect(isFilteredCatalogSearch(new URLSearchParams('vehicleModelIds=m1,m2'))).toBe(true);
+    expect(isFilteredCatalogSearch(new URLSearchParams('categoryId=c1'))).toBe(false);
+    expect(isFilteredCatalogSearch(new URLSearchParams('vehicleModelId=m1'))).toBe(false);
+    expect(isFilteredCatalogSearch(new URLSearchParams(''))).toBe(false);
   });
 });

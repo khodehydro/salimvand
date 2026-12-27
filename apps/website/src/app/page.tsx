@@ -1,10 +1,15 @@
 import { LoadMoreProducts } from './LoadMoreProducts';
 import { getCatalogPage } from './catalog-data';
-import { catalogCanonicalPath, type CatalogPage } from './catalog-pagination';
+import {
+  catalogCanonicalPath,
+  isFilteredCatalogSearch,
+  type CatalogPage,
+} from './catalog-pagination';
 import { CatalogFilters } from './CatalogFilters';
 import { ThemeToggle } from './ThemeToggle';
 import { NavigationButton } from './NavigationButton';
-import { APP_NAME, STORE_BRAND, formatPersianNumber } from '@salimvand/shared';
+import { APP_NAME, STORE_BRAND, formatPersianNumber, serializeJsonLd } from '@salimvand/shared';
+import { buildProductItemListJsonLd } from './seo-helpers';
 import { StoreSlider } from './StoreSlider';
 import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './store-info';
 import { StoreContact } from './PublicSubHeader';
@@ -119,8 +124,14 @@ export async function generateMetadata({
   const localSeoDescription = enrichLocalSeoText(info.seo.description, 'description');
   const rawCity = info.address.split(/[،\-]/)[0]?.trim() || '';
   const city = rawCity && rawCity.length <= 25 ? rawCity : 'میاندوآب';
+  // Thin filtered views (free-text search, story-logo landings) canonicalize
+  // to the home catalog and stay out of the index (follow still passes equity).
+  const filteredSearch = isFilteredCatalogSearch(query);
   return {
-    alternates: { canonical: catalogCanonicalPath('/', query.toString()) },
+    alternates: {
+      canonical: filteredSearch ? '/' : catalogCanonicalPath('/', query.toString()),
+    },
+    ...(filteredSearch ? { robots: { index: false, follow: true } } : {}),
     title: localSeoTitle,
     description: localSeoDescription,
     keywords: [
@@ -208,8 +219,16 @@ export default async function HomePage({
   const telegram = info.telegram;
   const bale = info.bale;
   const instagram = info.instagram;
+  const siteUrl = (process.env.PUBLIC_SITE_URL ?? 'https://salimvand.ir').replace(/\/+$/, '');
+  const itemListJsonLd = buildProductItemListJsonLd(products.items, siteUrl);
   return (
     <main className="site-shell">
+      {itemListJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemListJsonLd) }}
+        />
+      )}
       <header className="site-header">
         <a className="brand-lockup" href="/">
           {info.logoUrl ? (

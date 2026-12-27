@@ -5290,3 +5290,33 @@ p {
     object-fit: cover;
   }
 }
+
+/* Branded 404 (not-found.tsx): centered message with recovery links. */
+.not-found {
+  text-align: center;
+  padding: 64px 16px 80px;
+}
+.not-found-code {
+  font-size: 72px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--brand-600);
+  margin: 0 0 10px;
+}
+.not-found h1 {
+  font-size: 26px;
+  margin: 0 0 10px;
+}
+.not-found p {
+  color: var(--text-2);
+  max-width: 520px;
+  margin: 0 auto;
+  line-height: 1.9;
+}
+.not-found-links {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}

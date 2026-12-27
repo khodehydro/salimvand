@@ -110,6 +110,7 @@ export function StoreSlider({ slides, storeName }: { slides: StoreSlide[]; store
               width={1600}
               height={900}
               loading={i === 0 ? 'eager' : 'lazy'}
+              fetchPriority={i === 0 ? 'high' : 'auto'}
               decoding="async"
               onError={() => setFailed((current) => ({ ...current, [slide.path]: true }))}
             />

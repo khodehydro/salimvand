@@ -9,6 +9,7 @@ import {
 } from '../../common/sync/sync-payloads';
 import { recordSalePriceChange } from '../../common/inventory/price-history';
 import { resolvePlacement } from '../../common/inventory/placement';
+import { indexNowKey, scheduleIndexNow } from '../../common/seo/indexnow';
 import { SocialPublisherService } from '../notifications/social-publisher.service';
 
 /** Inventory fields accepted inside product.create — brand, barcode, prices,
@@ -408,6 +409,9 @@ export class CatalogAdminService {
     // (the manual «انتشار در کانال» button stays the retry path).
     if (result.product.status === 'active')
       this.scheduleChannelPublish(result.product.id);
+    // IndexNow: ask Bing/Yandex to crawl the new product URL promptly
+    // (no-op unless INDEXNOW_KEY is configured).
+    scheduleIndexNow([result.product.slug]);
     // `inventoryItem` (the first line) is kept for the single-line callers;
     // multi-line consumers read `inventoryItems`.
     return {
@@ -452,6 +456,11 @@ export class CatalogAdminService {
     operationId?: string,
   ) {
     await this.ensureExists(id);
+    // IndexNow needs the pre-edit slug too (a rename orphans the old URL);
+    // only fetch it when notifications are configured.
+    const previousSlug = indexNowKey()
+      ? (await this.prisma.product.findUnique({ where: { id }, select: { slug: true } }))?.slug
+      : undefined;
     const inventoryInput = this.parseUpdateInventory(id, input.inventory);
     const data: Record<string, unknown> = {};
     for (const key of [
@@ -573,6 +582,7 @@ export class CatalogAdminService {
     const result = this.prisma.$transaction
       ? await this.prisma.$transaction(updateProduct)
       : await updateProduct(this.prisma);
+    scheduleIndexNow([previousSlug ?? '', result.product.slug]);
     return { ok: true, data: { ...result.product, inventoryItem: result.inventoryItem } };
   }
 
@@ -611,6 +621,7 @@ export class CatalogAdminService {
       }
       return updated;
     });
+    scheduleIndexNow([product.slug]);
     return { ok: true, data: { id, deletedAt: product.deletedAt } };
   }
   async restore(id: string, userId?: string, ip?: string) {
@@ -632,6 +643,7 @@ export class CatalogAdminService {
         });
       return updated;
     });
+    scheduleIndexNow([product.slug]);
     return { ok: true, data: product };
   }
 
