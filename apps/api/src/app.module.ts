@@ -20,6 +20,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { GithubBackupModule } from './modules/github-backup/github-backup.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { CapitalHistoryModule } from './modules/capital-history/capital-history.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
 import { AiCopilotModule } from './modules/ai-copilot/ai-copilot.module';
 import { StocktakeModule } from './modules/stocktake/stocktake.module';
@@ -53,6 +54,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     SyncModule,
     GithubBackupModule,
     AnalyticsModule,
+    CapitalHistoryModule,
     TreasuryModule,
     AiCopilotModule,
     StocktakeModule,

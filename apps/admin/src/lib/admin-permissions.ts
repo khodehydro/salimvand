@@ -17,6 +17,7 @@ export const pageRoles: Record<AdminPage, readonly UserRole[]> = {
   purchases: ['super_admin', 'manager', 'accountant'],
   suppliers: ['super_admin', 'manager', 'accountant'],
   reports: ['super_admin', 'manager', 'accountant'],
+  'capital-history': ['super_admin', 'manager', 'accountant'],
   accounting: ['super_admin', 'manager', 'accountant'],
   campaigns: ['super_admin', 'manager'],
   cashbox: ['super_admin', 'manager', 'accountant'],

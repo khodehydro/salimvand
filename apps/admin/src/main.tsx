@@ -33,6 +33,7 @@ import { CustomersPage } from './pages/CustomersPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { PurchasesPage } from './pages/PurchasesPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { CapitalHistoryPage } from './pages/CapitalHistoryPage';
 import { hashForPage, pageFromHash, type AdminPage as Page } from './lib/admin-route';
 import {
   canAccessPage,
@@ -63,6 +64,7 @@ type NavIconName =
   | 'studio'
   | 'references'
   | 'reports'
+  | 'capital-history'
   | 'accounting'
   | 'campaigns'
   | 'cashbox'
@@ -99,6 +101,7 @@ function NavIcon({ name }: { name: NavIconName }) {
     studio: <><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></>,
     references: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16" /></>,
     reports: <><path d="M5 20V10M12 20V4M19 20v-7" /><path d="M3 20h18" /></>,
+    'capital-history': <><path d="M3 18l6-6 4 4 8-8" /><path d="M15 4h6v6" /><path d="M3 21h18" /></>,
     campaigns: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
     accounting: <><line x1="3" y1="22" x2="21" y2="22" /><line x1="6" y1="18" x2="6" y2="11" /><line x1="10" y1="18" x2="10" y2="11" /><line x1="14" y1="18" x2="14" y2="11" /><line x1="18" y1="18" x2="18" y2="11" /><polygon points="12 2 20 7 4 7" /></>,
     cashbox: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h5v3h-5a1.5 1.5 0 0 1 0-3Z" /><path d="M6 6V4h12v2" /></>,
@@ -125,6 +128,7 @@ const navItems: NavItem[] = [
   { id: 'content-studio', label: 'استودیوی محتوا', icon: 'studio' },
   { id: 'references', label: 'برندها و خودروها', icon: 'references' },
   { id: 'reports', label: 'گزارش‌ها', icon: 'reports' },
+  { id: 'capital-history', label: 'روند سرمایه و موجودی', icon: 'capital-history' },
   { id: 'accounting', label: 'حسابداری و خزانه‌داری', icon: 'accounting' },
   { id: 'cashbox', label: 'صندوق و هزینه‌ها', icon: 'cashbox' },
   { id: 'campaigns', label: 'حراج زمان‌دار و پیامک', icon: 'campaigns' },
@@ -155,7 +159,7 @@ const navGroups: Array<{ label: string; ids: Page[] }> = [
       'references',
     ],
   },
-  { label: 'مدیریت', ids: ['reports', 'accounting', 'campaigns', 'cashbox', 'messaging', 'settings', 'users', 'audit'] },
+  { label: 'مدیریت', ids: ['reports', 'capital-history', 'accounting', 'campaigns', 'cashbox', 'messaging', 'settings', 'users', 'audit'] },
 ];
 const pageTitles: Record<Page, string> = {
   dashboard: 'داشبورد',
@@ -172,6 +176,7 @@ const pageTitles: Record<Page, string> = {
   'content-studio': 'استودیوی تولید محتوا',
   references: 'برندها و خودروها',
   reports: 'گزارش‌ها',
+  'capital-history': 'روند سرمایه و موجودی',
   accounting: 'حسابداری و خزانه‌داری',
   campaigns: 'حراج زمان‌دار و پیامک هدفمند',
   cashbox: 'صندوق و هزینه‌های جاری',
@@ -617,6 +622,8 @@ function App() {
             <LabelsPage />
           ) : page === 'reports' ? (
             <ReportsPage onNavigate={navigate} />
+          ) : page === 'capital-history' ? (
+            <CapitalHistoryPage />
           ) : page === 'accounting' ? (
             <AccountingPage />
           ) : page === 'campaigns' ? (
