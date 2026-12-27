@@ -45,7 +45,12 @@ export class ReferenceController {
   adminList() {
     return this.refs.adminList();
   }
-  @UseGuards(...managementGuards) @Roles('manager') @Post('categories') createCategory(
+  // Android operators (seller/warehouse/accountant) create categories
+  // inline while capturing products; update/delete stay manager-only.
+  @UseGuards(...managementGuards)
+  @Roles('manager', 'warehouse', 'accountant', 'seller')
+  @Post('categories')
+  createCategory(
     @Body() body: Record<string, unknown>,
   ) {
     return this.refs.createCategory(body);
