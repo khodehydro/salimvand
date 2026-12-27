@@ -9,6 +9,7 @@ import { StoreSlider } from './StoreSlider';
 import { enrichLocalSeoText, getStoreInfo, telHref, type StoreInfo } from './store-info';
 import { StoreContact } from './PublicSubHeader';
 import { VehicleDirectory } from './VehicleDirectory';
+import { VehicleStoryLogos, type VehicleStoryItem } from './VehicleStoryLogos';
 import { ActiveFlashSaleBanner, type ActiveFlashSaleCampaign } from './ActiveFlashSaleBanner';
 import { trackVisit } from './analytics';
 import { UiIcon } from './UiIcon';
@@ -164,6 +165,7 @@ export default async function HomePage({
     'categoryId',
     'vehicleMakeId',
     'vehicleModelId',
+    'vehicleModelIds',
     'vehicleTrimId',
     'brandId',
     'page',
@@ -179,6 +181,24 @@ export default async function HomePage({
   ]);
   // vehicleMakeId only scopes the cascading vehicle dropdowns; the API filters
   // by model/trim, so it is not part of the products query.
+  // Mobile vehicle story logos (panel settings): keep only models that still
+  // exist so a logo never links to an empty catalog.
+  const vehicleNameById = new Map(
+    filters.vehicles.flatMap((make) =>
+      make.models.map((model) => [model.id, `${make.name} · ${model.name}`] as const),
+    ),
+  );
+  const vehicleStoryItems: VehicleStoryItem[] = info.vehicleLogos.logos.flatMap((logo) => {
+    const ids = logo.vehicleModelIds.filter((id) => vehicleNameById.has(id));
+    if (!ids.length) return [];
+    return [
+      {
+        src: logo.path,
+        href: `/?vehicleModelIds=${ids.join(',')}#catalog`,
+        label: ids.map((id) => vehicleNameById.get(id)).join('، '),
+      },
+    ];
+  });
   const telegram = info.telegram;
   const bale = info.bale;
   const instagram = info.instagram;
@@ -237,6 +257,7 @@ export default async function HomePage({
           <StoreSlider slides={info.slider.slides} storeName={info.name} />
         </div>
       </section>
+      <VehicleStoryLogos items={vehicleStoryItems} />
       <section className="trust-strip">
         <span>لوازم یدکی خودرو در میاندوآب (قوشاچای)</span>
         <a href="/vehicles">لوازم یدکی هر خودرو (انتخاب هوشمند)</a>

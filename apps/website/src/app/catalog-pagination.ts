@@ -7,6 +7,7 @@ const FILTER_KEYS = [
   'categoryId',
   'categorySlug',
   'vehicleModelId',
+  'vehicleModelIds',
   'vehicleTrimId',
   'brandId',
 ] as const;

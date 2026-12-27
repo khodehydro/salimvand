@@ -7,7 +7,9 @@ import {
   formatPersianNumber,
   parseMediaWatermark,
   parseStoreSlider,
+  parseVehicleStoryLogos,
   type MediaWatermarkSettings,
+  type VehicleStoryLogosSettings,
 } from '@salimvand/shared';
 import { FaNumberInput } from '../components/FaNumberInput';
 import { api } from '../lib/api';
@@ -16,6 +18,7 @@ import { isValidIranMobile } from '../lib/invoice-math';
 import { MediaPicker, type PickerItem } from '../components/MediaPicker';
 import { MediaImage } from '../components/MediaImage';
 import { StoreSliderEditor } from '../components/StoreSliderEditor';
+import { VehicleLogosEditor } from '../components/VehicleLogosEditor';
 import { WatermarkSettingsEditor } from '../components/WatermarkSettingsEditor';
 import { MiniAppSettingsEditor } from '../components/MiniAppSettingsEditor';
 import { GoogleTagSettingsEditor } from '../components/GoogleTagSettingsEditor';
@@ -139,6 +142,8 @@ type Settings = {
   };
   'store.trust_video'?: string;
   'store.slider'?: StoreSliderSettings;
+  /** Mobile vehicle story logos above the storefront search box. */
+  'store.vehicle_logos'?: VehicleStoryLogosSettings;
   /** Watermark stamped on product photos; applied on upload and on every save. */
   'media.watermark'?: MediaWatermarkSettings;
   'store.miniapp'?: MiniAppSettings;
@@ -246,7 +251,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'profile', label: 'هویت فروشگاه', hint: 'نام، متن‌های هدر، ساعت کاری و اطلاعات تماس', icon: 'store' },
   { id: 'branding', label: 'لوگو و نمایش', hint: 'لوگو، آیکون سایت و نمایش قیمت محصولات', icon: 'award' },
   { id: 'seo', label: 'سئو و تحلیل', hint: 'عنوان و توضیح سئو، گوگل آنالیتیکس و سیاست‌های Merchant', icon: 'search' },
-  { id: 'catalog', label: 'تصاویر و اسلایدر', hint: 'واترمارک تصاویر محصولات و اسلایدر صفحهٔ اصلی', icon: 'image' },
+  { id: 'catalog', label: 'تصاویر و اسلایدر', hint: 'واترمارک تصاویر محصولات، اسلایدر صفحهٔ اصلی و لوگوهای خودرو', icon: 'image' },
   { id: 'map', label: 'نقشه و مسیریابی', hint: 'نقشهٔ بخش تماس سایت و دکمهٔ مسیریابی موبایل', icon: 'map-pin' },
   { id: 'messaging', label: 'پیام‌رسانی', hint: 'مینی‌اپ، کانال‌های تلگرام و بله، قالب پیامک و تست ارسال', icon: 'sms' },
   { id: 'system', label: 'انبار و پشتیبان', hint: 'آستانهٔ انبار، پشتیبان‌گیری محلی و پشتیبان GitHub', icon: 'database' },
@@ -331,6 +336,8 @@ export function SettingsPage() {
           ...initial,
           ...result.data,
           'store.slider': parseStoreSlider(result.data['store.slider']) ?? { slides: [] },
+          'store.vehicle_logos':
+            parseVehicleStoryLogos(result.data['store.vehicle_logos']) ?? { logos: [] },
           'media.watermark': parseMediaWatermark(result.data['media.watermark']),
           'store.miniapp':
             parseMiniAppSettings(result.data['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
@@ -619,7 +626,7 @@ export function SettingsPage() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sliderBusy) return;
+    if (sliderBusy || logosBusy) return;
     const analyticsDraft = settings['store.analytics'] ?? DEFAULT_GOOGLE_TAG_SETTINGS;
     const parsedAnalytics = parseGoogleTagSettings(analyticsDraft);
     if (!parsedAnalytics) {
@@ -677,6 +684,7 @@ export function SettingsPage() {
     mapSource() === 'coords' ? autoMapUrl() || mapResolvedUrl() : mapResolvedUrl();
 
   const [sliderBusy, setSliderBusy] = useState(false);
+  const [logosBusy, setLogosBusy] = useState(false);
   const [assetBusy, setAssetBusy] = useState<'logo' | 'favicon' | null>(null);
 
   const uploadSiteAsset = async (kind: 'logo' | 'favicon', file: File | null) => {
@@ -833,9 +841,9 @@ export function SettingsPage() {
             form="settings-form"
             variant="primary"
             icon="check-circle"
-            disabled={sliderBusy}
+            disabled={sliderBusy || logosBusy}
           >
-            {sliderBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
+            {sliderBusy || logosBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
           </PwButton>
         </div>
       </header>
@@ -1363,6 +1371,29 @@ export function SettingsPage() {
                   value={settings['store.slider'] ?? { slides: [] }}
                   onBusyChange={setSliderBusy}
                   onChange={(value) => setSettings((current) => ({ ...current, 'store.slider': value }))}
+                />
+              </div>
+            </article>
+
+            <article className="pw-panel">
+              <div className="pw-panel-head">
+                <div className="pw-panel-title">
+                  <span className="pw-panel-icon">
+                    <PwIcon name="image" size={17} />
+                  </span>
+                  <div>
+                    <h2>لوگوهای خودرو — استوری موبایل</h2>
+                    <p>ردیف لوگوهای دایره‌ای بالای جستجوی سایت در موبایل؛ با کلیک، محصولات خودروهایش دیده می‌شود</p>
+                  </div>
+                </div>
+              </div>
+              <div className="pw-panel-body">
+                <VehicleLogosEditor
+                  value={settings['store.vehicle_logos'] ?? { logos: [] }}
+                  onBusyChange={setLogosBusy}
+                  onChange={(value) =>
+                    setSettings((current) => ({ ...current, 'store.vehicle_logos': value }))
+                  }
                 />
               </div>
             </article>
@@ -2351,8 +2382,13 @@ export function SettingsPage() {
         {/* Sticky Save Bar */}
         <div className="settings-save-bar">
           <span>تغییرات پس از فشردن دکمهٔ ذخیره روی سایت و پنل اعمال می‌شود.</span>
-          <PwButton type="submit" variant="primary" icon="check-circle" disabled={sliderBusy}>
-            {sliderBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
+          <PwButton
+            type="submit"
+            variant="primary"
+            icon="check-circle"
+            disabled={sliderBusy || logosBusy}
+          >
+            {sliderBusy || logosBusy ? 'در حال آپلود تصویر…' : 'ذخیره تنظیمات'}
           </PwButton>
         </div>
           </form>

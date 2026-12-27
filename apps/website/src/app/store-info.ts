@@ -4,9 +4,11 @@ import {
   parseGoogleTagSettings,
   parseStoreMerchantPolicies,
   parseStoreSlider,
+  parseVehicleStoryLogos,
   type GoogleTagSettings,
   type StoreMerchantPolicies,
   type StoreSliderSettings,
+  type VehicleStoryLogosSettings,
   extractMapEmbedUrl,
   formatPersianNumber,
   normalizeDigits,
@@ -58,6 +60,9 @@ export type StoreInfo = {
   instagram: string;
   trustVideo: string | null;
   slider: StoreSliderSettings;
+  /** Circular vehicle logos (mobile story row above the catalog search),
+   * managed from panel settings; each links to its models' product list. */
+  vehicleLogos: VehicleStoryLogosSettings;
   /** Operator-editable search-engine metadata: the browser-tab title and the
    * meta description Google shows. Empty panel values fall back to defaults. */
   seo: {
@@ -114,6 +119,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
     instagram: '',
     trustVideo: null,
     slider: { slides: [] },
+    vehicleLogos: { logos: [] },
     seo: {
       title: 'لوازم یدکی و قطعات خودرو در میاندوآب (قوشاچای)',
       description:
@@ -134,6 +140,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
         profile?: Record<string, unknown>;
         trustVideo?: string | null;
         slider?: unknown;
+        vehicleLogos?: unknown;
         pricing?: { showPrices?: boolean };
         merchantPolicies?: unknown;
         analytics?: unknown;
@@ -227,6 +234,7 @@ export async function getStoreInfo(): Promise<StoreInfo> {
       // Operators paste either the bare hash or a full Aparat link — accept both.
       trustVideo: extractAparatVideoId(asString(data.trustVideo ?? '')) || null,
       slider: parseStoreSlider(data.slider) ?? { slides: [] },
+      vehicleLogos: parseVehicleStoryLogos(data.vehicleLogos) ?? { logos: [] },
       pricing: {
         showPrices: ((data.pricing ?? {}) as { showPrices?: unknown }).showPrices === true,
       },

@@ -10,6 +10,7 @@ import { MediaService } from '../media/media.service';
 import {
   parseMediaWatermark,
   parseStoreSlider,
+  parseVehicleStoryLogos,
   parseMiniAppSettings,
   parseGoogleTagSettings,
   validateStoreMerchantPolicies,
@@ -32,6 +33,7 @@ const allowedKeys = new Set([
   'store.merchant_policies',
   'store.trust_video',
   'store.slider',
+  'store.vehicle_logos',
   'media.watermark',
   'store.miniapp',
   'store.analytics',
@@ -322,6 +324,14 @@ export class SettingsService {
       const slider = parseStoreSlider(values['store.slider']);
       if (!slider) throw new BadRequestException('تنظیمات اسلایدر نامعتبر است؛ حداکثر ۱۰ تصویر بارگذاری‌شده با توضیح تا ۱۶۰ نویسه مجاز است');
       values = { ...values, 'store.slider': slider };
+    }
+    if ('store.vehicle_logos' in values) {
+      const logos = parseVehicleStoryLogos(values['store.vehicle_logos']);
+      if (!logos)
+        throw new BadRequestException(
+          'تنظیمات لوگوهای خودرو نامعتبر است؛ هر لوگو باید تصویر بارگذاری‌شده و دست‌کم یک خودروی انتخاب‌شده داشته باشد',
+        );
+      values = { ...values, 'store.vehicle_logos': logos };
     }
     if ('store.analytics' in values) {
       const analytics = parseGoogleTagSettings(values['store.analytics']);

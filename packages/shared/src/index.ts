@@ -419,6 +419,7 @@ export function validateSyncOperationEnvelope(
 }
 
 export * from './store-slider';
+export * from './vehicle-logos';
 
 export * from './miniapp';
 

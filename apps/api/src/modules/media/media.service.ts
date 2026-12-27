@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import {
   parseMediaWatermark,
   parseStoreSlider,
+  parseVehicleStoryLogos,
   type MediaWatermarkSettings,
 } from '@salimvand/shared';
 import { composeWatermark, renderProductVariants } from './watermark-render';
@@ -144,6 +145,8 @@ export class MediaService {
               ? 'واترمارک محصولات'
             : name.startsWith('slide-')
               ? 'تصویر اسلایدر فروشگاه'
+            : name.startsWith('vehicle-logo-')
+              ? 'لوگوی خودرو (استوری موبایل)'
               : 'رسانهٔ سایت',
         alt: null,
         isPrimary: false,
@@ -178,6 +181,19 @@ export class MediaService {
         await this.prisma.setting.update({
           where: { key: 'media.watermark' },
           data: { value: { ...wm, imagePath: '', enabled: false } as Prisma.InputJsonValue },
+        });
+      }
+    }
+    // Media-library deletion must also remove published vehicle-logo references.
+    if (safe.startsWith('vehicle-logo-')) {
+      const logosRow = await this.prisma.setting.findUnique({ where: { key: 'store.vehicle_logos' } });
+      const logos = parseVehicleStoryLogos(logosRow?.value);
+      if (logos?.logos.some((logo) => logo.path === path)) {
+        await this.prisma.setting.update({
+          where: { key: 'store.vehicle_logos' },
+          data: {
+            value: { logos: logos.logos.filter((logo) => logo.path !== path) },
+          },
         });
       }
     }
@@ -219,8 +235,14 @@ export class MediaService {
     kind: string,
     file: { buffer: Buffer; mimetype: string; originalname: string },
   ) {
-    if (kind !== 'logo' && kind !== 'favicon' && kind !== 'slide' && kind !== 'watermark')
-      throw new BadRequestException('نوع تصویر نامعتبر است (logo، favicon، slide یا watermark)');
+    if (
+      kind !== 'logo' &&
+      kind !== 'favicon' &&
+      kind !== 'slide' &&
+      kind !== 'watermark' &&
+      kind !== 'vehicle-logo'
+    )
+      throw new BadRequestException('نوع تصویر نامعتبر است (logo، favicon، slide، vehicle-logo یا watermark)');
     if (!file?.buffer?.length) throw new BadRequestException('فایل تصویر معتبر نیست');
     if (kind === 'watermark') {
       // Watermarks need transparency, so only PNG/WebP are accepted. The 900 KB
@@ -265,6 +287,30 @@ export class MediaService {
       const dir = this.siteAssetDir();
       await mkdir(dir, { recursive: true });
       const name = `slide-${randomUUID().slice(0, 8)}.webp`;
+      await writeFile(join(dir, name), output);
+      return { ok: true, data: { kind, path: `/uploads/site/${name}` } };
+    }
+    if (kind === 'vehicle-logo') {
+      // Circular story logos are shown cropped to a disc on phones: bound
+      // them to a small square WebP so a huge source photo can never be
+      // shipped to every mobile visitor.
+      if (file.buffer.length > 5 * 1024 * 1024)
+        throw new BadRequestException('حجم لوگوی خودرو نباید بیشتر از ۵ مگابایت باشد');
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype))
+        throw new BadRequestException('لوگوی خودرو باید PNG، JPG یا WebP باشد');
+      let output: Buffer;
+      try {
+        output = await sharp(file.buffer, { limitInputPixels: 24_000_000 })
+          .rotate()
+          .resize({ width: 512, height: 512, fit: 'cover' })
+          .webp({ quality: 85 })
+          .toBuffer();
+      } catch {
+        throw new BadRequestException('فایل لوگوی خودرو معتبر نیست');
+      }
+      const dir = this.siteAssetDir();
+      await mkdir(dir, { recursive: true });
+      const name = `vehicle-logo-${randomUUID().slice(0, 8)}.webp`;
       await writeFile(join(dir, name), output);
       return { ok: true, data: { kind, path: `/uploads/site/${name}` } };
     }

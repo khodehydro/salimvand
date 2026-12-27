@@ -73,6 +73,25 @@ describe('CatalogService', () => {
     });
     expect(result.meta).toEqual({ page: 1, pageSize: 50, total: 25, totalPages: 1 });
   });
+  it('filters by multiple vehicle models (story logos) unioned with the single-model param', async () => {
+    const { service, prisma } = makeService();
+    prisma.product.findMany.mockResolvedValue([row]);
+    prisma.product.count.mockResolvedValue(1);
+    await service.listPublicProducts({ vehicleModelIds: ['m1', 'm2'], page: 1, pageSize: 24 });
+    let where = prisma.product.findMany.mock.calls[0][0].where;
+    expect(where.compatibilities).toEqual({ some: { modelId: { in: ['m1', 'm2'] } } });
+
+    prisma.product.findMany.mockClear();
+    await service.listPublicProducts({
+      vehicleModelId: 'm0',
+      vehicleModelIds: ['m1', 'm1'],
+      page: 1,
+      pageSize: 24,
+    });
+    where = prisma.product.findMany.mock.calls[0][0].where;
+    expect(where.compatibilities).toEqual({ some: { modelId: { in: ['m0', 'm1'] } } });
+  });
+
   it('finds a product whatever order its name words are typed in', async () => {
     const { service, prisma } = makeService();
     const rightHandle = {

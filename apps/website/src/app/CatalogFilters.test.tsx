@@ -90,4 +90,18 @@ describe('CatalogFilters (duplicated search box regression)', () => {
     fireEvent.click(screen.getByText(/پاک کردن فیلترها/));
     expect(push).toHaveBeenCalledWith('/', { scroll: false });
   });
+
+  it('keeps the multi-model story filter when other filters change', () => {
+    const { container } = render(
+      <CatalogFilters filters={filters} params={{ vehicleModelIds: 'v1,v2' }} />,
+    );
+    // Arriving from a vehicle story logo: the clear action is offered…
+    expect(screen.getByText(/پاک کردن فیلترها/)).toBeTruthy();
+    // …and picking a category keeps vehicleModelIds in the URL.
+    const selects = container.querySelectorAll('select');
+    fireEvent.change(selects[1], { target: { value: 'c1' } });
+    const url = new URL(push.mock.calls[0][0], 'https://shop.test');
+    expect(url.searchParams.get('vehicleModelIds')).toBe('v1,v2');
+    expect(url.searchParams.get('categoryId')).toBe('c1');
+  });
 });

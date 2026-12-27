@@ -8,6 +8,7 @@ import {
   applyFlashSaleDiscount,
   formatJalaliDate,
   parseStoreSlider,
+  parseVehicleStoryLogos,
   parseMiniAppSettings,
   parseGoogleTagSettings,
   parseStoreMerchantPolicies,
@@ -297,6 +298,9 @@ export class CatalogService {
     categoryId?: string;
     categorySlug?: string;
     vehicleModelId?: string;
+    /** Multi-model filter (mobile vehicle story logos): products compatible
+     * with ANY of these models match. Unioned with vehicleModelId. */
+    vehicleModelIds?: string[];
     vehicleTrimId?: string;
     brandId?: string;
     slug?: string;
@@ -310,17 +314,28 @@ export class CatalogService {
     // scorer below instead of relying on database creation order.
     const tokens = tokenizeSearchQuery(query.q ?? '');
     const searching = tokens.length > 0;
+    const vehicleModelIds = [
+      ...new Set(
+        [query.vehicleModelId, ...(query.vehicleModelIds ?? [])].filter(
+          (id): id is string => Boolean(id),
+        ),
+      ),
+    ];
     const baseWhere = {
       status: 'active',
       deletedAt: null,
       ...(query.slug ? { slug: query.slug } : {}),
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.categorySlug ? { category: { slug: query.categorySlug } } : {}),
-      ...(query.vehicleModelId || query.vehicleTrimId
+      ...(vehicleModelIds.length || query.vehicleTrimId
         ? {
             compatibilities: {
               some: {
-                ...(query.vehicleModelId ? { modelId: query.vehicleModelId } : {}),
+                ...(vehicleModelIds.length === 1
+                  ? { modelId: vehicleModelIds[0] }
+                  : vehicleModelIds.length > 1
+                    ? { modelId: { in: vehicleModelIds } }
+                    : {}),
                 ...(query.vehicleTrimId ? { trimId: query.vehicleTrimId } : {}),
               },
             },
@@ -1764,6 +1779,7 @@ export class CatalogService {
             'store.profile',
             'store.trust_video',
             'store.slider',
+            'store.vehicle_logos',
             'store.miniapp',
             'store.analytics',
             'store.pricing',
@@ -1793,6 +1809,7 @@ export class CatalogService {
         miniapp: parseMiniAppSettings(values['store.miniapp']) ?? DEFAULT_MINI_APP_SETTINGS,
         analytics: parseGoogleTagSettings(values['store.analytics']) ?? null,
         slider: parseStoreSlider(values['store.slider']) ?? { slides: [] },
+        vehicleLogos: parseVehicleStoryLogos(values['store.vehicle_logos']) ?? { logos: [] },
         telegram: values['integrations.telegram'] ?? {},
         bale: values['integrations.bale'] ?? {},
       },

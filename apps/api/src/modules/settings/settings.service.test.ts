@@ -359,3 +359,46 @@ describe('store merchant policies (Google structured data) setting validation', 
     expect(JSON.stringify(upsert.mock.calls)).not.toContain('drop-me');
   });
 });
+
+describe('vehicle story logos setting validation', () => {
+  const LOGO = '/uploads/site/vehicle-logo-ab12cd34.webp';
+
+  it('rejects unsafe paths and logos without vehicles before any writes', async () => {
+    const service = new SettingsService({} as never);
+    await expect(
+      service.update(
+        { 'store.vehicle_logos': { logos: [{ path: 'https://example.com/a.webp', vehicleModelIds: ['m1'] }] } },
+        'manager',
+      ),
+    ).rejects.toThrow('تنظیمات لوگوهای خودرو نامعتبر است');
+    await expect(
+      service.update(
+        { 'store.vehicle_logos': { logos: [{ path: LOGO, vehicleModelIds: [] }] } },
+        'manager',
+      ),
+    ).rejects.toThrow('تنظیمات لوگوهای خودرو نامعتبر است');
+  });
+
+  it('persists logos under the new allowed setting key', async () => {
+    const value = { logos: [{ path: LOGO, vehicleModelIds: ['m1', 'm2'] }] };
+    const upsert = vi.fn(async () => ({}));
+    const tx = {
+      setting: { upsert, findMany: vi.fn(async () => []) },
+      auditLog: { create: vi.fn() },
+    };
+    const prisma = {
+      setting: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    await new SettingsService(prisma as never).update(
+      { 'store.vehicle_logos': value },
+      'manager',
+    );
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { key: 'store.vehicle_logos' },
+        create: { key: 'store.vehicle_logos', value, updatedById: 'manager' },
+      }),
+    );
+  });
+});

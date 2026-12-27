@@ -77,6 +77,13 @@ export function CatalogFilters({
 
   return (
     <form ref={formRef} className="catalog-filters" onSubmit={onSubmit}>
+      {/* Multi-model filter arriving from a vehicle story logo: carried as a
+          hidden field so search/category changes keep it (apply() rebuilds
+          the URL from FormData). The single-model selects above still work
+          alongside it — the API unions both. */}
+      {params.vehicleModelIds && (
+        <input type="hidden" name="vehicleModelIds" value={params.vehicleModelIds} />
+      )}
       <label className="search-field">
         <span><UiIcon name="search" size={17} /></span>
         <input
@@ -123,6 +130,7 @@ export function CatalogFilters({
           params.brandId,
           params.vehicleMakeId,
           params.vehicleModelId,
+          params.vehicleModelIds,
           params.vehicleTrimId,
           params.categoryId,
           params.inStock,

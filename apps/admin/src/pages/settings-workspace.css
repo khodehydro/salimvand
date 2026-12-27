@@ -533,6 +533,83 @@
   border: 1px solid var(--sv-border);
 }
 
+/* Vehicle story logos editor: circular previews + grouped vehicle picks */
+.settings-workspace .vehicle-logo-list img,
+.settings-workspace .vehicle-logo-staged img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.settings-workspace .vehicle-logo-staged {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.settings-workspace .vehicle-logo-makes {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.settings-workspace .vehicle-logo-make {
+  border: 1px solid var(--sv-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--sv-surface);
+}
+
+.settings-workspace .vehicle-logo-make-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.settings-workspace .vehicle-logo-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.settings-workspace .vehicle-logo-models label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.settings-workspace .vehicle-logo-add {
+  margin-top: 12px;
+}
+
+.settings-workspace .vehicle-logo-add button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--sv-border-2);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: var(--sv-font, Vazirmatn, Tahoma, sans-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-workspace .vehicle-logo-add button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .settings-workspace .store-slider-order {
   display: flex;
   align-items: center;

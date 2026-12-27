@@ -5226,3 +5226,56 @@ p {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Vehicle story logos: Instagram-style circular row sitting where the
+   trust-strip links were, above the catalog search box. Phones only —
+   the row stays in the DOM on larger viewports (hidden) so its links
+   remain crawlable, mirroring the trust-strip it replaces. */
+.vehicle-stories {
+  display: none;
+}
+
+@media (max-width: 620px) {
+  /* Hidden on phones, kept in the HTML for SEO: the trust-strip links
+     row (the story logos take its place) and the vehicle-directory
+     section with the two make panels (ایران خودرو / سایپا). */
+  .trust-strip,
+  .vehicle-directory {
+    display: none;
+  }
+
+  .vehicle-stories {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 16px 2px 8px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .vehicle-stories::-webkit-scrollbar {
+    display: none;
+  }
+  .vehicle-story {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(45deg, #f9ce34 0%, #ee2a7b 55%, #6228d7 100%);
+    line-height: 0;
+    text-decoration: none;
+  }
+  .vehicle-story-ring {
+    display: block;
+    border-radius: 50%;
+    padding: 2.5px;
+    background: var(--surface);
+  }
+  .vehicle-story img {
+    display: block;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+}

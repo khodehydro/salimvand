@@ -18,6 +18,7 @@ export class CatalogController {
     @Query('categoryId') categoryId?: string,
     @Query('categorySlug') categorySlug?: string,
     @Query('vehicleModelId') vehicleModelId?: string,
+    @Query('vehicleModelIds') vehicleModelIds?: string,
     @Query('vehicleTrimId') vehicleTrimId?: string,
     @Query('brandId') brandId?: string,
     @Query('page') page?: string,
@@ -29,6 +30,9 @@ export class CatalogController {
       categoryId,
       categorySlug,
       vehicleModelId,
+      vehicleModelIds: vehicleModelIds
+        ? vehicleModelIds.split(',').map((id) => id.trim()).filter(Boolean).slice(0, 60)
+        : undefined,
       vehicleTrimId,
       brandId,
       page: Number(page ?? 1),
