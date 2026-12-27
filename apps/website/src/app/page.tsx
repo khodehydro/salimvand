@@ -188,6 +188,9 @@ export default async function HomePage({
       make.models.map((model) => [model.id, `${make.name} · ${model.name}`] as const),
     ),
   );
+  const activeStoryIds = new Set(
+    (params.vehicleModelIds ?? '').split(',').map((id) => id.trim()).filter(Boolean),
+  );
   const vehicleStoryItems: VehicleStoryItem[] = info.vehicleLogos.logos.flatMap((logo) => {
     const ids = logo.vehicleModelIds.filter((id) => vehicleNameById.has(id));
     if (!ids.length) return [];
@@ -196,6 +199,9 @@ export default async function HomePage({
         src: logo.path,
         href: `/?vehicleModelIds=${ids.join(',')}#catalog`,
         label: ids.map((id) => vehicleNameById.get(id)).join('، '),
+        // The gradient ring shows only on the currently selected logo.
+        active:
+          activeStoryIds.size === ids.length && ids.every((id) => activeStoryIds.has(id)),
       },
     ];
   });

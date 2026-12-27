@@ -5256,12 +5256,14 @@ p {
   .vehicle-stories::-webkit-scrollbar {
     display: none;
   }
+  /* No frame in the normal state: the padding is transparent and only
+     reserves the ring's space (so activating never shifts the row). The
+     navy→green gradient ring appears solely on the selected logo. */
   .vehicle-story {
     flex: 0 0 auto;
     scroll-snap-align: start;
     border-radius: 50%;
     padding: 3px;
-    background: linear-gradient(45deg, #f9ce34 0%, #ee2a7b 55%, #6228d7 100%);
     line-height: 0;
     text-decoration: none;
   }
@@ -5269,7 +5271,16 @@ p {
     display: block;
     border-radius: 50%;
     padding: 2.5px;
+  }
+  .vehicle-story.is-active {
+    background: linear-gradient(45deg, #0b2b5b 0%, #178a50 100%);
+  }
+  .vehicle-story.is-active .vehicle-story-ring {
     background: var(--surface);
+  }
+  .vehicle-story:focus-visible {
+    outline: 2px solid var(--brand-600);
+    outline-offset: 2px;
   }
   .vehicle-story img {
     display: block;

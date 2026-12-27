@@ -1,4 +1,11 @@
-export type VehicleStoryItem = { src: string; href: string; label: string };
+export type VehicleStoryItem = {
+  src: string;
+  href: string;
+  label: string;
+  /** True when this logo's vehicle filter is the one currently applied —
+   * only then does the logo carry the navy→green gradient ring. */
+  active?: boolean;
+};
 
 /**
  * Mobile vehicle story row (Instagram-style circular logos) shown above the
@@ -14,7 +21,13 @@ export function VehicleStoryLogos({ items }: { items: VehicleStoryItem[] }) {
   return (
     <nav className="vehicle-stories" aria-label="خودروهای پرتقاضا">
       {items.map((item) => (
-        <a key={item.src} className="vehicle-story" href={item.href} aria-label={item.label}>
+        <a
+          key={item.src}
+          className={`vehicle-story${item.active ? ' is-active' : ''}`}
+          href={item.href}
+          aria-label={item.label}
+          aria-current={item.active ? 'true' : undefined}
+        >
           <span className="vehicle-story-ring">
             <img src={item.src} alt="" loading="lazy" decoding="async" />
           </span>
