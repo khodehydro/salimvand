@@ -2797,13 +2797,43 @@
   transform: rotate(180deg);
 }
 
+/* Fixed-slot meta grid: every product card renders the SAME slots —
+   row 1: code | part number | supplier badges (each cell ellipsizes on
+   its own), row 2: the last-price stamp spans the full width. Optional
+   data shows blank slots instead of reflowing the row, so the stamp
+   sits at the identical position on every card. */
 .products-workspace .pw-product-codes {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, 1.4fr);
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+  min-height: 52px;
   color: var(--sv-text-3);
   font-size: 11.5px;
+}
+
+.products-workspace .pw-codes-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.products-workspace .pw-codes-part > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.products-workspace .pw-codes-suppliers .pw-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.products-workspace .pw-codes-date {
+  grid-column: 1 / -1;
 }
 
 .products-workspace .pw-code {
@@ -2818,11 +2848,20 @@
 }
 
 /* Shamsi stamp of the last sale-price change: muted list-row text and the
-   per-line date under each sale price in the subtable. */
+   per-line date under each sale price in the subtable. The per-line stamp
+   always renders (blank when unset), so it reserves one fixed line. */
 .products-workspace .pw-price-date,
 .products-workspace .pw-price-cell .pw-price-date-line {
   color: var(--sv-text-3);
   font-variant-numeric: tabular-nums;
+}
+
+.products-workspace .pw-price-cell .pw-price-date-line {
+  display: block;
+  min-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Compact level-1 stock line pills (solid clean surface, NOT jagged dashed boxes!) */
@@ -2836,6 +2875,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 24px;
   padding: 3px 8px;
   border: 1px solid var(--sv-border);
   border-radius: 8px;
@@ -2853,6 +2893,14 @@
 .products-workspace .pw-line-pill-brand {
   font-weight: 700;
   color: var(--sv-text);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.products-workspace .pw-line-pill-place {
+  white-space: nowrap;
 }
 
 .products-workspace .pw-line-pill-sep {
@@ -2879,12 +2927,35 @@
   color: var(--sv-text-3);
 }
 
-/* Category & Vehicle badges */
+/* Category & Vehicle badges — fixed two-row stack: category always on
+   row 1; vehicle count + SEO score always on row 2. Products without a
+   vehicle link render an empty slot, so the rows never reflow. */
 .products-workspace .pw-meta-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  display: grid;
+  grid-template-rows: 24px 24px;
+  row-gap: 6px;
   align-items: center;
+}
+
+.products-workspace .pw-meta-cat,
+.products-workspace .pw-meta-row2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.products-workspace .pw-meta-cat .pw-badge,
+.products-workspace .pw-meta-row2 .pw-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.products-workspace .pw-meta-empty-slot {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 24px;
 }
 
 /* Stock total cell */
@@ -2931,6 +3002,13 @@
 
 .products-workspace .pw-actions-group .pw-icon-btn {
   flex: 0 0 auto;
+}
+
+/* Primary group (ویرایش | کارت قلم): both buttons keep fixed half-width
+   slots — کارت قلم only renders when the product has stock lines, and
+   its empty slot must not stretch ویرایش to full width. */
+.products-workspace .pw-actions-group--primary .pw-btn {
+  flex: 0 0 calc(50% - 3px);
 }
 
 /* ── 10) Level 2 Expanded Stock Lines Sub-Table ──────────────────────────── */
@@ -3022,18 +3100,54 @@
   color: var(--sv-text-3);
 }
 
+/* Qty cell: stepper on row 1, low-stock badge on a fixed row-2 slot
+   (rendered-but-invisible when healthy) so the stepper never shifts. */
 .products-workspace .pw-qty-cell {
-  display: flex;
+  display: grid;
+  grid-template-rows: auto 24px;
+  row-gap: 4px;
+  justify-items: start;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
+.products-workspace .pw-qty-minslot {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  min-width: 0;
+}
+
+.products-workspace .pw-qty-minslot[aria-hidden='true'] {
+  visibility: hidden;
+}
+
+.products-workspace .pw-brand-supplier {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  min-width: 0;
+}
+
+/* Place cell: location pinned first, basket badge in its own slot —
+   never wraps onto a second line. */
 .products-workspace .pw-place-cell {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.products-workspace .pw-place-basket {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.products-workspace .pw-place-basket .pw-badge {
   min-width: 0;
 }
 
@@ -4720,6 +4834,15 @@
   }
   .pw-modal-backdrop {
     padding: 10px;
+  }
+  /* Fixed-slot codes grid on narrow cards: code | part on row 1,
+     suppliers full-width on row 2, price stamp full-width on row 3 —
+     same fixed positions, just stacked. */
+  .products-workspace .pw-product-codes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .products-workspace .pw-codes-suppliers {
+    grid-column: 1 / -1;
   }
 }
 

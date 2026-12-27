@@ -1125,22 +1125,47 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                               </button>
                             )}
                           </div>
+                          {/* Fixed-slot meta grid (products-workspace.css):
+                              code | part number | suppliers on row 1, the
+                              last-price stamp always on row 2 — every slot
+                              is rendered on every card (empty when the data
+                              is absent) so nothing shifts or wraps between
+                              cards. */}
                           <div className="pw-product-codes">
-                            <span className="pw-code">{product.code}</span>
-                            {product.partNumber && <span dir="ltr">فنی: {product.partNumber}</span>}
-                            {productSuppliers.map((sup) => (
-                              <PwBadge key={sup} tone="neutral">
-                                {sup}
-                              </PwBadge>
-                            ))}
-                            {items.length > 0 &&
-                              (latestPriceDate ? (
-                                <span className="pw-price-date">
-                                  آخرین قیمت فروش: {formatJalaliDate(latestPriceDate)}
-                                </span>
-                              ) : (
-                                <PwBadge tone="warn">بدون تاریخ قیمت فروش</PwBadge>
+                            <span className="pw-codes-slot" title={product.code}>
+                              <span className="pw-code">{product.code}</span>
+                            </span>
+                            <span
+                              className="pw-codes-slot pw-codes-part"
+                              title={product.partNumber ?? undefined}
+                            >
+                              {product.partNumber ? (
+                                <span dir="ltr">فنی: {product.partNumber}</span>
+                              ) : null}
+                            </span>
+                            <span
+                              className="pw-codes-slot pw-codes-suppliers"
+                              title={productSuppliers.length ? productSuppliers.join('، ') : undefined}
+                            >
+                              {productSuppliers.map((sup) => (
+                                <PwBadge key={sup} tone="neutral">
+                                  {sup}
+                                </PwBadge>
                               ))}
+                            </span>
+                            <span className="pw-codes-slot pw-codes-date">
+                              {items.length > 0 ? (
+                                latestPriceDate ? (
+                                  <span className="pw-price-date">
+                                    آخرین قیمت فروش: {formatJalaliDate(latestPriceDate)}
+                                  </span>
+                                ) : (
+                                  <PwBadge tone="warn">بدون تاریخ قیمت فروش</PwBadge>
+                                )
+                              ) : (
+                                <span aria-hidden="true">&nbsp;</span>
+                              )}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1195,10 +1220,17 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                     </div>
 
                     <div className="pw-cell" role="cell" data-label="دسته‌بندی">
+                      {/* Fixed two-row badge stack: category always on row 1;
+                          vehicle count + SEO score always on row 2 (empty
+                          slot when the product has no vehicle link) — the
+                          badges never reflow between lines per card. */}
                       <div className="pw-meta-badges">
-                        <PwBadge tone="neutral" icon="folder">
-                          {product.category?.name ?? 'بدون دسته'}
-                        </PwBadge>
+                        <span className="pw-meta-cat">
+                          <PwBadge tone="neutral" icon="folder" title={product.category?.name}>
+                            {product.category?.name ?? 'بدون دسته'}
+                          </PwBadge>
+                        </span>
+                        <span className="pw-meta-row2">
                         {product.compatibilities?.length ? (
                           <PwBadge
                             tone="brand"
@@ -1208,7 +1240,9 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                           >
                             {formatPersianNumber(product.compatibilities.length)} خودرو
                           </PwBadge>
-                        ) : null}
+                        ) : (
+                          <span className="pw-meta-empty-slot" aria-hidden="true" />
+                        )}
                         {(() => {
                           const sc = calculateProductSeoScore({
                             name: product.name,
@@ -1231,6 +1265,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                             </PwBadge>
                           );
                         })()}
+                        </span>
                       </div>
                     </div>
 
@@ -1275,7 +1310,7 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                           on the first row, secondary + icon actions on the
                           second — every button keeps the same slot on every
                           card instead of wrapping wherever widths land. */}
-                      <div className="pw-actions-group">
+                      <div className="pw-actions-group pw-actions-group--primary">
                         <PwButton
                           variant="secondary"
                           size="xs"
@@ -1410,11 +1445,16 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                   ) : (
                                     <small className="pw-place-none">بدون بارکد</small>
                                   )}
-                                  {entry.supplier?.name && (
-                                    <div>
+                                  {/* Fixed third slot: supplier badge row is
+                                      always rendered (empty when the line has
+                                      no supplier) so subrow heights align. */}
+                                  <div className="pw-brand-supplier">
+                                    {entry.supplier?.name ? (
                                       <PwBadge tone="neutral">{entry.supplier.name}</PwBadge>
-                                    </div>
-                                  )}
+                                    ) : (
+                                      <span aria-hidden="true">&nbsp;</span>
+                                    )}
+                                  </div>
                                 </div>
                                 <div className="pw-price-cell" role="cell" data-label="قیمت خرید">
                                   <strong>{formatRial(buy)}</strong>
@@ -1427,11 +1467,14 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                       ? `حاشیه سود ${formatPersianNumber(marginPct)}٪`
                                       : 'فروش'}
                                   </small>
-                                  {entry.priceUpdatedAt && (
-                                    <small className="pw-price-date-line">
-                                      قیمت فروش از {formatJalaliDate(entry.priceUpdatedAt)}
-                                    </small>
-                                  )}
+                                  {/* Always-rendered date line (blank when the
+                                      line has no price stamp yet) keeps every
+                                      sale-price cell the same height. */}
+                                  <small className="pw-price-date-line">
+                                    {entry.priceUpdatedAt
+                                      ? `قیمت فروش از ${formatJalaliDate(entry.priceUpdatedAt)}`
+                                      : '\u00A0'}
+                                  </small>
                                 </div>
                                 <div
                                   className="pw-qty-cell"
@@ -1445,11 +1488,19 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                     onMessage={setMessage}
                                     onSaved={() => void load()}
                                   />
-                                  {entry.minStock != null && entry.quantity <= entry.minStock ? (
-                                    <PwBadge tone="warn">
-                                      حداقل {formatPersianNumber(entry.minStock)}
-                                    </PwBadge>
-                                  ) : null}
+                                  {/* Fixed-width low-stock badge slot: rendered
+                                      on every line (invisible when healthy) so
+                                      the stepper never shifts position. */}
+                                  <span
+                                    className="pw-qty-minslot"
+                                    aria-hidden={!(entry.minStock != null && entry.quantity <= entry.minStock)}
+                                  >
+                                    {entry.minStock != null && entry.quantity <= entry.minStock ? (
+                                      <PwBadge tone="warn">
+                                        حداقل {formatPersianNumber(entry.minStock)}
+                                      </PwBadge>
+                                    ) : null}
+                                  </span>
                                 </div>
                                 <div className="pw-place-cell" role="cell" data-label="محل نگهداری">
                                   {entry.location ? (
@@ -1463,11 +1514,16 @@ export function ProductsPage({ role = '', initialMode = 'catalog' }: ProductsPag
                                   ) : (
                                     <span className="pw-place-none">بدون قفسه</span>
                                   )}
-                                  {entry.basket && (
-                                    <PwBadge tone="brand" icon="basket">
-                                      {basketLabel(entry.basket)}
-                                    </PwBadge>
-                                  )}
+                                  {/* Fixed basket slot: location stays pinned
+                                      to the right; the basket badge occupies
+                                      its own always-rendered slot. */}
+                                  <span className="pw-place-basket">
+                                    {entry.basket ? (
+                                      <PwBadge tone="brand" icon="basket">
+                                        {basketLabel(entry.basket)}
+                                      </PwBadge>
+                                    ) : null}
+                                  </span>
                                 </div>
                                 <div
                                   className="pw-sub-actions"
