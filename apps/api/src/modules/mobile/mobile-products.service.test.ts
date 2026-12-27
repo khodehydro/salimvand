@@ -68,7 +68,9 @@ function aggregatesFor(candidates: CandidateLike[]) {
     }));
 }
 
-type LowItemLike = CandidateLike['inventoryItems'][number] & {
+type LowItemLike = {
+  quantity: number;
+  minStock: number | null;
   brandId?: string | null;
   locationId?: string | null;
   basketId?: string | null;
@@ -78,7 +80,7 @@ type LowItemLike = CandidateLike['inventoryItems'][number] & {
 
 /** What the low-item scan prefilter (quantity>0, minStock set) returns,
  * including the placement fields the service needs for scoped `low`. */
-function lowItemsFor(candidates: Array<CandidateLike & { inventoryItems: LowItemLike[] }>) {
+function lowItemsFor(candidates: Array<{ id: string; inventoryItems: LowItemLike[] }>) {
   return candidates.flatMap((candidate) =>
     candidate.inventoryItems
       .filter((item) => item.quantity > 0 && item.minStock != null)
@@ -767,7 +769,7 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     extendedQ(prisma, [b, a], [makeRow({ id: 'p-b' }), makeRow({ id: 'p-a' })]);
     const result = await service.searchProducts({ q: 'دستگیره سقف سمند', sort: 'stock-desc' });
     expect(result.data.map((product) => product.id)).toEqual(['p-a', 'p-b']);
-    expect(result.data[0].score).toBeLessThan(result.data[1].score);
+    expect(result.data[0].score ?? 0).toBeLessThan(result.data[1].score ?? 0);
   });
 
   it('stock=out stays product-wide (none over ALL active items) while matchedItems scopes by brand/location', async () => {
