@@ -60,6 +60,25 @@ describe('LocationService', () => {
     expect(result.data[0].name).toBe('انبار اصلی');
   });
 
+  it('returns shelves and baskets in natural code order (A2 before A10)', async () => {
+    const { service, prisma } = makeService();
+    prisma.location.findMany.mockResolvedValue([
+      row({
+        id: 'a10',
+        code: 'A10',
+        children: [row({ id: 'b10', code: 'B10' }), row({ id: 'b2', code: 'B2' })],
+      }),
+      row({ id: 'a2', code: 'A2', children: [] }),
+    ]);
+    const result = await service.list();
+    const rows = result.data as unknown as Array<{
+      id: string;
+      children?: Array<{ id: string }>;
+    }>;
+    expect(rows.map((node) => node.id)).toEqual(['a2', 'a10']);
+    expect(rows[1].children?.map((child) => child.id)).toEqual(['b2', 'b10']);
+  });
+
   it('creates a shelf inside a warehouse (parentId) and audits it', async () => {
     const { service, prisma } = makeService();
     prisma.location.findUnique.mockResolvedValue(

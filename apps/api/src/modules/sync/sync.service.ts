@@ -24,6 +24,7 @@ import {
   productImageUrl,
   productThumbUrl,
 } from '../../common/sync/sync-payloads';
+import { sortFlatLocations } from '../../common/inventory/location-order';
 
 const parseCursor = (value?: string) => {
   if (!value) return 0n;
@@ -206,6 +207,9 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         }),
         this.prisma.syncChange.aggregate({ _max: { revision: true } }),
       ]);
+    // Shelves/baskets arrive grouped by warehouse in natural code order
+    // (A2 before A10) instead of raw DB collation across all parents.
+    sortFlatLocations(locations);
     const productsWithImageUrls = products.map((product) => ({
       ...product,
       imageUrl: product.images[0] ? productImageUrl(product.images[0].path) : null,

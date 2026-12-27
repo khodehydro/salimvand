@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../prisma.service';
 import { writeAudit } from '../../common/audit/audit-log';
 import { buildLocationSyncPayload } from '../../common/sync/sync-payloads';
+import { sortLocationTree } from '../../common/inventory/location-order';
 
 const LOCATION_TYPES = ['warehouse', 'aisle', 'shelf', 'level', 'box', 'basket'] as const;
 
@@ -34,9 +35,7 @@ export class LocationService {
     const type = filters.type?.trim();
     if (type && !LOCATION_TYPES.includes(type as (typeof LOCATION_TYPES)[number]))
       throw new BadRequestException('نوع محل معتبر نیست');
-    return {
-      ok: true,
-      data: await this.prisma.location.findMany({
+    const rows = await this.prisma.location.findMany({
         where: {
           ...(type ? { type: type as never } : {}),
           ...(filters.parentId ? { parentId: filters.parentId } : {}),
@@ -59,8 +58,10 @@ export class LocationService {
           },
           _count: { select: { items: true, basketItems: true, children: true } },
         },
-      }),
-    };
+    });
+    // The query pre-sorts by code; the natural comparator fixes the
+    // A10-before-A2 lexicographic order at every level of the tree.
+    return { ok: true, data: sortLocationTree(rows) };
   }
 
   async create(input: LocationInput & { userId?: string; ip?: string }) {
