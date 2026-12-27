@@ -1,4 +1,5 @@
 import { APP_NAME, STORE_BRAND, formatPersianNumber } from '@salimvand/shared';
+import { MobileBottomNav } from './MobileBottomNav';
 import { ThemeToggle } from './ThemeToggle';
 import { UiIcon } from './UiIcon';
 import { getStoreInfo, telHref, fullMapUrl, type StoreInfo } from './store-info';
@@ -58,6 +59,10 @@ export async function PublicFooter() {
           <a href="/#contact">تماس و آدرس</a>
         </nav>
       </footer>
+      {/* App-like mobile/tablet bottom navigation (خانه/تماس/مسیریابی);
+          the footer above stays in the DOM for SEO and is only CSS-hidden
+          on small screens (styles.css ≤900px). */}
+      <MobileBottomNav callHref={telHref(info)} lat={info.nav.lat} lng={info.nav.lng} />
     </>
   );
 }

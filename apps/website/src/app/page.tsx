@@ -7,7 +7,7 @@ import {
 } from './catalog-pagination';
 import { CatalogFilters } from './CatalogFilters';
 import { ThemeToggle } from './ThemeToggle';
-import { NavigationButton } from './NavigationButton';
+import { MobileBottomNav } from './MobileBottomNav';
 import { APP_NAME, STORE_BRAND, formatPersianNumber, serializeJsonLd } from '@salimvand/shared';
 import { buildProductItemListJsonLd } from './seo-helpers';
 import { StoreSlider } from './StoreSlider';
@@ -370,24 +370,14 @@ export default async function HomePage({
         </nav>
         <span>قیمت‌ها روزانه تغییر می‌کنند · مبلغ نهایی هنگام صدور فاکتور قطعی است.</span>
       </footer>
-      {/* has-nav stacks the bar above the quick-navigation buttons when the
-          store coordinates are configured in the admin settings. */}
-      <a
-        className={
-          info.nav.lat != null && info.nav.lng != null
-            ? 'mobile-contact-bar has-nav'
-            : 'mobile-contact-bar'
-        }
-        href={telHref(info)}
-      >
-        <span className="mobile-bar-icon" aria-hidden="true">
-          <UiIcon name="phone" size={18} />
-        </span>
-        <span className="mobile-bar-text">
-          تماس سریع<small>برای استعلام قطعه</small>
-        </span>
-      </a>
-      <NavigationButton lat={info.nav.lat} lng={info.nav.lng} />
+      {/* App-like mobile/tablet bottom navigation (خانه/تماس/مسیریابی),
+          painted brand-navy with white items by styles.css ≤900px. */}
+      <MobileBottomNav
+        callHref={telHref(info)}
+        lat={info.nav.lat}
+        lng={info.nav.lng}
+        active="home"
+      />
     </main>
   );
 }

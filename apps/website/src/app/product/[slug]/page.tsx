@@ -1,5 +1,5 @@
 import { AparatVideo } from '../../AparatVideo';
-import { NavigationButton } from '../../NavigationButton';
+import { MobileBottomNav } from '../../MobileBottomNav';
 import { ProductCard, type CardProduct } from '../../ProductCard';
 import { ProductGallery } from '../../ProductGallery';
 import { PublicSubHeader } from '../../PublicSubHeader';
@@ -666,24 +666,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           </section>
         )}
       </article>
-      {/* has-nav stacks the bar above the quick-navigation buttons when the
-          store coordinates are configured in the admin settings. */}
-      <a
-        className={
-          info.nav.lat != null && info.nav.lng != null
-            ? 'mobile-contact-bar has-nav'
-            : 'mobile-contact-bar'
-        }
-        href={telHref(info)}
-      >
-        <span className="mobile-bar-icon" aria-hidden="true">
-          <UiIcon name="phone" size={18} />
-        </span>
-        <span className="mobile-bar-text">
-          تماس سریع<small>برای استعلام قطعه</small>
-        </span>
-      </a>
-      <NavigationButton lat={info.nav.lat} lng={info.nav.lng} />
+      {/* App-like mobile/tablet bottom navigation (خانه/تماس/مسیریابی),
+          painted brand-navy with white items by styles.css ≤900px. */}
+      <MobileBottomNav callHref={telHref(info)} lat={info.nav.lat} lng={info.nav.lng} />
     </main>
   );
 }

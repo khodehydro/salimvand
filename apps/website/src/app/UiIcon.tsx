@@ -1,6 +1,7 @@
 import type { ReactNode, SVGProps } from 'react';
 
 export type UiIconName =
+  | 'home'
   | 'search'
   | 'x'
   | 'check'
@@ -43,6 +44,12 @@ export type UiIconName =
   | 'trash-2';
 
 const PATHS: Record<UiIconName, ReactNode> = {
+  home: (
+    <>
+      <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      <path d="M9 22v-8h6v8" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

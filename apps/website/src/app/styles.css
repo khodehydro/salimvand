@@ -756,14 +756,14 @@ p {
   font-size: 11px;
   padding: 25px 0 35px;
 }
-.mobile-contact-bar {
-  display: none;
-}
-/* Mobile-only quick-navigation link; the mobile media query further below
- * switches it on. Declared here — BEFORE the media query — because equal
+/* App-like bottom navigation for phones/tablets (خانه/تماس/مسیریابی);
+ * hidden on desktop, switched on by the max-width:900px block at the end
+ * of this file. Declared here — BEFORE the media queries — because equal
  * specificity means a later `display: none` would silently override the
- * mobile rule (that is exactly how the button once stayed invisible). */
-.mobile-quick-nav {
+ * mobile rule (that is exactly how the old quick bar once stayed
+ * invisible). Replaces the former floating quick-call/quick-navigation
+ * bars. */
+.mobile-bottom-nav {
   display: none;
 }
 /* Light is the default skin — dark only applies when the visitor picks it
@@ -952,98 +952,8 @@ p {
   .site-footer span {
     display: block;
   }
-  /* Floating quick-actions: ONE stacked column for quick-call (top) and
-     quick-navigation (bottom). Both bars share the same height, padding,
-     radius and icon badge; the icon sits in a uniform circle on the same
-     (inline-start) side with the two-line label next to it. The stack is
-     lifted by the safe-area inset so it clears the home indicator on
-     notched phones (viewportFit: cover in layout.tsx). */
-  .mobile-contact-bar,
-  .mobile-quick-nav {
-    display: flex;
-    position: fixed;
-    z-index: 10;
-    left: 12px;
-    right: 12px;
-    align-items: center;
-    gap: 10px;
-    min-height: 54px;
-    padding: 8px 14px;
-    border-radius: 14px;
-    box-shadow: var(--shadow-card);
-    text-decoration: none;
-    /* Both fixed bars slide in only after the first scroll
-       (html.is-scrolled, set by the layout bootstrap script): on the
-       initial viewport the sticky catalog search sits exactly where these
-       bars would be, and they used to end up hidden underneath it.
-       px, not %: percentage translates against the bar's own (short)
-       height and barely moves it; 190px clears the whole stack (plus the
-       safe-area inset) below the fold. */
-    transform: translateY(190px);
-    transition: transform 0.28s ease;
-  }
-  html.is-scrolled .mobile-contact-bar,
-  html.is-scrolled .mobile-quick-nav {
-    transform: none;
-  }
-  .mobile-contact-bar {
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--navy);
-    color: var(--on-brand);
-  }
-  .mobile-quick-nav {
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--ok);
-    color: #fff;
-  }
-  /* The call bar only lifts itself when coordinates are configured (the
-     navigation link then sits below it, 8px gap) — otherwise the link
-     stays hidden and the call bar sits at the bottom. */
-  .mobile-contact-bar.has-nav {
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px) + 54px + 8px);
-  }
-  .mobile-bar-icon {
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.16);
-  }
-  .mobile-bar-icon svg {
-    display: block;
-  }
-  .mobile-bar-text {
-    display: grid;
-    gap: 0;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.55;
-    text-align: start;
-  }
-  .mobile-bar-text small {
-    font-size: 10.5px;
-    font-weight: 400;
-    line-height: 1.5;
-    opacity: 0.82;
-  }
-  /* Keep the page end reachable: reserve room for the floating stack so
-     footer links are never covered by (or unclickable under) the bars.
-     Scoped with :has so pages without the bars keep no dead space. */
-  body:has(.mobile-contact-bar) {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-  body:has(.mobile-contact-bar.has-nav) {
-    padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
-  }
 }
-@media (prefers-reduced-motion: reduce) {
-  .mobile-contact-bar,
-  .mobile-quick-nav {
-    transition: none;
-  }
-}
+
 /* ===== Public invoice page (per docs ui/selim-vand/css_site.css) ===== */
 .invoice-shell {
   max-width: 840px;
@@ -5319,4 +5229,66 @@ p {
   justify-content: center;
   flex-wrap: wrap;
   margin-top: 24px;
+}
+
+/* ===== App-like bottom navigation (phones + tablets, ≤900px) =====
+ * Initial draft: three items (خانه/تماس/مسیریابی) on a brand-navy bar with
+ * white icons + labels, docked flush to the bottom edge like a native
+ * app tab bar (safe-area aware for notched phones). Always visible — the
+ * old floating bars only appeared after scrolling; an app tab bar does
+ * not hide. This block must stay at the END of the file so its
+ * `display: none` for the footers wins over the earlier ≤620px rules.
+ * Footers are only CSS-hidden here: they remain in the DOM so search
+ * engines still index their links/text. */
+@media (max-width: 900px) {
+  .site-footer,
+  .sub-footer {
+    display: none;
+  }
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--navy);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 -6px 24px rgba(4, 18, 31, 0.22);
+  }
+  .mobile-bottom-nav-item {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 6px 4px 4px;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-bottom-nav-item svg {
+    display: block;
+    color: #fff;
+  }
+  .mobile-bottom-nav-item.is-active {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .mobile-bottom-nav-item:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+  }
+  /* Reserve room for the docked bar so page-end content is never covered
+     by it. Scoped with :has so pages without the bar keep no dead space. */
+  body:has(.mobile-bottom-nav) {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
 }
