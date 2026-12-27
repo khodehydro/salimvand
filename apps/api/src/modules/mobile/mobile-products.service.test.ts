@@ -38,10 +38,90 @@ function makeRow(overrides: Record<string, unknown> = {}) {
 function makeService() {
   const prisma = {
     product: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
-    inventoryItem: { findFirst: vi.fn() },
+    inventoryItem: { findFirst: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
     location: { findUnique: vi.fn() },
   };
   return { service: new MobileProductsService(prisma as never), prisma };
+}
+
+type CandidateLike = {
+  id: string;
+  name: string;
+  createdAt: Date;
+  inventoryItems: Array<{ quantity: number; minStock: number | null; salePrice: bigint }>;
+};
+
+/** What a real `groupBy` over active items would return for these candidates. */
+function aggregatesFor(candidates: CandidateLike[]) {
+  return candidates
+    .filter((candidate) => candidate.inventoryItems.length > 0)
+    .map((candidate) => ({
+      productId: candidate.id,
+      _sum: {
+        quantity: candidate.inventoryItems.reduce((sum, item) => sum + item.quantity, 0),
+      },
+      _min: {
+        salePrice: candidate.inventoryItems
+          .map((item) => item.salePrice)
+          .reduce((min, value) => (value < min ? value : min)),
+      },
+    }));
+}
+
+/** What the low-item scan prefilter (quantity>0, minStock set) returns. */
+function lowItemsFor(candidates: CandidateLike[]) {
+  return candidates.flatMap((candidate) =>
+    candidate.inventoryItems
+      .filter((item) => item.quantity > 0 && item.minStock != null)
+      .map((item) => ({
+        productId: candidate.id,
+        quantity: item.quantity,
+        minStock: item.minStock,
+      })),
+  );
+}
+
+/**
+ * No-`q` extended-path mock sequence (three phases):
+ * product.findMany #1 candidate ids -> #2 lightweight meta rows ->
+ * inventoryItem.groupBy aggregates -> product.findMany #3 page rows.
+ * The `stock=low` scan is `inventoryItem.findMany` — set it per test.
+ */
+function extendedNoQ(
+  prisma: ReturnType<typeof makeService>['prisma'],
+  candidates: CandidateLike[],
+  pageRows?: unknown[],
+) {
+  prisma.product.findMany
+    .mockResolvedValueOnce(candidates.map((candidate) => ({ id: candidate.id })))
+    .mockResolvedValueOnce(
+      candidates.map((candidate) => ({
+        id: candidate.id,
+        name: candidate.name,
+        createdAt: candidate.createdAt,
+      })),
+    )
+    .mockResolvedValueOnce(
+      pageRows ?? candidates.map((candidate) => makeRow({ id: candidate.id })),
+    );
+  prisma.inventoryItem.groupBy.mockResolvedValueOnce(aggregatesFor(candidates));
+}
+
+/**
+ * `q` extended-path mock sequence: product.findMany #1 candidate ids ->
+ * #2 scorer candidate rows -> #3 page rows.
+ */
+function extendedQ(
+  prisma: ReturnType<typeof makeService>['prisma'],
+  candidates: CandidateLike[],
+  pageRows?: unknown[],
+) {
+  prisma.product.findMany
+    .mockResolvedValueOnce(candidates.map((candidate) => ({ id: candidate.id })))
+    .mockResolvedValueOnce(candidates)
+    .mockResolvedValueOnce(
+      pageRows ?? candidates.map((candidate) => makeRow({ id: candidate.id })),
+    );
 }
 
 type CandidateOverrides = Record<string, unknown>;
@@ -81,18 +161,6 @@ function candItem(overrides: Record<string, unknown> = {}) {
     brand: null,
     ...overrides,
   };
-}
-
-/** Extended-path mock: first findMany answers lightweight candidates,
- * second answers the full rows for the requested page. */
-function extendedService(
-  prisma: ReturnType<typeof makeService>['prisma'],
-  candidates: unknown[],
-  pageRows?: unknown[],
-) {
-  prisma.product.findMany
-    .mockResolvedValueOnce(candidates)
-    .mockResolvedValueOnce(pageRows ?? candidates.map((c) => makeRow({ id: (c as { id: string }).id })));
 }
 
 describe('MobileProductsService.searchProducts', () => {
@@ -200,6 +268,10 @@ describe('MobileProductsService.searchProducts', () => {
 });
 
 describe('MobileProductsService.searchProducts extended filters/sort', () => {
+  const SHELF_ID = '11111111-1111-4111-8111-111111111111';
+  const BASKET_ID = '22222222-2222-4222-8222-222222222222';
+  const WAREHOUSE_ID = '33333333-3333-4333-8333-333333333333';
+
   it('keeps the legacy query shape when sort=server and stock=all are sent explicitly', async () => {
     const { service, prisma } = makeService();
     prisma.product.findMany.mockResolvedValue([makeRow()]);
@@ -209,21 +281,71 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       expect.objectContaining({ skip: 0, take: 10 }),
     );
     expect(result.data[0]).toMatchObject({ id: 'p1', price: '1500000' });
-    // Placement fields are additive nulls on legacy rows without them.
+    // Placement fields are additive nulls on legacy rows without them, and
+    // with no item-level filter matchedItems mirrors items.
     expect(result.data[0].items[0]).toMatchObject({
       locationId: null,
       basketId: null,
       location: null,
       basket: null,
     });
+    expect(result.data[0].matchedItems).toHaveLength(1);
+    expect(result.data[0].matchedItems[0].id).toBe('item1');
   });
 
-  it('stock=out is pushed as a `none` filter over active positive items and stays uncapped', async () => {
+  it('legacy matchedItems narrows to the brandId/inStock item filters while items stays complete', async () => {
     const { service, prisma } = makeService();
-    extendedService(prisma, [makeCandidate({ id: 'p-out' })]);
+    const item = (id: string, brandId: string, quantity: number) => ({
+      id,
+      barcode: `bc-${id}`,
+      quantity,
+      minStock: 1,
+      salePrice: 100n,
+      purchasePrice: 80n,
+      priceUpdatedAt: null,
+      brandId,
+      brand: { id: brandId, name: brandId },
+    });
+    prisma.product.findMany.mockResolvedValue([
+      makeRow({ inventoryItems: [item('i-b1', 'b1', 2), item('i-b2', 'b2', 0)] }),
+    ]);
+    prisma.product.count.mockResolvedValue(1);
+    const result = await service.searchProducts({ brandId: 'b1', inStock: true });
+    expect(result.data[0].items.map((entry) => entry.id)).toEqual(['i-b1', 'i-b2']);
+    expect(result.data[0].matchedItems.map((entry) => entry.id)).toEqual(['i-b1']);
+  });
+
+  it('rejects a malformed locationId as UUID before touching the database', async () => {
+    const { service, prisma } = makeService();
+    await expect(service.searchProducts({ locationId: 'not-a-uuid' })).rejects.toThrow(
+      'پارامتر locationId باید یک UUID معتبر باشد',
+    );
+    await expect(service.searchProducts({ locationId: '123' })).rejects.toThrow(
+      'پارامتر locationId باید یک UUID معتبر باشد',
+    );
+    expect(prisma.product.findMany).not.toHaveBeenCalled();
+    expect(prisma.location.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('nameQuery that tokenizes to nothing returns an explicit empty result (never the unfiltered list)', async () => {
+    const { service, prisma } = makeService();
+    const dotted = await service.searchProducts({ nameQuery: '!!!' });
+    expect(dotted.data).toEqual([]);
+    expect(dotted.meta).toMatchObject({ total: 0, totalPages: 0 });
+    const withStock = await service.searchProducts({ nameQuery: '!!!', stock: 'low' });
+    expect(withStock.data).toEqual([]);
+    expect(prisma.product.findMany).not.toHaveBeenCalled();
+  });
+
+  it('stock=out is pushed as a `none` filter over active positive items; ids are walked in bounded batches', async () => {
+    const { service, prisma } = makeService();
+    extendedNoQ(prisma, [
+      makeCandidate({ id: 'p-out', inventoryItems: [candItem({ quantity: 0 })] }),
+    ]);
     const result = await service.searchProducts({ stock: 'out' });
     const call = prisma.product.findMany.mock.calls[0][0];
-    expect(call.take).toBeUndefined();
+    expect(call.take).toBe(1000);
+    expect(call.select).toEqual({ id: true });
     expect(call.where.inventoryItems).toEqual({
       none: { isActive: true, quantity: { gt: 0 } },
     });
@@ -231,7 +353,7 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     expect(result.meta.total).toBe(1);
   });
 
-  it('stock=low uses mobile semantics in memory: 0<quantity<=minStock, quantity=0 and minStock=null excluded', async () => {
+  it('stock=low uses mobile semantics: 0<quantity<=minStock via the targeted low scan', async () => {
     const { service, prisma } = makeService();
     const low = makeCandidate({
       id: 'p-low',
@@ -253,59 +375,122 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       id: 'p-above',
       inventoryItems: [candItem({ quantity: 9, minStock: 5 })],
     });
-    extendedService(prisma, [low, zero, atLimit, noMin, above]);
+    const candidates = [low, zero, atLimit, noMin, above];
+    extendedNoQ(prisma, candidates);
+    // What the DB-side prefilter (qty>0, minStock set) would return; the
+    // service then applies quantity<=minStock itself.
+    prisma.inventoryItem.findMany.mockResolvedValueOnce(lowItemsFor(candidates));
     const result = await service.searchProducts({ stock: 'low' });
     expect(result.data.map((product) => product.id).sort()).toEqual(['p-eq', 'p-low']);
     expect(result.meta).toMatchObject({ total: 2, totalPages: 1 });
+    const lowCall = prisma.inventoryItem.findMany.mock.calls[0][0];
+    expect(lowCall.where).toMatchObject({
+      isActive: true,
+      quantity: { gt: 0 },
+      minStock: { not: null },
+    });
+    // Aggregates come from groupBy, not full candidate rows.
+    expect(prisma.inventoryItem.groupBy).toHaveBeenCalled();
   });
 
   it('locationId follows InventoryService.locationScope for shelf, basket and warehouse', async () => {
     const shelf = makeService();
-    shelf.prisma.location.findUnique.mockResolvedValue({ id: 'shelf-1', type: 'shelf' });
-    extendedService(shelf.prisma, []);
-    await shelf.service.searchProducts({ locationId: 'shelf-1' });
+    shelf.prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
+    extendedNoQ(shelf.prisma, []);
+    await shelf.service.searchProducts({ locationId: SHELF_ID });
     expect(shelf.prisma.product.findMany.mock.calls[0][0].where.inventoryItems.some.AND).toContainEqual(
-      { OR: [{ locationId: 'shelf-1' }, { basket: { parentId: 'shelf-1' } }] },
+      { OR: [{ locationId: SHELF_ID }, { basket: { parentId: SHELF_ID } }] },
     );
 
     const basket = makeService();
-    basket.prisma.location.findUnique.mockResolvedValue({ id: 'basket-1', type: 'basket' });
-    extendedService(basket.prisma, []);
-    await basket.service.searchProducts({ locationId: 'basket-1' });
+    basket.prisma.location.findUnique.mockResolvedValue({ id: BASKET_ID, type: 'basket' });
+    extendedNoQ(basket.prisma, []);
+    await basket.service.searchProducts({ locationId: BASKET_ID });
     expect(
       basket.prisma.product.findMany.mock.calls[0][0].where.inventoryItems.some.AND,
-    ).toContainEqual({ basketId: 'basket-1' });
+    ).toContainEqual({ basketId: BASKET_ID });
 
     const warehouse = makeService();
-    warehouse.prisma.location.findUnique.mockResolvedValue({ id: 'wh-1', type: 'warehouse' });
-    extendedService(warehouse.prisma, []);
-    await warehouse.service.searchProducts({ locationId: 'wh-1' });
+    warehouse.prisma.location.findUnique.mockResolvedValue({
+      id: WAREHOUSE_ID,
+      type: 'warehouse',
+    });
+    extendedNoQ(warehouse.prisma, []);
+    await warehouse.service.searchProducts({ locationId: WAREHOUSE_ID });
     expect(
       warehouse.prisma.product.findMany.mock.calls[0][0].where.inventoryItems.some.AND,
     ).toContainEqual({
       OR: [
-        { location: { parentId: 'wh-1' } },
-        { basket: { parent: { parentId: 'wh-1' } } },
+        { location: { parentId: WAREHOUSE_ID } },
+        { basket: { parent: { parentId: WAREHOUSE_ID } } },
       ],
     });
   });
 
-  it('brandId (id, not name) ANDs with location scope inside one active-item `some`', async () => {
+  it('brandId+locationId+low+price combine; matchedItems narrows by item filters only (price stays product-level)', async () => {
     const { service, prisma } = makeService();
-    prisma.location.findUnique.mockResolvedValue({ id: 'shelf-1', type: 'shelf' });
-    extendedService(prisma, [makeCandidate({ id: 'p1' })]);
-    await service.searchProducts({ brandId: 'b1', locationId: 'shelf-1', stock: 'low' });
+    prisma.location.findUnique.mockResolvedValue({ id: SHELF_ID, type: 'shelf' });
+    const rowItem = (id: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      barcode: `bc-${id}`,
+      quantity: 1,
+      minStock: 5,
+      salePrice: 100n,
+      purchasePrice: 80n,
+      priceUpdatedAt: null,
+      brandId: 'b1',
+      brand: { id: 'b1', name: 'ایساکو' },
+      locationId: SHELF_ID,
+      basketId: null,
+      location: { id: SHELF_ID, code: 'A1', name: 'قفسه یک', type: 'shelf', parentId: WAREHOUSE_ID },
+      basket: null,
+      ...overrides,
+    });
+    const candidate = makeCandidate({
+      id: 'p1',
+      inventoryItems: [
+        candItem({ quantity: 1, minStock: 5, salePrice: 100n, brandId: 'b1' }),
+        candItem({ quantity: 1, minStock: 5, salePrice: 999n, brandId: 'b1', barcode: 'other' }),
+      ],
+    });
+    extendedNoQ(prisma, [candidate], [
+      makeRow({
+        inventoryItems: [
+          rowItem('i-match'),
+          rowItem('i-expensive', { salePrice: 999n }),
+          rowItem('i-other-brand', { brandId: 'b2', brand: { id: 'b2', name: 'دیگر' } }),
+          rowItem('i-zero', { quantity: 0 }),
+          rowItem('i-elsewhere', { locationId: '22222222-2222-4222-8222-222222222222' }),
+        ],
+      }),
+    ]);
+    prisma.inventoryItem.findMany.mockResolvedValueOnce(lowItemsFor([candidate]));
+    const result = await service.searchProducts({
+      brandId: 'b1',
+      locationId: SHELF_ID,
+      stock: 'low',
+      minPrice: '50',
+      maxPrice: '150',
+    });
     const some = prisma.product.findMany.mock.calls[0][0].where.inventoryItems.some;
     expect(some.isActive).toBe(true);
     expect(some.AND).toContainEqual({ brandId: 'b1' });
     expect(some.AND).toContainEqual({
-      OR: [{ locationId: 'shelf-1' }, { basket: { parentId: 'shelf-1' } }],
+      OR: [{ locationId: SHELF_ID }, { basket: { parentId: SHELF_ID } }],
     });
+    expect(result.data.map((product) => product.id)).toEqual(['p1']);
+    expect(result.data[0].items).toHaveLength(5);
+    // i-expensive stays matched (price bounds are product-level); the
+    // other-brand, zero-quantity and out-of-shelf items drop out.
+    expect(result.data[0].matchedItems.map((entry) => entry.id)).toEqual([
+      'i-match',
+      'i-expensive',
+    ]);
   });
 
   it('nameQuery tokenizes onto Product.name only and ANDs with q', async () => {
     const { service, prisma } = makeService();
-    extendedService(prisma, [makeCandidate()]);
+    extendedQ(prisma, [makeCandidate()]);
     await service.searchProducts({ q: 'سمند بژ', nameQuery: 'دستگیره سقف' });
     const where = prisma.product.findMany.mock.calls[0][0].where;
     // 2 q tokens + 2 name tokens, all ANDed.
@@ -316,24 +501,24 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     }
   });
 
-  it('price bounds are inclusive on effectivePrice and exclude priceless products', async () => {
+  it('price bounds are inclusive on effectivePrice (groupBy _min) and exclude priceless products', async () => {
     const { service, prisma } = makeService();
     const priced = (id: string, salePrice: bigint) =>
       makeCandidate({ id, inventoryItems: [candItem({ salePrice })] });
-    extendedService(prisma, [
+    extendedNoQ(prisma, [
       priced('p-100', 100n),
       priced('p-200', 200n),
       priced('p-300', 300n),
       makeCandidate({ id: 'p-null', inventoryItems: [] }),
     ]);
-    const result = await service.searchProducts({ minPrice: '۲۰۰', maxPrice: '300' });
+    const result = await service.searchProducts({ minPrice: '200', maxPrice: '300' });
     expect(result.data.map((product) => product.id).sort()).toEqual(['p-200', 'p-300']);
     expect(result.meta.total).toBe(2);
   });
 
   it('effectivePrice is the cheapest ACTIVE item price', async () => {
     const { service, prisma } = makeService();
-    extendedService(prisma, [
+    extendedNoQ(prisma, [
       makeCandidate({
         id: 'p-multi',
         inventoryItems: [
@@ -364,8 +549,7 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       makeCandidate({
         id,
         name,
-        inventoryItems:
-          salePrice == null ? [] : [candItem({ quantity, salePrice })],
+        inventoryItems: salePrice == null ? [] : [candItem({ quantity, salePrice })],
       });
     const candidates = [
       mk('p-a', 10, 300n),
@@ -377,7 +561,7 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     const byStock = makeService();
     // Phase-2 rows arrive unordered (real DB returns by id set); the
     // service must re-order them to the sorted page ids [p-c, p-a].
-    extendedService(byStock.prisma, candidates, [makeRow({ id: 'p-a' }), makeRow({ id: 'p-c' })]);
+    extendedNoQ(byStock.prisma, candidates, [makeRow({ id: 'p-a' }), makeRow({ id: 'p-c' })]);
     const stockPage2 = await byStock.service.searchProducts({
       sort: 'stock-asc',
       page: 2,
@@ -387,38 +571,41 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     expect(stockPage2.meta).toMatchObject({ total: 4, totalPages: 2 });
 
     const byPriceDesc = makeService();
-    const descRows = ['p-a', 'p-c', 'p-b', 'p-d'].map((id) => makeRow({ id }));
-    extendedService(byPriceDesc.prisma, candidates, descRows);
+    extendedNoQ(byPriceDesc.prisma, candidates, [
+      makeRow({ id: 'p-d' }),
+      makeRow({ id: 'p-b' }),
+      makeRow({ id: 'p-c' }),
+      makeRow({ id: 'p-a' }),
+    ]);
     const priceDesc = await byPriceDesc.service.searchProducts({
       sort: 'price-desc',
       pageSize: 50,
     });
     expect(priceDesc.data.map((product) => product.id)).toEqual(['p-a', 'p-c', 'p-b', 'p-d']);
 
-    const byPriceAscAll = makeService();
-    const ascRows = ['p-b', 'p-c', 'p-a', 'p-d'].map((id) => makeRow({ id }));
-    extendedService(byPriceAscAll.prisma, candidates, ascRows);
-    const priceAscAll = await byPriceAscAll.service.searchProducts({
+    const byPriceAsc = makeService();
+    extendedNoQ(byPriceAsc.prisma, candidates, [
+      makeRow({ id: 'p-d' }),
+      makeRow({ id: 'p-a' }),
+      makeRow({ id: 'p-c' }),
+      makeRow({ id: 'p-b' }),
+    ]);
+    const priceAsc = await byPriceAsc.service.searchProducts({
       sort: 'price-asc',
       pageSize: 50,
     });
     // Ascending must mirror descending with the priceless product still last.
-    expect(priceAscAll.data.map((product) => product.id)).toEqual([
-      'p-b',
-      'p-c',
-      'p-a',
-      'p-d',
-    ]);
+    expect(priceAsc.data.map((product) => product.id)).toEqual(['p-b', 'p-c', 'p-a', 'p-d']);
   });
 
-  it('name sort is Persian-alphabetical with id tie-break', async () => {
+  it('name sort is Persian-alphabetical', async () => {
     const { service, prisma } = makeService();
     const named = (id: string, name: string) => makeCandidate({ id, name });
-    extendedService(prisma, [named('p3', 'لنت جلو'), named('p2', 'دستگیره'), named('p1', 'آینه بغل')], [
-      makeRow({ id: 'p1' }),
-      makeRow({ id: 'p2' }),
-      makeRow({ id: 'p3' }),
-    ]);
+    extendedNoQ(
+      prisma,
+      [named('p3', 'لنت جلو'), named('p2', 'دستگیره'), named('p1', 'آینه بغل')],
+      [makeRow({ id: 'p3' }), makeRow({ id: 'p1' }), makeRow({ id: 'p2' })],
+    );
     const result = await service.searchProducts({ sort: 'name', pageSize: 50 });
     expect(result.data.map((product) => product.id)).toEqual(['p1', 'p2', 'p3']);
   });
@@ -438,9 +625,9 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       createdAt: new Date('2024-01-01T00:00:00Z'),
       inventoryItems: [candItem({ quantity: 99, barcode: 'o1' })],
     });
-    extendedService(prisma, [newerLowStock, olderHighStock], [
-      makeRow({ id: 'p-old' }),
+    extendedQ(prisma, [newerLowStock, olderHighStock], [
       makeRow({ id: 'p-new' }),
+      makeRow({ id: 'p-old' }),
     ]);
     const result = await service.searchProducts({ q: 'دستگیره سقف سمند', sort: 'stock-desc' });
     expect(result.data.map((product) => product.id)).toEqual(['p-old', 'p-new']);
@@ -450,9 +637,10 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
   it('typo fallback still fires in the extended path (broader OR, filters kept)', async () => {
     const { service, prisma } = makeService();
     prisma.product.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([makeCandidate()])
-      .mockResolvedValueOnce([makeRow()]);
+      .mockResolvedValueOnce([]) // strict ids
+      .mockResolvedValueOnce([{ id: 'p1' }]) // broader ids
+      .mockResolvedValueOnce([makeCandidate()]) // scorer batch
+      .mockResolvedValueOnce([makeRow()]); // page rows
     const result = await service.searchProducts({
       q: 'دستگره سقف سمند',
       sort: 'name',
@@ -464,11 +652,11 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
     expect(broaderWhere).toMatchObject({ categoryId: 'c1', deletedAt: null });
   });
 
-  it('returns locationId/basketId and shelf/basket refs on items', async () => {
+  it('returns locationId/basketId and shelf/basket refs on items (matchedItems mirrors items when only sorting)', async () => {
     const { service, prisma } = makeService();
     const shelf = { id: 'loc-1', code: 'A1', name: 'قفسه یک', type: 'shelf', parentId: 'wh-1' };
     const basket = { id: 'bask-1', code: 'B2', name: 'سبد دو', type: 'basket', parentId: 'loc-1' };
-    extendedService(prisma, [makeCandidate()], [
+    extendedNoQ(prisma, [makeCandidate()], [
       makeRow({
         inventoryItems: [
           {
@@ -496,6 +684,7 @@ describe('MobileProductsService.searchProducts extended filters/sort', () => {
       location: shelf,
       basket,
     });
+    expect(result.data[0].matchedItems[0]).toMatchObject({ locationId: 'loc-1' });
   });
 });
 

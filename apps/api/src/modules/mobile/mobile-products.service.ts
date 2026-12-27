@@ -65,13 +65,33 @@ type ExtendedFilters = {
   stock: MobileStockFilter;
   sort: MobileSort;
   locationId: string | null;
+  /** True when the client sent a non-blank `nameQuery` (even one that
+   * tokenizes to nothing — that case is an explicit empty result, never
+   * an unfiltered listing; see `searchProducts`). */
+  hasNameQuery: boolean;
   nameTokens: string[];
   minPrice: bigint | null;
   maxPrice: bigint | null;
 };
 
+/** Lightweight per-product entry carried between extended-path phases. */
+type ExtendedEntry = {
+  id: string;
+  name: string;
+  createdAt: Date;
+  score: number;
+  totalQuantity: number;
+  effectivePrice: bigint | null;
+  isLow: boolean;
+};
+
 const SEARCH_CANDIDATE_LIMIT = 2000;
 const MAX_PAGE_SIZE = 50;
+/** Extended-path batch size: candidate ids are walked in cursor batches
+ * of this size and aggregates are computed per batch, so no query ever
+ * pulls the whole catalog unbounded (see `searchProductsExtended`). */
+const CANDIDATE_BATCH_SIZE = 1000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type LocationRef = {
   id: string;
@@ -79,6 +99,9 @@ type LocationRef = {
   name: string;
   type: string;
   parentId: string | null;
+  /** Warehouse link, only selected for baskets (needed to evaluate the
+   * warehouse location scope when computing `matchedItems`). */
+  parent?: { parentId: string | null } | null;
 };
 
 type MobileProductRow = {
@@ -182,7 +205,16 @@ function productSelect() {
           select: { id: true, code: true, name: true, type: true, parentId: true },
         },
         basket: {
-          select: { id: true, code: true, name: true, type: true, parentId: true },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            type: true,
+            parentId: true,
+            // Parent = the shelf; its parentId = the warehouse. Needed to
+            // evaluate warehouse-scoped `matchedItems` (see below).
+            parent: { select: { parentId: true } },
+          },
         },
       },
     },
@@ -284,12 +316,16 @@ export class MobileProductsService {
     const page = toPositiveInt(params.page, 1);
     const pageSize = Math.min(MAX_PAGE_SIZE, toPositiveInt(params.pageSize, 24));
     const meta = { page, pageSize, q: rawQ.trim(), tokens };
-    // Punctuation-only queries have no tokens to match — answer empty
-    // instead of silently listing the catalog.
-    if (rawQ.trim() && tokens.length === 0)
-      return { ok: true, data: [], meta: { ...meta, total: 0, totalPages: 0 } };
-
+    // Validate the extended parameters up front (400s for malformed
+    // stock/sort/locationId/prices) — older clients send none of them.
     const filters = this.parseExtendedFilters(params);
+    // Punctuation-only queries have no tokens to match — answer empty
+    // instead of silently listing the catalog. The same rule applies to
+    // a non-blank `nameQuery` that tokenizes to nothing (e.g. "!!!"):
+    // the filter was sent, so the result is explicitly empty, never the
+    // unfiltered catalog.
+    if ((rawQ.trim() && tokens.length === 0) || (filters.hasNameQuery && filters.nameTokens.length === 0))
+      return { ok: true, data: [], meta: { ...meta, total: 0, totalPages: 0 } };
     const extended =
       filters.stock !== 'all' ||
       filters.sort !== 'server' ||
@@ -317,6 +353,9 @@ export class MobileProductsService {
     const rawNameQuery = params.nameQuery ?? '';
     if (rawNameQuery.trim().length > 100)
       throw new BadRequestException('عبارت جست‌وجو بیش از حد مجاز است');
+    const locationId = params.locationId?.trim() || null;
+    if (locationId != null && !UUID_PATTERN.test(locationId))
+      throw new BadRequestException('پارامتر locationId باید یک UUID معتبر باشد');
     const minPrice = parsePriceBound(params.minPrice, 'minPrice');
     const maxPrice = parsePriceBound(params.maxPrice, 'maxPrice');
     if (minPrice != null && maxPrice != null && minPrice > maxPrice)
@@ -324,7 +363,8 @@ export class MobileProductsService {
     return {
       stock: stockRaw as MobileStockFilter,
       sort: sortRaw as MobileSort,
-      locationId: params.locationId?.trim() || null,
+      locationId,
+      hasNameQuery: rawNameQuery.trim().length > 0,
       nameTokens: tokenizeSearchQuery(rawNameQuery),
       minPrice,
       maxPrice,
@@ -403,11 +443,16 @@ export class MobileProductsService {
         effectiveTotal = ranked.length;
       }
     }
+    // Legacy item-level filters only: brandId and inStock (see the
+    // `matchedItems` contract on `toMobileProduct`).
+    const legacyMatched = (item: MobileProductRow['inventoryItems'][number]) =>
+      (!params.brandId || item.brandId === params.brandId) &&
+      (!params.inStock || item.quantity > 0);
     const data = ranked
       ? ranked
           .slice((page - 1) * pageSize, page * pageSize)
-          .map((entry) => this.toMobileProduct(entry.product, entry.score))
-      : products.map((product) => this.toMobileProduct(product));
+          .map((entry) => this.toMobileProduct(entry.product, entry.score, legacyMatched))
+      : products.map((product) => this.toMobileProduct(product, undefined, legacyMatched));
 
     return {
       ok: true,
@@ -417,20 +462,35 @@ export class MobileProductsService {
   }
 
   /**
-   * Extended filter-dialog path. Everything that can be pushed down is
-   * (status/category/brand/location scope/stock=out/q tokens/name tokens);
-   * aggregates that Prisma cannot express (low-stock field comparison,
-   * effective-price bounds, explicit sorts) run over ALL matching
-   * lightweight candidates — deliberately uncapped, so `total` and the
-   * global order stay exact on page 2+ for large catalogs. Full rows
-   * (with images) are fetched only for the requested page.
+   * Extended filter-dialog path, in three bounded phases so large
+   * catalogs stay exact (global sort + total) without any unbounded
+   * query:
    *
-   * All aggregates consider active inventory items only (the candidate
-   * select already restricts to `isActive: true`), mirroring
-   * `availability()` below: `low` = some active item with
-   * `0 < quantity <= minStock` (minStock set); `out` (pushed as `none`)
-   * = no active item with quantity > 0. Note `inStock=false` is NOT
-   * `stock=out` — the legacy flag only ever adds a positive-stock filter.
+   *  1. Candidate ids — everything pushable goes into the WHERE
+   *     (status/category/brand/location scope/stock=out/q tokens/name
+   *     tokens); ids are walked in cursor batches of
+   *     `CANDIDATE_BATCH_SIZE` (id-only rows).
+   *  2. Per-batch aggregates over ACTIVE items only — with `q` the
+   *     scorer fields are fetched per batch and discarded after scoring
+   *     (only the lightweight entry is kept); without `q` a `groupBy`
+   *     aggregation (`_sum` quantity / `_min` salePrice) plus, for
+   *     `stock=low`, a targeted low-item scan (`0<quantity`,
+   *     `minStock` set — the `quantity<=minStock` comparison itself runs
+   *     in memory because Prisma cannot compare two fields).
+   *  3. Full rows (with images) are fetched only for the requested page.
+   *
+   * Entries retained between phases are small ({id,name,createdAt,score,
+   * totalQuantity,effectivePrice,isLow}), so memory stays proportional
+   * to the number of MATCHING products, not their row sizes.
+   * `low` = some active item with `0 < quantity <= minStock`; `out`
+   * (pushed as `none`) = no active item with quantity > 0 — mirroring
+   * `availability()` below. `inStock=false` is NOT `stock=out`.
+   *
+   * Response contract (explicit): product-level — `items[]` carries ALL
+   * active items; `matchedItems[]` carries only the items matching the
+   * item-level filters (brandId/inStock/location scope/(low) condition).
+   * Price bounds filter on the product's effective price and do not
+   * narrow `matchedItems` (see `toMobileProduct`).
    */
   private async searchProductsExtended(
     params: MobileProductSearchParams,
@@ -440,10 +500,13 @@ export class MobileProductsService {
     meta: { page: number; pageSize: number; q: string; tokens: string[] },
     filters: ExtendedFilters,
   ) {
+    const scope = filters.locationId
+      ? await this.resolveLocationScope(filters.locationId)
+      : null;
     const itemAnd: Array<Record<string, unknown>> = [];
     if (params.brandId) itemAnd.push({ brandId: params.brandId });
     if (params.inStock) itemAnd.push({ quantity: { gt: 0 } });
-    if (filters.locationId) itemAnd.push(await this.locationScope(filters.locationId));
+    if (scope) itemAnd.push(scope.where);
     const inventoryItems: Record<string, unknown> = {};
     if (itemAnd.length) inventoryItems.some = { isActive: true, AND: itemAnd };
     if (filters.stock === 'out')
@@ -465,49 +528,21 @@ export class MobileProductsService {
       ...(tokens.length || nameConds.length
         ? { AND: [...(tokens.length ? productSearchAndWhere(tokens) : []), ...nameConds] }
         : {}),
-    } as never;
-
-    let candidates = (await this.prisma.product.findMany({
-      where: strictWhere,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: candidateSelect(),
-    })) as unknown as MobileCandidateRow[];
-    // Same typo fallback as the legacy path: strict set empty -> widen the
-    // `q` part to ANY-token (name/filter conditions stay ANDed) and let
-    // the scorer decide below.
-    if (candidates.length === 0 && tokens.length > 1) {
-      candidates = (await this.prisma.product.findMany({
-        where: {
-          ...baseWhere,
-          ...(nameConds.length ? { AND: nameConds } : {}),
-          OR: productSearchOrWhere(tokens),
-        } as never,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: candidateSelect(),
-      })) as unknown as MobileCandidateRow[];
-    }
-
-    type Entry = {
-      candidate: MobileCandidateRow;
-      score: number;
-      totalQuantity: number;
-      effectivePrice: bigint | null;
-      isLow: boolean;
     };
-    const entries: Entry[] = candidates.map((candidate) => {
-      const items = candidate.inventoryItems;
-      return {
-        candidate,
-        score: tokens.length ? scoreProductMatch(tokens, searchFields(candidate)) : 0,
-        totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
-        effectivePrice: items.length
-          ? items.map((item) => item.salePrice).reduce((min, v) => (v < min ? v : min))
-          : null,
-        isLow: items.some(
-          (item) => item.quantity > 0 && item.minStock != null && item.quantity <= item.minStock,
-        ),
-      };
-    });
+
+    let candidateIds = await this.resolveCandidateIds(strictWhere);
+    // Same typo fallback as the legacy path: strict set empty -> widen
+    // the `q` part to ANY-token (name/filter conditions stay ANDed) and
+    // let the scorer decide below.
+    if (candidateIds.length === 0 && tokens.length > 1) {
+      candidateIds = await this.resolveCandidateIds({
+        ...baseWhere,
+        ...(nameConds.length ? { AND: nameConds } : {}),
+        OR: productSearchOrWhere(tokens),
+      });
+    }
+    const entries = await this.buildExtendedEntries(candidateIds, tokens, filters);
+
     const filtered = entries.filter(
       (entry) =>
         (!tokens.length || entry.score > 0) &&
@@ -519,20 +554,19 @@ export class MobileProductsService {
     );
 
     const collator = new Intl.Collator('fa');
-    const byName = (a: Entry, b: Entry) =>
-      collator.compare(a.candidate.name, b.candidate.name);
-    const byIdAsc = (a: Entry, b: Entry) =>
-      a.candidate.id < b.candidate.id ? -1 : a.candidate.id > b.candidate.id ? 1 : 0;
-    const byScore = (a: Entry, b: Entry) => b.score - a.score;
-    const byRecency = (a: Entry, b: Entry) => {
-      const byDate =
-        new Date(b.candidate.createdAt).getTime() - new Date(a.candidate.createdAt).getTime();
-      return byDate !== 0 ? byDate : a.candidate.id < b.candidate.id ? 1 : -1;
+    const byName = (a: ExtendedEntry, b: ExtendedEntry) =>
+      collator.compare(a.name, b.name);
+    const byIdAsc = (a: ExtendedEntry, b: ExtendedEntry) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    const byScore = (a: ExtendedEntry, b: ExtendedEntry) => b.score - a.score;
+    const byRecency = (a: ExtendedEntry, b: ExtendedEntry) => {
+      const byDate = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      return byDate !== 0 ? byDate : a.id < b.id ? 1 : -1;
     };
     // Relevance only ever breaks ties behind an explicit primary sort.
-    const tieBreak = (a: Entry, b: Entry) =>
+    const tieBreak = (a: ExtendedEntry, b: ExtendedEntry) =>
       (tokens.length ? byScore(a, b) : 0) || byName(a, b) || byIdAsc(a, b);
-    const byPrice = (dir: 1 | -1) => (a: Entry, b: Entry) => {
+    const byPrice = (dir: 1 | -1) => (a: ExtendedEntry, b: ExtendedEntry) => {
       // Priceless products stay last in BOTH directions.
       if (a.effectivePrice == null && b.effectivePrice == null) return tieBreak(a, b);
       if (a.effectivePrice == null) return 1;
@@ -541,7 +575,7 @@ export class MobileProductsService {
         return dir * (a.effectivePrice < b.effectivePrice ? -1 : 1);
       return tieBreak(a, b);
     };
-    const comparators: Record<MobileSort, (a: Entry, b: Entry) => number> = {
+    const comparators: Record<MobileSort, (a: ExtendedEntry, b: ExtendedEntry) => number> = {
       server: tokens.length ? (a, b) => byScore(a, b) || byRecency(a, b) : byRecency,
       name: (a, b) => byName(a, b) || (tokens.length ? byScore(a, b) : 0) || byIdAsc(a, b),
       'stock-desc': (a, b) => b.totalQuantity - a.totalQuantity || tieBreak(a, b),
@@ -553,7 +587,7 @@ export class MobileProductsService {
 
     const total = filtered.length;
     const pageEntries = filtered.slice((page - 1) * pageSize, page * pageSize);
-    const pageIds = pageEntries.map((entry) => entry.candidate.id);
+    const pageIds = pageEntries.map((entry) => entry.id);
     const rows =
       pageIds.length > 0
         ? ((await this.prisma.product.findMany({
@@ -562,10 +596,34 @@ export class MobileProductsService {
           })) as unknown as MobileProductRow[])
         : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const scoreById = new Map(pageEntries.map((entry) => [entry.candidate.id, entry.score]));
+    const entryById = new Map(pageEntries.map((entry) => [entry.id, entry]));
+    // Item-level filter predicate for `matchedItems` (see contract above):
+    // brandId / inStock / location scope / the per-item low condition.
+    // Price bounds intentionally excluded (product-level).
+    const matchedPredicate = (
+      item: MobileProductRow['inventoryItems'][number],
+    ): boolean =>
+      (!params.brandId || item.brandId === params.brandId) &&
+      (!params.inStock || item.quantity > 0) &&
+      (filters.stock !== 'low' ||
+        (item.quantity > 0 && item.minStock != null && item.quantity <= item.minStock)) &&
+      (!scope ||
+        this.matchesLocationScope(item, {
+          location: scope.location,
+          requestedId: filters.locationId ?? undefined,
+        }));
     const data = pageIds.flatMap((id) => {
       const row = byId.get(id);
-      return row ? [this.toMobileProduct(row, tokens.length ? scoreById.get(id) : undefined)] : [];
+      const entry = entryById.get(id);
+      return row
+        ? [
+            this.toMobileProduct(
+              row,
+              tokens.length ? entry?.score : undefined,
+              matchedPredicate,
+            ),
+          ]
+        : [];
     });
 
     return {
@@ -575,25 +633,166 @@ export class MobileProductsService {
     };
   }
 
+  /** Phase 1: resolve ALL matching candidate ids with cursor batches
+   * (id-desc, `take=CANDIDATE_BATCH_SIZE` per query) — bounded query
+   * sizes, complete id set, deterministic order-independent result. */
+  private async resolveCandidateIds(where: Record<string, unknown>): Promise<string[]> {
+    const ids: string[] = [];
+    let cursorId: string | undefined;
+    for (;;) {
+      const rows = (await this.prisma.product.findMany({
+        where: where as never,
+        select: { id: true },
+        orderBy: { id: 'desc' },
+        take: CANDIDATE_BATCH_SIZE,
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      })) as unknown as Array<{ id: string }>;
+      ids.push(...rows.map((row) => row.id));
+      if (rows.length < CANDIDATE_BATCH_SIZE) break;
+      cursorId = rows[rows.length - 1].id;
+    }
+    return ids;
+  }
+
+  /** Phase 2: lightweight entries (score + aggregates) per id batch.
+   * With `q`, scorer fields are fetched per batch and discarded; without
+   * `q`, totals/prices come from a `groupBy` aggregation over active
+   * items and `stock=low` from a targeted scan — `isLow` is the only
+   * aggregate Prisma cannot express (field-to-field comparison). */
+  private async buildExtendedEntries(
+    candidateIds: string[],
+    tokens: string[],
+    filters: ExtendedFilters,
+  ): Promise<ExtendedEntry[]> {
+    const entries: ExtendedEntry[] = [];
+    for (let start = 0; start < candidateIds.length; start += CANDIDATE_BATCH_SIZE) {
+      const chunk = candidateIds.slice(start, start + CANDIDATE_BATCH_SIZE);
+      if (tokens.length) {
+        const rows = (await this.prisma.product.findMany({
+          where: { id: { in: chunk } },
+          select: candidateSelect(),
+        })) as unknown as MobileCandidateRow[];
+        for (const candidate of rows) {
+          const items = candidate.inventoryItems;
+          entries.push({
+            id: candidate.id,
+            name: candidate.name,
+            createdAt: candidate.createdAt,
+            score: scoreProductMatch(tokens, searchFields(candidate)),
+            totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
+            effectivePrice: items.length
+              ? items.map((item) => item.salePrice).reduce((min, v) => (v < min ? v : min))
+              : null,
+            isLow: items.some(
+              (item) =>
+                item.quantity > 0 && item.minStock != null && item.quantity <= item.minStock,
+            ),
+          });
+        }
+        continue;
+      }
+
+      const [metaRows, aggregates] = await Promise.all([
+        this.prisma.product.findMany({
+          where: { id: { in: chunk } },
+          select: { id: true, name: true, createdAt: true },
+        }) as unknown as Promise<Array<{ id: string; name: string; createdAt: Date }>>,
+        this.prisma.inventoryItem.groupBy({
+          by: ['productId'],
+          where: { productId: { in: chunk }, isActive: true },
+          _sum: { quantity: true },
+          _min: { salePrice: true },
+        }) as unknown as Promise<
+          Array<{
+            productId: string;
+            _sum: { quantity: number | null };
+            _min: { salePrice: bigint | null };
+          }>
+        >,
+      ]);
+      const aggregateById = new Map(aggregates.map((row) => [row.productId, row]));
+      const lowIds = new Set<string>();
+      if (filters.stock === 'low') {
+        const lowItems = (await this.prisma.inventoryItem.findMany({
+          where: {
+            productId: { in: chunk },
+            isActive: true,
+            quantity: { gt: 0 },
+            minStock: { not: null },
+          },
+          select: { productId: true, quantity: true, minStock: true },
+        })) as unknown as Array<{
+          productId: string;
+          quantity: number;
+          minStock: number | null;
+        }>;
+        for (const item of lowItems) {
+          if (item.minStock != null && item.quantity <= item.minStock) lowIds.add(item.productId);
+        }
+      }
+      for (const row of metaRows) {
+        const aggregate = aggregateById.get(row.id);
+        entries.push({
+          id: row.id,
+          name: row.name,
+          createdAt: row.createdAt,
+          score: 0,
+          totalQuantity: aggregate?._sum.quantity ?? 0,
+          effectivePrice: aggregate?._min.salePrice ?? null,
+          isLow: lowIds.has(row.id),
+        });
+      }
+    }
+    return entries;
+  }
+
   /** Same scope semantics as `InventoryService.locationScope`
    * (`GET /inventory/items?locationId=…`): a shelf covers its own items
    * plus items in its baskets; a basket covers only its items; a
    * warehouse covers every shelf/basket under it. Unknown ids fall back
-   * to a direct shelf match (empty result, like the panel). */
-  private async locationScope(locationId: string): Promise<Record<string, unknown>> {
+   * to a direct shelf match (empty result, like the panel). Also returns
+   * the resolved location so `matchedItems` can re-evaluate the same
+   * scope per item in memory (`matchesLocationScope`). */
+  private async resolveLocationScope(
+    locationId: string,
+  ): Promise<{ where: Record<string, unknown>; location: { id: string; type: string } | null }> {
     const location = await this.prisma.location.findUnique({ where: { id: locationId } });
-    if (!location) return { locationId };
-    if (location.type === 'basket') return { basketId: location.id };
+    if (!location) return { where: { locationId }, location: null };
+    if (location.type === 'basket')
+      return { where: { basketId: location.id }, location: { id: location.id, type: location.type } };
     if (location.type === 'warehouse')
       return {
-        OR: [
-          { location: { parentId: location.id } },
-          { basket: { parent: { parentId: location.id } } },
-        ],
+        where: {
+          OR: [
+            { location: { parentId: location.id } },
+            { basket: { parent: { parentId: location.id } } },
+          ],
+        },
+        location: { id: location.id, type: location.type },
       };
     return {
-      OR: [{ locationId: location.id }, { basket: { parentId: location.id } }],
+      where: { OR: [{ locationId: location.id }, { basket: { parentId: location.id } }] },
+      location: { id: location.id, type: location.type },
     };
+  }
+
+  /** In-memory twin of `resolveLocationScope` for `matchedItems`: does
+   * this active item fall inside the requested location scope? Uses the
+   * item's shelf/basket refs selected by `productSelect` (basket.parent
+   * is its shelf, whose parentId is the warehouse). */
+  private matchesLocationScope(
+    item: MobileProductRow['inventoryItems'][number],
+    scope: { location: { id: string; type: string } | null; requestedId?: string },
+  ): boolean {
+    const location = scope.location;
+    if (!location) return item.locationId === (scope.requestedId ?? null);
+    if (location.type === 'basket') return item.basketId === location.id;
+    if (location.type === 'warehouse')
+      return (
+        item.location?.parentId === location.id ||
+        item.basket?.parent?.parentId === location.id
+      );
+    return item.locationId === location.id || item.basket?.parentId === location.id;
   }
 
   /**
@@ -636,10 +835,44 @@ export class MobileProductsService {
       });
   }
 
-  /** Phone-shaped product row: stock totals, deduped brands, string prices
-   * and absolute image URLs ready for an image loader. */
-  private toMobileProduct(product: MobileProductRow, score?: number) {
+  /**
+   * Phone-shaped product row: stock totals, deduped brands, string prices
+   * and absolute image URLs ready for an image loader.
+   *
+   * The response stays product-level: `items[]` always carries ALL active
+   * inventory items (and `totalQuantity`/`price`/`brands` describe the
+   * whole product). When the caller passes `matchedPredicate` (it knows
+   * the request's item-level filters), the row additionally carries
+   * `matchedItems[]`: exactly the active items matching those item-level
+   * conditions (`brandId`, `inStock`, location scope, and — for
+   * `stock=low` — the per-item low condition). Price bounds are
+   * product-level (effective price) and deliberately do NOT narrow
+   * `matchedItems` — Android should display the first matched item for
+   * brand/shelf context when present and fall back to `items[0]`.
+   * Without a predicate (barcode lookup) `matchedItems` equals `items`.
+   */
+  private toMobileProduct(
+    product: MobileProductRow,
+    score?: number,
+    matchedPredicate?: (item: MobileProductRow['inventoryItems'][number]) => boolean,
+  ) {
     const items = product.inventoryItems;
+    const mapItem = (item: MobileProductRow['inventoryItems'][number]) => ({
+      id: item.id,
+      barcode: item.barcode,
+      quantity: item.quantity,
+      minStock: item.minStock,
+      salePrice: item.salePrice.toString(),
+      purchasePrice: item.purchasePrice.toString(),
+      brandId: item.brandId,
+      brand: item.brand,
+      // Shelf/basket placement (nullable): lets the app show where the
+      // part lives without a separate bootstrap fetch.
+      locationId: item.locationId ?? null,
+      basketId: item.basketId ?? null,
+      location: item.location ?? null,
+      basket: item.basket ?? null,
+    });
     const brandsById = new Map<string, { id: string; name: string }>();
     for (const item of items) {
       if (item.brand) brandsById.set(item.brand.id, item.brand);
@@ -669,22 +902,10 @@ export class MobileProductsService {
         : null,
       wholesalePrice: product.wholesalePrice != null ? product.wholesalePrice.toString() : null,
       priceUpdatedAt: latestPriceChange ? latestPriceChange.toISOString() : null,
-      items: items.map((item) => ({
-        id: item.id,
-        barcode: item.barcode,
-        quantity: item.quantity,
-        minStock: item.minStock,
-        salePrice: item.salePrice.toString(),
-        purchasePrice: item.purchasePrice.toString(),
-        brandId: item.brandId,
-        brand: item.brand,
-        // Shelf/basket placement (nullable): lets the app show where the
-        // part lives without a separate bootstrap fetch.
-        locationId: item.locationId ?? null,
-        basketId: item.basketId ?? null,
-        location: item.location ?? null,
-        basket: item.basket ?? null,
-      })),
+      items: items.map(mapItem),
+      // See the doc comment: active items matching the request's
+      // item-level filters (all of them when no predicate was supplied).
+      matchedItems: (matchedPredicate ? items.filter(matchedPredicate) : items).map(mapItem),
       images: product.images.map((image) => ({
         id: image.id,
         path: image.path,
